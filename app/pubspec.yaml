@@ -58,6 +58,7 @@ dependencies:
   web: ^1.1.0
   webview_flutter: ^4.10.0
   qr_flutter: ^4.1.0
+  firebase_storage: ^14.2.0
 
 dev_dependencies:
   shared_preferences_platform_interface: ^2.4.2

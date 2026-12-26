@@ -531,10 +531,12 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
           source: action == 'camera'
               ? AppImageSource.camera
               : AppImageSource.gallery,
-          maxWidth: 200,
-          maxHeight: 200,
-          imageQuality: 40,
-          maxChars: 70000,
+          maxWidth: 480,
+          maxHeight: 480,
+          imageQuality: 78,
+          maxChars: 240000,
+          storageScope: StorageUploadScope.avatar,
+          filePrefix: 'store_owner_avatar',
         );
         if (!mounted || dataUrl == null) return;
         nextPhoto = dataUrl;

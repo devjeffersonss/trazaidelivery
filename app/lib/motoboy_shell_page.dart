@@ -847,10 +847,12 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
           source: action == 'camera'
               ? AppImageSource.camera
               : AppImageSource.gallery,
-          maxWidth: 200,
-          maxHeight: 200,
-          imageQuality: 40,
-          maxChars: 70000,
+          maxWidth: 480,
+          maxHeight: 480,
+          imageQuality: 78,
+          maxChars: 240000,
+          storageScope: StorageUploadScope.avatar,
+          filePrefix: 'courier_avatar',
         );
         if (!mounted || dataUrl == null) return;
         nextPhoto = dataUrl;
@@ -3076,10 +3078,12 @@ class _DeliveryCodeConfirmDialogState
     try {
       final dataUrl = await AppServices.images.pickImageAsDataUrl(
         source: AppImageSource.camera,
-        maxWidth: 420,
-        maxHeight: 420,
-        imageQuality: 45,
-        maxChars: 140000,
+        maxWidth: 960,
+        maxHeight: 960,
+        imageQuality: 78,
+        maxChars: 215000,
+        storageScope: StorageUploadScope.deliveryProof,
+        filePrefix: 'delivery_proof',
       );
       if (mounted && dataUrl != null) {
         setState(() => _proofImage = dataUrl);

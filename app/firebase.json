@@ -18,6 +18,9 @@
     "indexes": "firestore.indexes.json",
     "location": "southamerica-east1"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "functions": [
     {
       "source": "functions",

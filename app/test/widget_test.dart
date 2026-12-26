@@ -1599,14 +1599,21 @@ class _FakeImagePickerService implements ImagePickerService {
   static const String samplePngDataUrl =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
+  StorageUploadScope? lastScope;
+  String? lastPrefix;
+
   @override
   Future<String?> pickImageAsDataUrl({
     required AppImageSource source,
-    double maxWidth = 640,
-    double maxHeight = 640,
-    int imageQuality = 65,
-    int maxChars = 350000,
+    double maxWidth = 800,
+    double maxHeight = 600,
+    int imageQuality = 78,
+    int maxChars = 220000,
+    StorageUploadScope? storageScope,
+    String? filePrefix,
   }) async {
+    lastScope = storageScope;
+    lastPrefix = filePrefix;
     return samplePngDataUrl;
   }
 }
@@ -4257,6 +4264,62 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('tracking_delivery_proof_card')), findsOneWidget);
+    },
+  );
+
+  test(
+    'Firebase Storage: buildStorageObjectPath alinha caminhos 1:1 com storage.rules',
+    () {
+      expect(
+        buildStorageObjectPath(
+          scope: StorageUploadScope.avatar,
+          uid: 'user-123',
+          extension: 'jpg',
+          filePrefix: 'Client Avatar!',
+          timestampMs: 1700000000000,
+        ),
+        'users/user-123/avatar/client_avatar__1700000000000.jpg',
+      );
+      expect(
+        buildStorageObjectPath(
+          scope: StorageUploadScope.restaurantLogo,
+          uid: 'owner-45',
+          extension: 'png',
+          filePrefix: 'store_logo',
+          timestampMs: 1700000000001,
+        ),
+        'restaurants/owner-45/logos/store_logo_1700000000001.png',
+      );
+      expect(
+        buildStorageObjectPath(
+          scope: StorageUploadScope.dishPhoto,
+          uid: 'owner-45',
+          extension: 'webp',
+          filePrefix: 'dish',
+          timestampMs: 1700000000002,
+        ),
+        'dishes/owner-45/photos/dish_1700000000002.webp',
+      );
+      expect(
+        buildStorageObjectPath(
+          scope: StorageUploadScope.courierKyc,
+          uid: 'moto-77',
+          extension: 'jpg',
+          filePrefix: 'cnh_front',
+          timestampMs: 1700000000003,
+        ),
+        'kyc/moto-77/cnh_front_1700000000003.jpg',
+      );
+      expect(
+        buildStorageObjectPath(
+          scope: StorageUploadScope.deliveryProof,
+          uid: 'moto-77',
+          extension: 'jpg',
+          filePrefix: 'delivery_proof',
+          timestampMs: 1700000000004,
+        ),
+        'orders/moto-77/proofs/delivery_proof_1700000000004.jpg',
+      );
     },
   );
 }

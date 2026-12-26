@@ -1,0 +1,96 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        (request.auth.token.get('email_verified', false) == true &&
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email in ['admin@saborja.com', '582jeffersons@gmail.com']) ||
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isApprovedUserData(userData, expectedType) {
+      return userData.get('accountType', '') == expectedType &&
+        userData.get('approvalStatus', 'aprovado') == 'aprovado';
+    }
+
+    function isApprovedPartner(expectedType) {
+      return isAuthenticated() &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+        isApprovedUserData(
+          firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data,
+          expectedType
+        );
+    }
+
+    function isValidImageUpload(maxMegabytes) {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= maxMegabytes * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+    }
+
+    // Fotos de perfil (cliente, estabelecimento e motoboy)
+    match /users/{userId}/avatar/{fileName} {
+      allow read: if isAuthenticated();
+      allow create, update: if isOwner(userId) &&
+        fileName.size() <= 120 &&
+        isValidImageUpload(4);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Logos de estabelecimentos aprovados
+    match /restaurants/{ownerId}/logos/{fileName} {
+      allow read: if isAuthenticated();
+      allow create, update: if ((isOwner(ownerId) && isApprovedPartner('restaurante')) || isAdmin()) &&
+        fileName.size() <= 120 &&
+        isValidImageUpload(5);
+      allow delete: if isOwner(ownerId) || isAdmin();
+    }
+
+    // Fotos de produtos do catálogo de estabelecimentos aprovados
+    match /dishes/{ownerId}/photos/{fileName} {
+      allow read: if isAuthenticated();
+      allow create, update: if ((isOwner(ownerId) && isApprovedPartner('restaurante')) || isAdmin()) &&
+        fileName.size() <= 120 &&
+        isValidImageUpload(6);
+      allow delete: if isOwner(ownerId) || isAdmin();
+    }
+
+    // Documentos sensíveis KYC de motoboys (LGPD / RGPD: somente titular e Admin)
+    match /kyc/{userId}/{fileName} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create, update: if isOwner(userId) &&
+        fileName.size() <= 120 &&
+        isValidImageUpload(8);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Comprovantes fotográficos de entrega enviados pelo motoboy aprovado
+    match /orders/{courierId}/proofs/{fileName} {
+      allow read: if isAuthenticated();
+      allow create, update: if ((isOwner(courierId) && isApprovedPartner('motoboy')) || isAdmin()) &&
+        fileName.size() <= 120 &&
+        isValidImageUpload(6);
+      allow delete: if isAdmin();
+    }
+
+    // Bloqueio padrão para qualquer outro caminho
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

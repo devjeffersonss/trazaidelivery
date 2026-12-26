@@ -19,7 +19,7 @@ Os agentes em `.codex/agents/` cobrem **UI/UX** (`ui-ux.toml`), **design** (`des
   - `AppPalette.inkOf(context)` / `AppPalette.mutedOf(context)`
   - `AppPalette.selectedChipOf(context, light: ..., dark: ...)`
 - **Transição Light ↔ Dark**: mantenha paridade de `TextStyle.inherit` entre `AppTheme.lightTheme` e `AppTheme.darkTheme` (evite definir `titleTextStyle`/`subtitleTextStyle` em `listTileTheme` apenas em um dos temas).
-- **Imagens**: sempre comprima via `AppServices.images.pickImageAsDataUrl(...)` com `maxChars` limitado e renderize dentro de containers com `clipBehavior: Clip.antiAlias` usando `AppImage`.
+- **Imagens & Firebase Storage**: sempre envie via `AppServices.images.pickImageAsDataUrl(..., storageScope: StorageUploadScope.*)` (que faz upload automático para `saborja-delivery-582.firebasestorage.app` conforme `app/storage.rules`, com fallback Base64 limitado por `maxChars` se offline) e renderize dentro de containers com `clipBehavior: Clip.antiAlias` usando `AppImage`.
 
 ### Perfis do cliente e do estabelecimento
 - Em `app/lib/homePage.dart`, a aba **Meu Perfil** usa `DesktopProfile` a partir de 900 px lógicos. Abaixo desse limite, usa a lista móvel. O estado da conta e as ações ficam em `HomePage`. O componente em `app/lib/widgets/desktop_profile.dart` recebe os dados e as funções de cada atalho.

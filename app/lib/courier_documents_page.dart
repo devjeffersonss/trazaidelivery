@@ -137,10 +137,12 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
     try {
       final dataUrl = await AppServices.images.pickImageAsDataUrl(
         source: source,
-        maxWidth: 680,
-        maxHeight: 540,
-        imageQuality: 52,
-        maxChars: 200000,
+        maxWidth: 1280,
+        maxHeight: 960,
+        imageQuality: 82,
+        maxChars: 215000,
+        storageScope: StorageUploadScope.courierKyc,
+        filePrefix: slot,
       );
       if (!mounted || dataUrl == null) return;
       setState(() {

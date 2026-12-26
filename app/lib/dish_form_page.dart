@@ -304,10 +304,12 @@ class _DishFormPageState extends State<DishFormPage> {
     try {
       final dataUrl = await AppServices.images.pickImageAsDataUrl(
         source: source,
-        maxWidth: 420,
-        maxHeight: 320,
-        imageQuality: 40,
-        maxChars: 120000,
+        maxWidth: 960,
+        maxHeight: 720,
+        imageQuality: 80,
+        maxChars: 360000,
+        storageScope: StorageUploadScope.dishPhoto,
+        filePrefix: 'dish',
       );
       if (!mounted || dataUrl == null) return;
       setState(() => _imageUrl = dataUrl);

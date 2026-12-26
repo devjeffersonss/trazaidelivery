@@ -87,10 +87,12 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
     try {
       final dataUrl = await AppServices.images.pickImageAsDataUrl(
         source: source,
-        maxWidth: 240,
-        maxHeight: 240,
-        imageQuality: 40,
-        maxChars: 80000,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 80,
+        maxChars: 280000,
+        storageScope: StorageUploadScope.restaurantLogo,
+        filePrefix: 'store_logo',
       );
       if (!mounted || dataUrl == null) return;
       setState(() => _logoUrl = dataUrl);

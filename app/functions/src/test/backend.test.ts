@@ -21,6 +21,11 @@ import {
   parseLicenseExpiry,
 } from '../config';
 import {
+  buildOrderStatusNotification,
+  resolveOrderChatRecipient,
+} from '../triggers/orderNotifications';
+import { resolvePushLocale } from '../utils/fcm';
+import {
   buildSandboxMultibancoReference,
   buildSandboxPixPayload,
   computeCrc16Ccitt,
@@ -353,5 +358,92 @@ describe('TrazAi Cloud Functions — Pagamentos (PIX EMV, Multibanco e Webhooks)
     assert.equal(verifyAsaasToken('tok_123456', 'tok_123456'), true);
     assert.equal(verifyAsaasToken('tok_wrong', 'tok_123456'), false);
     assert.equal(verifyAsaasToken(undefined, 'tok_123456'), false);
+  });
+});
+
+describe('TrazAi Push Notifications FCM (Idiomas, Código 4 Dígitos & Roteamento de Chat)', () => {
+  it('resolve idioma do push a partir de preferredLanguage ou countryCode', () => {
+    assert.equal(resolvePushLocale('en', 'BR'), 'en');
+    assert.equal(resolvePushLocale('pt-PT', 'BR'), 'pt-PT');
+    assert.equal(resolvePushLocale('pt-BR', 'PT'), 'pt-BR');
+    assert.equal(resolvePushLocale('', 'PT'), 'pt-PT');
+    assert.equal(resolvePushLocale(undefined, 'BR'), 'pt-BR');
+  });
+
+  it('monta push localizado com código de 4 dígitos no aceite e na rota (PT-BR, PT-PT e EN)', () => {
+    const ctx = {
+      orderId: 'abc123456',
+      shortCode: 'ABC123',
+      restaurantName: 'DW Bebidas',
+      courierName: 'Henrique',
+      deliveryCode: '4829',
+    };
+
+    const brOnWay = buildOrderStatusNotification('a_caminho', ctx, 'pt-BR');
+    assert.ok(brOnWay);
+    assert.match(brOnWay.title, /Motoboy a caminho/i);
+    assert.match(brOnWay.body, /4829/);
+    assert.equal(brOnWay.data?.deliveryCode, '4829');
+
+    const ptOnWay = buildOrderStatusNotification('a_caminho', ctx, 'pt-PT');
+    assert.ok(ptOnWay);
+    assert.match(ptOnWay.title, /Estafeta a caminho/i);
+    assert.match(ptOnWay.body, /4829/);
+
+    const enAccepted = buildOrderStatusNotification('aceito', ctx, 'en');
+    assert.ok(enAccepted);
+    assert.match(enAccepted.title, /Order #ABC123 accepted/i);
+    assert.match(enAccepted.body, /4829/);
+
+    assert.equal(buildOrderStatusNotification('desconhecido', ctx, 'pt-BR'), null);
+  });
+
+  it('roteia mensagens do chat do pedido (loja e motoboy) sem auto-notificação', () => {
+    const order = {
+      customerId: 'cust-1',
+      restaurantOwnerId: 'owner-2',
+      courierId: 'moto-3',
+    };
+
+    assert.equal(
+      resolveOrderChatRecipient(order, {
+        senderId: 'cust-1',
+        senderRole: 'cliente',
+        channel: 'loja',
+      }),
+      'owner-2',
+    );
+    assert.equal(
+      resolveOrderChatRecipient(order, {
+        senderId: 'owner-2',
+        senderRole: 'restaurante',
+        channel: 'loja',
+      }),
+      'cust-1',
+    );
+    assert.equal(
+      resolveOrderChatRecipient(order, {
+        senderId: 'cust-1',
+        senderRole: 'cliente',
+        channel: 'motoboy',
+      }),
+      'moto-3',
+    );
+    assert.equal(
+      resolveOrderChatRecipient(order, {
+        senderId: 'moto-3',
+        senderRole: 'motoboy',
+        channel: 'motoboy',
+      }),
+      'cust-1',
+    );
+    // Nunca envia push para o próprio remetente
+    assert.equal(
+      resolveOrderChatRecipient(
+        { customerId: 'same-uid', restaurantOwnerId: 'same-uid' },
+        { senderId: 'same-uid', senderRole: 'cliente', channel: 'loja' },
+      ),
+      null,
+    );
   });
 });

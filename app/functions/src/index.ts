@@ -10,8 +10,14 @@ export {
   refundStripeOrder,
 } from './payments/stripeCheckout';
 
-// Triggers de pedidos & notificações FCM em tempo real
-export { onOrderCreated, onOrderUpdated } from './triggers/orderNotifications';
+// Triggers de pedidos, chat, SAC, comunicados & notificações FCM em tempo real
+export {
+  onOrderCreated,
+  onOrderUpdated,
+  onOrderMessageCreated,
+  onSupportMessageCreated,
+  onAnnouncementCreated,
+} from './triggers/orderNotifications';
 
 // Timeout automático de pedidos não aceitos
 export { expireUnacceptedOrders } from './triggers/orderTimeouts';

@@ -10,12 +10,264 @@ import {
   isLicenseExpired,
   shortOrderCode,
 } from '../config';
-import { sendPushToUser, sendPushToUsers } from '../utils/fcm';
+import {
+  PushLocale,
+  PushPayload,
+  sendLocalizedPushToUser,
+  sendPushToTopic,
+  sendPushToUsers,
+} from '../utils/fcm';
+
+export interface OrderStatusPushContext {
+  orderId: string;
+  shortCode: string;
+  restaurantName: string;
+  courierName?: string;
+  deliveryCode?: string;
+  rejectionReason?: string;
+}
+
+/**
+ * Monta título e corpo localizados (`pt-BR`, `pt-PT`, `en`) para cada mudança de status
+ * do pedido, incluindo o código seguro de 4 dígitos no aceite e na saída para entrega.
+ */
+export function buildOrderStatusNotification(
+  status: string,
+  ctx: OrderStatusPushContext,
+  locale: PushLocale = 'pt-BR',
+): PushPayload | null {
+  const { orderId, shortCode, restaurantName } = ctx;
+  const deliveryCode = (ctx.deliveryCode || '').trim();
+  const courierName =
+    (ctx.courierName || '').trim() ||
+    (locale === 'en' ? 'Partner courier' : 'Entregador parceiro');
+  const reason = (ctx.rejectionReason || '').trim();
+
+  switch (status) {
+    case 'aceito':
+      if (locale === 'en') {
+        return {
+          title: `Order #${shortCode} accepted!`,
+          body: deliveryCode
+            ? `${restaurantName} accepted your order. Delivery code: ${deliveryCode}.`
+            : `${restaurantName} accepted your order.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_status', orderId, status, deliveryCode },
+        };
+      }
+      if (locale === 'pt-PT') {
+        return {
+          title: `Pedido #${shortCode} aceite!`,
+          body: deliveryCode
+            ? `${restaurantName} aceitou o seu pedido. Código de entrega: ${deliveryCode}.`
+            : `${restaurantName} aceitou o seu pedido.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_status', orderId, status, deliveryCode },
+        };
+      }
+      return {
+        title: `Pedido #${shortCode} aceito!`,
+        body: deliveryCode
+          ? `${restaurantName} aceitou seu pedido. Código de entrega: ${deliveryCode}.`
+          : `${restaurantName} aceitou seu pedido.`,
+        channelId: 'trazai_orders',
+        tag: `order_${orderId}`,
+        data: { type: 'order_status', orderId, status, deliveryCode },
+      };
+
+    case 'preparando':
+      if (locale === 'en') {
+        return {
+          title: `Preparing order #${shortCode}`,
+          body: `${restaurantName} started preparing your items.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_status', orderId, status },
+        };
+      }
+      if (locale === 'pt-PT') {
+        return {
+          title: `A preparar pedido #${shortCode}`,
+          body: `${restaurantName} iniciou a preparação dos seus artigos.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_status', orderId, status },
+        };
+      }
+      return {
+        title: `Preparando pedido #${shortCode}`,
+        body: `${restaurantName} iniciou a separação/preparo dos seus itens.`,
+        channelId: 'trazai_orders',
+        tag: `order_${orderId}`,
+        data: { type: 'order_status', orderId, status },
+      };
+
+    case 'pronto_para_entrega':
+      if (locale === 'en') {
+        return {
+          title: `Order #${shortCode} is ready!`,
+          body: `Calling a nearby courier to pick up at ${restaurantName}.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_status', orderId, status },
+        };
+      }
+      if (locale === 'pt-PT') {
+        return {
+          title: `Pedido #${shortCode} pronto!`,
+          body: `Estamos a chamar um estafeta perto de ${restaurantName}.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_status', orderId, status },
+        };
+      }
+      return {
+        title: `Pedido #${shortCode} pronto!`,
+        body: `Estamos chamando um entregador próximo a ${restaurantName}.`,
+        channelId: 'trazai_orders',
+        tag: `order_${orderId}`,
+        data: { type: 'order_status', orderId, status },
+      };
+
+    case 'a_caminho':
+      if (locale === 'en') {
+        return {
+          title: `Courier on the way! (#${shortCode})`,
+          body: deliveryCode
+            ? `${courierName} picked up your order. Share code ${deliveryCode} on arrival.`
+            : `${courierName} picked up your order. Track live on the map.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_status', orderId, status, deliveryCode },
+        };
+      }
+      if (locale === 'pt-PT') {
+        return {
+          title: `Estafeta a caminho! (#${shortCode})`,
+          body: deliveryCode
+            ? `${courierName} recolheu o pedido. Informe o código ${deliveryCode} na entrega.`
+            : `${courierName} recolheu o seu pedido. Acompanhe o trajeto ao vivo no mapa.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_status', orderId, status, deliveryCode },
+        };
+      }
+      return {
+        title: `Motoboy a caminho! (#${shortCode})`,
+        body: deliveryCode
+          ? `${courierName} retirou seu pedido. Informe o código ${deliveryCode} na entrega.`
+          : `${courierName} retirou seu pedido. Acompanhe o trajeto ao vivo no mapa.`,
+        channelId: 'trazai_orders',
+        tag: `order_${orderId}`,
+        data: { type: 'order_status', orderId, status, deliveryCode },
+      };
+
+    case 'entregue':
+      if (locale === 'en') {
+        return {
+          title: `Order #${shortCode} delivered!`,
+          body: `Thanks for ordering with TrazAi! Rate your experience in the app.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_delivered', orderId, status },
+        };
+      }
+      if (locale === 'pt-PT') {
+        return {
+          title: `Pedido #${shortCode} entregue!`,
+          body: `Obrigado por pedir no TrazAi! Avalie a sua experiência na aplicação.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_delivered', orderId, status },
+        };
+      }
+      return {
+        title: `Pedido #${shortCode} entregue!`,
+        body: `Obrigado por pedir no TrazAi! Conte para nós como foi sua experiência.`,
+        channelId: 'trazai_orders',
+        tag: `order_${orderId}`,
+        data: { type: 'order_delivered', orderId, status },
+      };
+
+    case 'recusado':
+    case 'cancelado':
+      if (locale === 'en') {
+        return {
+          title:
+            status === 'recusado'
+              ? `Order #${shortCode} declined`
+              : `Order #${shortCode} cancelled`,
+          body: reason
+            ? `Reason: ${reason}`
+            : `Check order details and refund status in the app.`,
+          channelId: 'trazai_orders',
+          tag: `order_${orderId}`,
+          data: { type: 'order_cancelled', orderId, status },
+        };
+      }
+      return {
+        title:
+          status === 'recusado'
+            ? `Pedido #${shortCode} recusado`
+            : `Pedido #${shortCode} cancelado`,
+        body: reason
+          ? `Motivo: ${reason}`
+          : locale === 'pt-PT'
+            ? `Consulte os detalhes e o estado do reembolso na aplicação.`
+            : `Consulte os detalhes e o status do reembolso no aplicativo.`,
+        channelId: 'trazai_orders',
+        tag: `order_${orderId}`,
+        data: { type: 'order_cancelled', orderId, status },
+      };
+
+    default:
+      return null;
+  }
+}
+
+/**
+ * Resolve qual participante deve receber o push de uma nova mensagem de chat do pedido.
+ * Garante que o remetente nunca receba auto-notificação.
+ */
+export function resolveOrderChatRecipient(
+  order: {
+    customerId?: unknown;
+    restaurantOwnerId?: unknown;
+    courierId?: unknown;
+  },
+  message: {
+    senderId?: unknown;
+    senderRole?: unknown;
+    channel?: unknown;
+  },
+): string | null {
+  const senderId = String(message.senderId || '').trim();
+  const senderRole = String(message.senderRole || '').trim();
+  const channel = String(message.channel || 'loja').trim() || 'loja';
+
+  const customerId = String(order.customerId || '').trim();
+  const restaurantOwnerId = String(order.restaurantOwnerId || '').trim();
+  const courierId = String(order.courierId || '').trim();
+
+  let recipient = '';
+  if (channel === 'motoboy') {
+    recipient = senderRole === 'cliente' ? courierId : customerId;
+  } else {
+    recipient = senderRole === 'cliente' ? restaurantOwnerId : customerId;
+  }
+
+  if (!recipient || recipient === senderId || recipient === 'demo') {
+    return null;
+  }
+  return recipient;
+}
 
 /**
  * Dispara automaticamente quando um novo pedido é criado:
  * 1) Audita o cálculo financeiro no servidor contra `platform_config/default`
- * 2) Incrementa atomicamente `usedCount` do cupom (se aplicado)
+ * 2) Desativa cupom se atingiu `maxUses`
  * 3) Envia push FCM em alta prioridade para o dono do estabelecimento (ou motoboys se entrega avulsa)
  */
 export const onOrderCreated = onDocumentCreated(
@@ -88,25 +340,40 @@ export const onOrderCreated = onDocumentCreated(
     }
 
     const ownerId = String(order.restaurantOwnerId || '');
-    if (ownerId) {
-      await sendPushToUser(ownerId, {
-        title: `Novo pedido #${code}!`,
-        body: `${order.customerName || 'Cliente'} pediu ${formatMoney(Number(order.total || 0), cc)} em ${order.restaurantName || 'sua loja'}.`,
-        channelId: 'trazai_new_order',
-        data: {
-          type: 'new_order',
-          orderId,
-          status: String(order.status || 'aguardando_restaurante'),
-        },
-      });
+    if (ownerId && ownerId !== 'demo') {
+      const totalStr = formatMoney(Number(order.total || 0), cc);
+      const customerName = String(order.customerName || 'Cliente');
+      const storeName = String(order.restaurantName || 'sua loja');
+      await sendLocalizedPushToUser(
+        ownerId,
+        (locale) => ({
+          title:
+            locale === 'en'
+              ? `New order #${code}!`
+              : `Novo pedido #${code}!`,
+          body:
+            locale === 'en'
+              ? `${customerName} ordered ${totalStr} at ${storeName}.`
+              : `${customerName} pediu ${totalStr} em ${storeName}.`,
+          channelId: 'trazai_new_order',
+          tag: `new_order_${orderId}`,
+          data: {
+            type: 'new_order',
+            orderId,
+            status: String(order.status || 'aguardando_restaurante'),
+          },
+        }),
+        cc,
+      );
     }
   },
 );
 
 /**
- * Dispara automaticamente em cada mudança de status de `orders/{orderId}`:
- * - Notifica Cliente (aceito com código 4 dígitos, em preparo, a caminho, entregue, cancelado/recusado)
+ * Dispara automaticamente em cada mudança de status ou nova avaliação de `orders/{orderId}`:
+ * - Notifica Cliente (localizado em pt-BR / pt-PT / en, com código de 4 dígitos no aceite e na rota)
  * - Notifica Motoboys online próximos quando status muda para `pronto_para_entrega`
+ * - Notifica Estabelecimento quando o cliente cancela ou avalia o pedido
  */
 export const onOrderUpdated = onDocumentUpdated(
   { document: 'orders/{orderId}', region: REGION },
@@ -115,86 +382,220 @@ export const onOrderUpdated = onDocumentUpdated(
     const after = event.data?.after.data();
     if (!before || !after) return;
 
-    if (before.status === after.status) return;
-
     const orderId = event.params.orderId;
     const code = shortOrderCode(orderId);
-    const status = String(after.status || '');
-    const customerId = String(after.customerId || '');
+    const cc = String(after.countryCode || 'BR');
     const restaurantName = String(after.restaurantName || 'Estabelecimento');
+    const ownerId = String(after.restaurantOwnerId || '');
 
-    switch (status) {
-      case 'aceito': {
-        const deliveryCode = String(after.deliveryCode || '');
-        await sendPushToUser(customerId, {
-          title: `Pedido #${code} aceito!`,
-          body: deliveryCode
-            ? `${restaurantName} aceitou seu pedido. Código de entrega: ${deliveryCode}.`
-            : `${restaurantName} aceitou seu pedido.`,
-          data: { type: 'order_status', orderId, status },
-        });
-        break;
+    // 1. Mudança de status do pedido
+    if (before.status !== after.status) {
+      const status = String(after.status || '');
+      const customerId = String(after.customerId || '');
+
+      const tasks: Promise<unknown>[] = [];
+
+      if (customerId) {
+        tasks.push(
+          sendLocalizedPushToUser(
+            customerId,
+            (locale) =>
+              buildOrderStatusNotification(
+                status,
+                {
+                  orderId,
+                  shortCode: code,
+                  restaurantName,
+                  courierName: String(after.courierName || ''),
+                  deliveryCode: String(after.deliveryCode || ''),
+                  rejectionReason: String(after.rejectionReason || ''),
+                },
+                locale,
+              ),
+            cc,
+          ),
+        );
       }
 
-      case 'preparando': {
-        await sendPushToUser(customerId, {
-          title: `Preparando pedido #${code}`,
-          body: `${restaurantName} iniciou a separação/preparo dos seus itens.`,
-          data: { type: 'order_status', orderId, status },
-        });
-        break;
+      if (status === 'pronto_para_entrega') {
+        tasks.push(notifyNearbyCouriers(orderId, after));
       }
 
-      case 'pronto_para_entrega': {
-        await Promise.allSettled([
-          sendPushToUser(customerId, {
-            title: `Pedido #${code} pronto!`,
-            body: `Estamos chamando um entregador próximo a ${restaurantName}.`,
-            data: { type: 'order_status', orderId, status },
-          }),
-          notifyNearbyCouriers(orderId, after),
-        ]);
-        break;
+      // Avisa o lojista se o pedido foi cancelado pelo cliente
+      if (status === 'cancelado' && ownerId && ownerId !== 'demo' && ownerId !== customerId) {
+        tasks.push(
+          sendLocalizedPushToUser(
+            ownerId,
+            (locale) => ({
+              title:
+                locale === 'en'
+                  ? `Order #${code} cancelled`
+                  : `Pedido #${code} cancelado`,
+              body:
+                locale === 'en'
+                  ? `The order at ${restaurantName} was cancelled.`
+                  : `O pedido em ${restaurantName} foi cancelado.`,
+              channelId: 'trazai_orders',
+              tag: `order_cancel_${orderId}`,
+              data: { type: 'order_cancelled', orderId, status },
+            }),
+            cc,
+          ),
+        );
       }
 
-      case 'a_caminho': {
-        const courierName = String(after.courierName || 'Entregador parceiro');
-        await sendPushToUser(customerId, {
-          title: `Motoboy a caminho! (#${code})`,
-          body: `${courierName} retirou seu pedido. Acompanhe o trajeto ao vivo no mapa.`,
-          data: { type: 'order_status', orderId, status },
-        });
-        break;
-      }
-
-      case 'entregue': {
-        await sendPushToUser(customerId, {
-          title: `Pedido #${code} entregue!`,
-          body: `Obrigado por pedir no TrazAi! Conte para nós como foi sua experiência.`,
-          data: { type: 'order_delivered', orderId, status },
-        });
-        break;
-      }
-
-      case 'recusado':
-      case 'cancelado': {
-        const reason = String(after.rejectionReason || '').trim();
-        await sendPushToUser(customerId, {
-          title:
-            status === 'recusado'
-              ? `Pedido #${code} recusado`
-              : `Pedido #${code} cancelado`,
-          body: reason
-            ? `Motivo: ${reason}`
-            : `Consulte os detalhes e o status do reembolso no aplicativo.`,
-          data: { type: 'order_cancelled', orderId, status },
-        });
-        break;
-      }
-
-      default:
-        break;
+      await Promise.allSettled(tasks);
+      return;
     }
+
+    // 2. Nova avaliação enviada pelo cliente após a entrega
+    if (before.rating == null && typeof after.rating === 'number' && ownerId && ownerId !== 'demo') {
+      const stars = Math.round(after.rating);
+      await sendLocalizedPushToUser(
+        ownerId,
+        (locale) => ({
+          title:
+            locale === 'en'
+              ? `New ${stars}/5 rating on #${code}`
+              : `Nova avaliação ${stars}/5 no pedido #${code}`,
+          body:
+            locale === 'en'
+              ? `${after.customerName || 'A customer'} rated ${restaurantName}.`
+              : `${after.customerName || 'Um cliente'} avaliou ${restaurantName}.`,
+          channelId: 'trazai_orders',
+          tag: `order_rating_${orderId}`,
+          data: { type: 'order_rated', orderId },
+        }),
+        cc,
+      );
+    }
+  },
+);
+
+/**
+ * Push FCM em tempo real para mensagens do chat do pedido (Loja ↔ Cliente e Motoboy ↔ Cliente).
+ */
+export const onOrderMessageCreated = onDocumentCreated(
+  { document: 'orders/{orderId}/messages/{messageId}', region: REGION },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return;
+
+    const orderId = event.params.orderId;
+    const msg = snap.data();
+    const text = String(msg.text || '').trim();
+    if (!text) return;
+
+    const db = admin.firestore();
+    const orderSnap = await db.collection('orders').doc(orderId).get();
+    if (!orderSnap.exists) return;
+
+    const order = orderSnap.data()!;
+    const recipientUid = resolveOrderChatRecipient(order, msg);
+    if (!recipientUid) return;
+
+    const channel = String(msg.channel || 'loja').trim() || 'loja';
+    const senderName = String(msg.senderName || 'TrazAi').trim();
+    const preview = text.length > 140 ? `${text.slice(0, 137)}...` : text;
+    const shortCode = shortOrderCode(orderId);
+    const cc = String(order.countryCode || 'BR');
+
+    await sendLocalizedPushToUser(
+      recipientUid,
+      (locale) => ({
+        title:
+          channel === 'motoboy'
+            ? locale === 'en'
+              ? `Courier chat • #${shortCode}`
+              : `Chat da entrega • #${shortCode}`
+            : locale === 'en'
+              ? `Message from ${senderName} (#${shortCode})`
+              : `Mensagem de ${senderName} (#${shortCode})`,
+        body: preview,
+        channelId: 'trazai_chat',
+        tag: `chat_${orderId}_${channel}`,
+        data: {
+          type: 'order_chat',
+          orderId,
+          channel,
+        },
+      }),
+      cc,
+    );
+  },
+);
+
+/**
+ * Push FCM quando a equipe de SAC responde um chamado em `support_tickets/{ticketId}/messages`.
+ */
+export const onSupportMessageCreated = onDocumentCreated(
+  { document: 'support_tickets/{ticketId}/messages/{messageId}', region: REGION },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return;
+
+    const msg = snap.data();
+    if (String(msg.senderRole || '') !== 'suporte') return;
+
+    const ticketId = event.params.ticketId;
+    const text = String(msg.text || '').trim();
+    if (!text) return;
+
+    const db = admin.firestore();
+    const ticketSnap = await db.collection('support_tickets').doc(ticketId).get();
+    if (!ticketSnap.exists) return;
+
+    const ticket = ticketSnap.data()!;
+    const userId = String(ticket.userId || '').trim();
+    if (!userId) return;
+
+    const preview = text.length > 140 ? `${text.slice(0, 137)}...` : text;
+    await sendLocalizedPushToUser(userId, (locale) => ({
+      title:
+        locale === 'en'
+          ? 'TrazAi Support replied'
+          : 'Nova resposta do SAC TrazAi',
+      body: preview,
+      channelId: 'trazai_support',
+      tag: `support_${ticketId}`,
+      data: {
+        type: 'support_reply',
+        ticketId,
+      },
+    }));
+  },
+);
+
+/**
+ * Push FCM automático para comunicados publicados pelo Gestor em `announcements/{announcementId}`.
+ */
+export const onAnnouncementCreated = onDocumentCreated(
+  { document: 'announcements/{announcementId}', region: REGION },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return;
+
+    const data = snap.data();
+    if (data.active === false) return;
+
+    const title = String(data.title || 'Comunicado TrazAi').trim();
+    const message = String(data.message || '').trim();
+    if (!message) return;
+
+    const targetRole = String(data.targetRole || 'todos').trim();
+    const topic = targetRole === 'todos' ? 'all_users' : `role_${targetRole}`;
+
+    await sendPushToTopic(topic, {
+      title,
+      body: message.length > 180 ? `${message.slice(0, 177)}...` : message,
+      channelId: 'trazai_announcements',
+      tag: `announcement_${event.params.announcementId}`,
+      data: {
+        type: 'announcement',
+        announcementId: event.params.announcementId,
+        targetRole,
+      },
+    });
   },
 );
 
@@ -265,6 +666,7 @@ async function notifyNearbyCouriers(
     title: `Nova corrida disponível • ${payout}`,
     body: `Coleta em ${order.restaurantName || 'Estabelecimento'} • Rota de ${kmLabel}. Arraste para aceitar!`,
     channelId: 'trazai_dispatch',
+    tag: `dispatch_${orderId}`,
     data: {
       type: 'delivery_offer',
       orderId,
