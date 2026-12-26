@@ -1,0 +1,2187 @@
+import {
+  collection,
+  doc,
+  onSnapshot,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  addDoc,
+  serverTimestamp,
+  Timestamp,
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+
+export function createManagementController({
+  db,
+  state,
+  $,
+  gIcon,
+  escapeHtml,
+  formatPrice,
+  formatDate,
+  statusLabel,
+  getOrderFinancials,
+  showToast,
+  writeAuditLog,
+  openActionModal,
+  updatePartnerApproval,
+  animateModalOpen,
+}) {
+  const mgmtState = {
+    config: {
+      customerFeeMode: 'percent',
+      customerFeePercent: 10,
+      customerFeeFixed: 0,
+      restaurantFeeMode: 'percent',
+      restaurantFeePercent: 10,
+      restaurantFeeFixed: 0,
+      courierFeeMode: 'percent',
+      courierFeePercent: 10,
+      courierFeeFixed: 0,
+      baseDeliveryFee: 4,
+      perKmFee: 2,
+      minDeliveryFee: 5,
+      surgeMultiplier: 1,
+      surgeLabel: '',
+      minOrderValue: 0,
+      maxDeliveryKm: 25,
+      restaurantAcceptTimeoutMinutes: 15,
+      maintenanceMode: false,
+      maintenanceMessage:
+        'Estamos realizando melhorias na plataforma. Voltamos em instantes.',
+      heroBadge: 'CLUBE TRAZAI • EXPRESS',
+      heroTitle: 'Entrega turbo com rastreio ao vivo',
+      heroSubtitle:
+        'Use cupons ativos e acompanhe seu pedido com código seguro.',
+      featuredRestaurantIds: [],
+      showMotoboyBanner: true,
+      plusEnabled: true,
+      plusMonthlyPriceBr: 14.9,
+      plusMonthlyPricePt: 4.99,
+      plusFreeDeliveryMaxKm: 8,
+      plusZeroPlatformFee: true,
+      referralBonusBr: 15,
+      referralBonusPt: 5,
+    },
+    coupons: [],
+    payouts: [],
+    payoutRequests: [],
+    announcements: [],
+    admins: [],
+    customerFilter: 'todos',
+    customerSearch: '',
+    feedbackFilter: 'todos',
+    feedbackSearch: '',
+    reportPeriod: 'all',
+    activeInterveneOrderId: null,
+    map: null,
+    mapMarkersLayer: null,
+    mapRoutesLayer: null,
+    mapRegionLocked: false,
+    routeCache: new Map(),
+    routeRenderSeq: 0,
+  };
+
+  function getConfig() {
+    return mgmtState.config;
+  }
+
+  // ============================================================
+  // Subscriptions
+  // ============================================================
+  function subscribeAll(unsubscribers) {
+    unsubscribers.push(
+      onSnapshot(
+        doc(db, 'platform_config', 'default'),
+        (snap) => {
+          if (snap.exists()) {
+            mgmtState.config = { ...mgmtState.config, ...snap.data() };
+          }
+          populateConfigForms();
+          renderBannerFeaturedPicker();
+        },
+        (err) => console.warn('platform_config listener:', err),
+      ),
+    );
+
+    unsubscribers.push(
+      onSnapshot(
+        collection(db, 'coupons'),
+        (snap) => {
+          mgmtState.coupons = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => (a.code || '').localeCompare(b.code || ''));
+          renderCoupons();
+          updateExtraBadges();
+        },
+        (err) => console.warn('coupons listener:', err),
+      ),
+    );
+
+    unsubscribers.push(
+      onSnapshot(
+        collection(db, 'payout_requests'),
+        (snap) => {
+          mgmtState.payoutRequests = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => {
+              const ta = a.createdAt?.toMillis?.() || 0;
+              const tb = b.createdAt?.toMillis?.() || 0;
+              return tb - ta;
+            });
+          renderPayoutRequests();
+          updateExtraBadges();
+        },
+        (err) => console.warn('payout_requests listener:', err),
+      ),
+    );
+
+    unsubscribers.push(
+      onSnapshot(
+        collection(db, 'payouts'),
+        (snap) => {
+          mgmtState.payouts = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => {
+              const ta = a.createdAt?.toMillis?.() || 0;
+              const tb = b.createdAt?.toMillis?.() || 0;
+              return tb - ta;
+            });
+          renderPayouts();
+          updateExtraBadges();
+        },
+        (err) => console.warn('payouts listener:', err),
+      ),
+    );
+
+    unsubscribers.push(
+      onSnapshot(
+        collection(db, 'announcements'),
+        (snap) => {
+          mgmtState.announcements = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => {
+              const ta = a.createdAt?.toMillis?.() || 0;
+              const tb = b.createdAt?.toMillis?.() || 0;
+              return tb - ta;
+            });
+          renderAnnouncements();
+        },
+        (err) => console.warn('announcements listener:', err),
+      ),
+    );
+
+    unsubscribers.push(
+      onSnapshot(
+        collection(db, 'admins'),
+        (snap) => {
+          mgmtState.admins = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          renderAdminTeam();
+        },
+        (err) => console.warn('admins listener:', err),
+      ),
+    );
+  }
+
+  function updateExtraBadges() {
+    const customers = state.users.filter(
+      (u) => !u.accountType || u.accountType === 'cliente',
+    );
+    if ($('badge-customers')) $('badge-customers').textContent = customers.length;
+    if ($('badge-coupons')) {
+      $('badge-coupons').textContent = mgmtState.coupons.filter((c) => c.active).length;
+    }
+    if ($('badge-payouts')) {
+      $('badge-payouts').textContent = mgmtState.payouts.filter(
+        (p) => p.status === 'pendente',
+      ).length;
+    }
+    if ($('badge-feedback')) {
+      $('badge-feedback').textContent = state.orders.filter(
+        (o) => typeof o.rating === 'number' && o.rating > 0,
+      ).length;
+    }
+  }
+
+  // ============================================================
+  // 1. Platform Config (Tarifas, Taxas, Manutenção & Banner)
+  // ============================================================
+  function computePartyFee(base, mode, pct, fixed, capAtBase = false) {
+    let fee = 0;
+    if (mode === 'free') {
+      fee = 0;
+    } else if (mode === 'fixed') {
+      fee = Math.max(0, Number(fixed || 0));
+    } else if (mode === 'percent_plus_fixed') {
+      fee = base * (Math.max(0, Number(pct || 0)) / 100) + Math.max(0, Number(fixed || 0));
+    } else {
+      fee = base * (Math.max(0, Number(pct || 0)) / 100);
+    }
+    if (capAtBase) fee = Math.min(base, fee);
+    return Math.round(fee * 100) / 100;
+  }
+
+  function syncModalityInputs() {
+    [
+      ['cfg-mode-customer', 'cfg-fee-customer', 'cfg-fixed-customer'],
+      ['cfg-mode-restaurant', 'cfg-fee-restaurant', 'cfg-fixed-restaurant'],
+      ['cfg-mode-courier', 'cfg-fee-courier', 'cfg-fixed-courier'],
+    ].forEach(([modeId, pctId, fixId]) => {
+      const mode = $(modeId)?.value || 'percent';
+      const pctEl = $(pctId);
+      const fixEl = $(fixId);
+      if (pctEl) pctEl.disabled = mode === 'fixed' || mode === 'free';
+      if (fixEl) fixEl.disabled = mode === 'percent' || mode === 'free';
+    });
+  }
+
+  function populateConfigForms() {
+    const c = mgmtState.config;
+    if ($('cfg-mode-customer')) $('cfg-mode-customer').value = c.customerFeeMode || 'percent';
+    if ($('cfg-fee-customer')) $('cfg-fee-customer').value = c.customerFeePercent ?? 10;
+    if ($('cfg-fixed-customer')) $('cfg-fixed-customer').value = c.customerFeeFixed ?? 0;
+
+    if ($('cfg-mode-restaurant')) $('cfg-mode-restaurant').value = c.restaurantFeeMode || 'percent';
+    if ($('cfg-fee-restaurant')) $('cfg-fee-restaurant').value = c.restaurantFeePercent ?? 10;
+    if ($('cfg-fixed-restaurant')) $('cfg-fixed-restaurant').value = c.restaurantFeeFixed ?? 0;
+
+    if ($('cfg-mode-courier')) $('cfg-mode-courier').value = c.courierFeeMode || 'percent';
+    if ($('cfg-fee-courier')) $('cfg-fee-courier').value = c.courierFeePercent ?? 10;
+    if ($('cfg-fixed-courier')) $('cfg-fixed-courier').value = c.courierFeeFixed ?? 0;
+
+    if ($('cfg-base-fee')) $('cfg-base-fee').value = c.baseDeliveryFee ?? 4;
+    if ($('cfg-per-km')) $('cfg-per-km').value = c.perKmFee ?? 2;
+    if ($('cfg-min-delivery')) $('cfg-min-delivery').value = c.minDeliveryFee ?? 5;
+    if ($('cfg-surge-mult')) $('cfg-surge-mult').value = c.surgeMultiplier ?? 1;
+    if ($('cfg-surge-label')) $('cfg-surge-label').value = c.surgeLabel || '';
+    if ($('cfg-min-order')) $('cfg-min-order').value = c.minOrderValue ?? 0;
+    if ($('cfg-max-km')) $('cfg-max-km').value = c.maxDeliveryKm ?? 25;
+    if ($('cfg-accept-timeout')) {
+      $('cfg-accept-timeout').value = c.restaurantAcceptTimeoutMinutes ?? 15;
+    }
+    if ($('cfg-maintenance-mode')) $('cfg-maintenance-mode').checked = Boolean(c.maintenanceMode);
+    if ($('cfg-maintenance-msg')) $('cfg-maintenance-msg').value = c.maintenanceMessage || '';
+
+    if ($('cfg-hero-badge')) $('cfg-hero-badge').value = c.heroBadge || '';
+    if ($('cfg-hero-title')) $('cfg-hero-title').value = c.heroTitle || '';
+    if ($('cfg-hero-subtitle')) $('cfg-hero-subtitle').value = c.heroSubtitle || '';
+    if ($('cfg-show-motoboy-banner')) {
+      $('cfg-show-motoboy-banner').checked = c.showMotoboyBanner !== false;
+    }
+    if ($('cfg-plus-enabled')) $('cfg-plus-enabled').checked = c.plusEnabled !== false;
+    if ($('cfg-plus-price-br')) $('cfg-plus-price-br').value = c.plusMonthlyPriceBr ?? 14.9;
+    if ($('cfg-plus-price-pt')) $('cfg-plus-price-pt').value = c.plusMonthlyPricePt ?? 4.99;
+    if ($('cfg-plus-max-km')) $('cfg-plus-max-km').value = c.plusFreeDeliveryMaxKm ?? 8;
+    if ($('cfg-plus-zero-fee')) $('cfg-plus-zero-fee').checked = c.plusZeroPlatformFee !== false;
+    if ($('cfg-ref-bonus-br')) $('cfg-ref-bonus-br').value = c.referralBonusBr ?? 15;
+    if ($('cfg-ref-bonus-pt')) $('cfg-ref-bonus-pt').value = c.referralBonusPt ?? 5;
+    syncModalityInputs();
+    updatePricingPreview();
+  }
+
+  function formatModalityShort(mode, pct, fixed) {
+    if (mode === 'free') return 'Isento';
+    if (mode === 'fixed') return `Fixo ${formatPrice(fixed)}`;
+    if (mode === 'percent_plus_fixed') return `${pct}% + ${formatPrice(fixed)}`;
+    return `${pct}%`;
+  }
+
+  function updatePricingPreview() {
+    const box = $('cfg-preview-box');
+    if (!box) return;
+    syncModalityInputs();
+    const cMode = $('cfg-mode-customer')?.value || 'percent';
+    const cFee = Number($('cfg-fee-customer')?.value ?? 10);
+    const cFix = Number($('cfg-fixed-customer')?.value ?? 0);
+
+    const rMode = $('cfg-mode-restaurant')?.value || 'percent';
+    const rFee = Number($('cfg-fee-restaurant')?.value ?? 10);
+    const rFix = Number($('cfg-fixed-restaurant')?.value ?? 0);
+
+    const mMode = $('cfg-mode-courier')?.value || 'percent';
+    const mFee = Number($('cfg-fee-courier')?.value ?? 10);
+    const mFix = Number($('cfg-fixed-courier')?.value ?? 0);
+
+    const base = Number($('cfg-base-fee')?.value ?? 4);
+    const perKm = Number($('cfg-per-km')?.value ?? 2);
+    const minDel = Number($('cfg-min-delivery')?.value ?? 5);
+    const surge = Math.max(1, Number($('cfg-surge-mult')?.value ?? 1));
+
+    const delivery = Math.max(minDel, (base + 3 * perKm) * surge);
+    const sub = 50;
+    const custTax = computePartyFee(sub + delivery, cMode, cFee, cFix, false);
+    const restTax = computePartyFee(sub, rMode, rFee, rFix, true);
+    const courTax = computePartyFee(delivery, mMode, mFee, mFix, true);
+    const plat = custTax + restTax + courTax;
+
+    box.textContent =
+      `Simulação 3 km • Pedido R$ 50,00: Frete ${formatPrice(delivery)} • ` +
+      `Cliente (${formatModalityShort(cMode, cFee, cFix)}) ${formatPrice(custTax)} • ` +
+      `Loja (${formatModalityShort(rMode, rFee, rFix)}) ${formatPrice(restTax)} • ` +
+      `Motoboy (${formatModalityShort(mMode, mFee, mFix)}) ${formatPrice(courTax)} • ` +
+      `Ganho Plataforma ${formatPrice(plat)}`;
+  }
+
+  [
+    'cfg-mode-customer',
+    'cfg-fee-customer',
+    'cfg-fixed-customer',
+    'cfg-mode-restaurant',
+    'cfg-fee-restaurant',
+    'cfg-fixed-restaurant',
+    'cfg-mode-courier',
+    'cfg-fee-courier',
+    'cfg-fixed-courier',
+    'cfg-base-fee',
+    'cfg-per-km',
+    'cfg-min-delivery',
+    'cfg-surge-mult',
+  ].forEach((id) => {
+    $(id)?.addEventListener('input', updatePricingPreview);
+    $(id)?.addEventListener('change', updatePricingPreview);
+  });
+
+  async function savePlatformConfig(partialPayload, logAction) {
+    const c = mgmtState.config;
+    const payload = {
+      customerFeeMode: String(partialPayload.customerFeeMode ?? c.customerFeeMode ?? 'percent'),
+      customerFeePercent: Number(partialPayload.customerFeePercent ?? c.customerFeePercent ?? 10),
+      customerFeeFixed: Number(partialPayload.customerFeeFixed ?? c.customerFeeFixed ?? 0),
+      restaurantFeeMode: String(partialPayload.restaurantFeeMode ?? c.restaurantFeeMode ?? 'percent'),
+      restaurantFeePercent: Number(partialPayload.restaurantFeePercent ?? c.restaurantFeePercent ?? 10),
+      restaurantFeeFixed: Number(partialPayload.restaurantFeeFixed ?? c.restaurantFeeFixed ?? 0),
+      courierFeeMode: String(partialPayload.courierFeeMode ?? c.courierFeeMode ?? 'percent'),
+      courierFeePercent: Number(partialPayload.courierFeePercent ?? c.courierFeePercent ?? 10),
+      courierFeeFixed: Number(partialPayload.courierFeeFixed ?? c.courierFeeFixed ?? 0),
+      baseDeliveryFee: Number(partialPayload.baseDeliveryFee ?? c.baseDeliveryFee ?? 4),
+      perKmFee: Number(partialPayload.perKmFee ?? c.perKmFee ?? 2),
+      minDeliveryFee: Number(partialPayload.minDeliveryFee ?? c.minDeliveryFee ?? 5),
+      surgeMultiplier: Number(partialPayload.surgeMultiplier ?? c.surgeMultiplier ?? 1),
+      surgeLabel: String(partialPayload.surgeLabel ?? c.surgeLabel ?? '').slice(0, 80),
+      minOrderValue: Number(partialPayload.minOrderValue ?? c.minOrderValue ?? 0),
+      maxDeliveryKm: Number(partialPayload.maxDeliveryKm ?? c.maxDeliveryKm ?? 25),
+      restaurantAcceptTimeoutMinutes: Number(
+        partialPayload.restaurantAcceptTimeoutMinutes ?? c.restaurantAcceptTimeoutMinutes ?? 15,
+      ),
+      maintenanceMode: Boolean(partialPayload.maintenanceMode ?? c.maintenanceMode ?? false),
+      maintenanceMessage: String(
+        partialPayload.maintenanceMessage ?? c.maintenanceMessage ?? '',
+      ).slice(0, 300),
+      heroBadge: String(partialPayload.heroBadge ?? c.heroBadge ?? '').slice(0, 60),
+      heroTitle: String(partialPayload.heroTitle ?? c.heroTitle ?? '').slice(0, 120),
+      heroSubtitle: String(partialPayload.heroSubtitle ?? c.heroSubtitle ?? '').slice(0, 200),
+      featuredRestaurantIds: Array.isArray(partialPayload.featuredRestaurantIds)
+        ? partialPayload.featuredRestaurantIds.slice(0, 30)
+        : (c.featuredRestaurantIds || []).slice(0, 30),
+      showMotoboyBanner:
+        partialPayload.showMotoboyBanner !== undefined
+          ? Boolean(partialPayload.showMotoboyBanner)
+          : c.showMotoboyBanner !== false,
+      plusEnabled:
+        partialPayload.plusEnabled !== undefined
+          ? Boolean(partialPayload.plusEnabled)
+          : c.plusEnabled !== false,
+      plusMonthlyPriceBr: Number(partialPayload.plusMonthlyPriceBr ?? c.plusMonthlyPriceBr ?? 14.9),
+      plusMonthlyPricePt: Number(partialPayload.plusMonthlyPricePt ?? c.plusMonthlyPricePt ?? 4.99),
+      plusFreeDeliveryMaxKm: Number(partialPayload.plusFreeDeliveryMaxKm ?? c.plusFreeDeliveryMaxKm ?? 8),
+      plusZeroPlatformFee:
+        partialPayload.plusZeroPlatformFee !== undefined
+          ? Boolean(partialPayload.plusZeroPlatformFee)
+          : c.plusZeroPlatformFee !== false,
+      referralBonusBr: Number(partialPayload.referralBonusBr ?? c.referralBonusBr ?? 15),
+      referralBonusPt: Number(partialPayload.referralBonusPt ?? c.referralBonusPt ?? 5),
+      updatedAt: serverTimestamp(),
+      updatedBy: state.user?.email || state.user?.uid || 'admin',
+    };
+
+    await setDoc(doc(db, 'platform_config', 'default'), payload, { merge: true });
+    await writeAuditLog({
+      action: logAction,
+      targetType: 'config',
+      targetId: 'default',
+      targetName: 'Configuração da Plataforma',
+      reason: payload.maintenanceMode ? 'Modo manutenção ATIVADO' : '',
+    });
+  }
+
+  $('platform-config-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await savePlatformConfig(
+        {
+          customerFeeMode: $('cfg-mode-customer').value,
+          customerFeePercent: Number($('cfg-fee-customer').value || 0),
+          customerFeeFixed: Number($('cfg-fixed-customer').value || 0),
+          restaurantFeeMode: $('cfg-mode-restaurant').value,
+          restaurantFeePercent: Number($('cfg-fee-restaurant').value || 0),
+          restaurantFeeFixed: Number($('cfg-fixed-restaurant').value || 0),
+          courierFeeMode: $('cfg-mode-courier').value,
+          courierFeePercent: Number($('cfg-fee-courier').value || 0),
+          courierFeeFixed: Number($('cfg-fixed-courier').value || 0),
+          baseDeliveryFee: Number($('cfg-base-fee').value),
+          perKmFee: Number($('cfg-per-km').value),
+          minDeliveryFee: Number($('cfg-min-delivery').value),
+          surgeMultiplier: Number($('cfg-surge-mult').value),
+          surgeLabel: $('cfg-surge-label').value.trim(),
+          minOrderValue: Number($('cfg-min-order').value || 0),
+          maxDeliveryKm: Number($('cfg-max-km').value || 25),
+          restaurantAcceptTimeoutMinutes: Number($('cfg-accept-timeout').value || 15),
+          maintenanceMode: $('cfg-maintenance-mode').checked,
+          maintenanceMessage: $('cfg-maintenance-msg').value.trim(),
+          plusEnabled: $('cfg-plus-enabled')?.checked ?? true,
+          plusMonthlyPriceBr: Number($('cfg-plus-price-br')?.value ?? 14.9),
+          plusMonthlyPricePt: Number($('cfg-plus-price-pt')?.value ?? 4.99),
+          plusFreeDeliveryMaxKm: Number($('cfg-plus-max-km')?.value ?? 8),
+          plusZeroPlatformFee: $('cfg-plus-zero-fee')?.checked ?? true,
+          referralBonusBr: Number($('cfg-ref-bonus-br')?.value ?? 15),
+          referralBonusPt: Number($('cfg-ref-bonus-pt')?.value ?? 5),
+        },
+        'Atualizou modalidades de ganho e operação da plataforma',
+      );
+      showToast('Modalidades de ganho aplicadas em tempo real no aplicativo!', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao salvar configurações da plataforma.', 'error');
+    }
+  });
+
+  function renderBannerFeaturedPicker() {
+    const wrap = $('featured-stores-picker');
+    if (!wrap) return;
+    const selected = new Set(mgmtState.config.featuredRestaurantIds || []);
+    const activeStores = state.restaurants.filter(
+      (r) => (r.approvalStatus || 'aprovado') === 'aprovado',
+    );
+    if (activeStores.length === 0) {
+      wrap.innerHTML = '<span style="font-size:12px;color:#666a73;">Nenhum estabelecimento ativo cadastrado.</span>';
+      return;
+    }
+    wrap.innerHTML = activeStores
+      .map(
+        (r) => `
+      <label class="featured-chip">
+        <input type="checkbox" value="${escapeHtml(r.id)}" ${selected.has(r.id) ? 'checked' : ''} />
+        <span>${escapeHtml(r.name)}</span>
+      </label>
+    `,
+      )
+      .join('');
+  }
+
+  $('banner-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const checkedIds = Array.from(
+        $('featured-stores-picker').querySelectorAll('input[type="checkbox"]:checked'),
+      ).map((el) => el.value);
+      await savePlatformConfig(
+        {
+          heroBadge: $('cfg-hero-badge').value.trim(),
+          heroTitle: $('cfg-hero-title').value.trim(),
+          heroSubtitle: $('cfg-hero-subtitle').value.trim(),
+          featuredRestaurantIds: checkedIds,
+          showMotoboyBanner: Boolean($('cfg-show-motoboy-banner')?.checked),
+        },
+        'Atualizou banner da Home e card de Motoboy',
+      );
+      showToast('Banner, destaques e visibilidade do card Motoboy atualizados!', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao salvar banner e destaques.', 'error');
+    }
+  });
+
+  $('cfg-show-motoboy-banner')?.addEventListener('change', async (e) => {
+    const show = Boolean(e.target.checked);
+    try {
+      await savePlatformConfig(
+        { showMotoboyBanner: show },
+        show ? 'Ativou card Seja um Motoboy Parceiro' : 'Ocultou card Seja um Motoboy Parceiro',
+      );
+      showToast(
+        show
+          ? 'Card "Seja um Motoboy Parceiro" ATIVADO no app!'
+          : 'Card "Seja um Motoboy Parceiro" OCULTADO no app!',
+        'success',
+      );
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao atualizar visibilidade do card.', 'error');
+    }
+  });
+
+  // ============================================================
+  // 2. Coupons CRUD
+  // ============================================================
+  $('coupon-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = $('coupon-code').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (code.length < 2) {
+      showToast('Informe um código válido (mínimo 2 letras/números).', 'error');
+      return;
+    }
+    const type = $('coupon-type').value;
+    const value = type === 'free_shipping' ? 0 : Number($('coupon-value').value || 0);
+    const minOrderValue = Number($('coupon-min').value || 0);
+    const maxUses = Math.max(0, Math.floor(Number($('coupon-max-uses').value || 0)));
+    const fundedBy = $('coupon-funded').value;
+    const desc = $('coupon-desc').value.trim();
+    const expStr = $('coupon-expires').value;
+    const expiresAt = expStr ? Timestamp.fromDate(new Date(`${expStr}T23:59:59`)) : null;
+
+    try {
+      await setDoc(doc(db, 'coupons', code), {
+        code,
+        description: desc,
+        type,
+        value,
+        minOrderValue,
+        maxUses,
+        usedCount: 0,
+        active: true,
+        fundedBy,
+        expiresAt,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await writeAuditLog({
+        action: 'Criou cupom promocional',
+        targetType: 'cupom',
+        targetId: code,
+        targetName: code,
+      });
+      $('coupon-form').reset();
+      showToast(`Cupom ${code} publicado no aplicativo!`, 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao criar cupom.', 'error');
+    }
+  });
+
+  function renderCoupons() {
+    const container = $('coupons-container');
+    if (!container) return;
+    if (mgmtState.coupons.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <strong>Nenhum cupom criado ainda</strong>
+          Crie cupons acima para aparecerem instantaneamente no checkout dos clientes.
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = mgmtState.coupons
+      .map((c) => {
+        const benefit =
+          c.type === 'percent'
+            ? `${Number(c.value || 0)}% OFF`
+            : c.type === 'free_shipping'
+              ? 'Frete Grátis'
+              : `${formatPrice(c.value)} OFF`;
+        const used = Number(c.usedCount || 0);
+        const max = Number(c.maxUses || 0);
+        const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+
+        return `
+        <article class="entity-card">
+          <div class="entity-head">
+            <div class="entity-avatar">${gIcon('local_offer', 'avatar-icon')}</div>
+            <div class="entity-title-wrap">
+              <div class="entity-title">${escapeHtml(c.code)} • ${escapeHtml(benefit)}</div>
+              <div class="entity-sub">${escapeHtml(c.description || 'Cupom promocional TrazAi')}</div>
+              <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+                <span class="status-badge ${c.active ? 'status-aprovado' : 'status-suspenso'}">
+                  ${c.active ? 'Ativo' : 'Pausado'}
+                </span>
+                <span class="role-chip">${c.fundedBy === 'restaurante' ? 'Subsídio Loja' : 'Subsídio Plataforma'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="entity-details">
+            <div class="detail-line">
+              <span class="detail-label">Pedido mínimo</span>
+              <span class="detail-value">${c.minOrderValue > 0 ? formatPrice(c.minOrderValue) : 'Sem mínimo'}</span>
+            </div>
+            <div class="detail-line">
+              <span class="detail-label">Utilizações</span>
+              <span class="detail-value">${used}${max > 0 ? ` / ${max}` : ' (ilimitado)'}</span>
+            </div>
+            ${
+              c.expiresAt
+                ? `<div class="detail-line"><span class="detail-label">Validade</span><span class="detail-value">${formatDate(c.expiresAt)}</span></div>`
+                : ''
+            }
+            ${
+              max > 0
+                ? `<div class="usage-track"><div class="usage-fill" style="width:${pct}%;"></div></div>`
+                : ''
+            }
+          </div>
+
+          <div class="card-actions">
+            <button class="btn ${c.active ? 'btn-warning' : 'btn-success'} btn-sm" data-toggle-coupon="${escapeHtml(c.id)}" type="button">
+              ${gIcon(c.active ? 'pause_circle' : 'play_circle')} ${c.active ? 'Pausar' : 'Ativar'}
+            </button>
+            <button class="btn btn-danger-outline btn-sm" data-delete-coupon="${escapeHtml(c.id)}" type="button">
+              ${gIcon('delete')} Excluir
+            </button>
+          </div>
+        </article>
+      `;
+      })
+      .join('');
+
+    container.querySelectorAll('[data-toggle-coupon]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const coupon = mgmtState.coupons.find((x) => x.id === btn.dataset.toggleCoupon);
+        if (!coupon) return;
+        try {
+          await updateDoc(doc(db, 'coupons', coupon.id), {
+            active: !coupon.active,
+            updatedAt: serverTimestamp(),
+          });
+          showToast(`Cupom ${coupon.code} ${!coupon.active ? 'ativado' : 'pausado'}.`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Erro ao atualizar cupom.', 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-delete-coupon]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const coupon = mgmtState.coupons.find((x) => x.id === btn.dataset.deleteCoupon);
+        if (!coupon) return;
+        openActionModal({
+          title: `Excluir cupom ${coupon.code}?`,
+          description: 'O cupom deixará de estar disponível imediatamente.',
+          confirmLabel: 'Excluir cupom',
+          confirmClass: 'btn-danger',
+          onConfirm: async () => {
+            await deleteDoc(doc(db, 'coupons', coupon.id));
+            await writeAuditLog({
+              action: 'Excluiu cupom promocional',
+              targetType: 'cupom',
+              targetId: coupon.id,
+              targetName: coupon.code,
+            });
+            showToast(`Cupom ${coupon.code} excluído.`, 'success');
+          },
+        });
+      });
+    });
+  }
+
+  // ============================================================
+  // 3. Customers & Antifraud
+  // ============================================================
+  $('customer-filters')?.querySelectorAll('.pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      mgmtState.customerFilter = pill.dataset.filter;
+      $('customer-filters')
+        .querySelectorAll('.pill')
+        .forEach((p) => p.classList.toggle('active', p === pill));
+      renderCustomers();
+    });
+  });
+
+  $('customer-search')?.addEventListener('input', (e) => {
+    mgmtState.customerSearch = e.target.value.trim().toLowerCase();
+    renderCustomers();
+  });
+
+  function renderCustomers() {
+    const container = $('customers-container');
+    if (!container) return;
+
+    const customers = state.users
+      .filter((u) => !u.accountType || u.accountType === 'cliente')
+      .map((u) => {
+        const orders = state.orders.filter((o) => o.customerId === u.id);
+        const cancelled = orders.filter((o) => o.status === 'cancelado').length;
+        const spent = orders
+          .filter((o) => o.status !== 'cancelado' && o.status !== 'recusado')
+          .reduce((sum, o) => sum + Number(o.total || 0), 0);
+        const cancelRate = orders.length > 0 ? cancelled / orders.length : 0;
+        const risk =
+          cancelled >= 3 || (orders.length >= 2 && cancelRate >= 0.4)
+            ? 'high'
+            : cancelled >= 1
+              ? 'med'
+              : 'low';
+        return { ...u, _ordersCount: orders.length, _cancelled: cancelled, _spent: spent, _risk: risk };
+      })
+      .filter((c) => {
+        const status = c.approvalStatus || 'aprovado';
+        if (mgmtState.customerFilter === 'ativos' && status !== 'aprovado') return false;
+        if (mgmtState.customerFilter === 'suspensos' && status !== 'suspenso') return false;
+        if (mgmtState.customerFilter === 'risco' && c._risk !== 'high') return false;
+        if (mgmtState.customerSearch) {
+          const hay = `${c.name || ''} ${c.email || ''} ${c.phone || ''}`.toLowerCase();
+          if (!hay.includes(mgmtState.customerSearch)) return false;
+        }
+        return true;
+      });
+
+    if (customers.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <strong>Nenhum cliente encontrado</strong>
+          Ajuste os filtros acima para visualizar outros clientes.
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = customers
+      .map((c) => {
+        const status = c.approvalStatus || 'aprovado';
+        const riskLabel =
+          c._risk === 'high' ? 'Alto Risco' : c._risk === 'med' ? 'Atenção' : 'Baixo Risco';
+        return `
+        <article class="entity-card">
+          <div class="entity-head">
+            <div class="entity-avatar">
+              ${c.photoUrl ? `<img src="${escapeHtml(c.photoUrl)}" alt="" />` : gIcon('person', 'avatar-icon')}
+            </div>
+            <div class="entity-title-wrap">
+              <div class="entity-title">${escapeHtml(c.name || 'Cliente')}</div>
+              <div class="entity-sub">${escapeHtml(c.email || 'Sem e-mail')}</div>
+              <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+                <span class="status-badge status-${escapeHtml(status)}">${escapeHtml(statusLabel(status))}</span>
+                <span class="risk-badge risk-${c._risk}">${gIcon('shield', 'chip-icon')} ${riskLabel}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="entity-details">
+            <div class="detail-line">
+              <span class="detail-label">Pedidos realizados</span>
+              <span class="detail-value">${c._ordersCount} (${c._cancelled} cancelado(s))</span>
+            </div>
+            <div class="detail-line">
+              <span class="detail-label">Total gasto</span>
+              <span class="detail-value" style="color:#16a34a;">${formatPrice(c._spent)}</span>
+            </div>
+            <div class="detail-line">
+              <span class="detail-label">Telefone</span>
+              <span class="detail-value">${escapeHtml(c.phone || 'Não informado')}</span>
+            </div>
+          </div>
+
+          ${
+            c.approvalReason
+              ? `<div class="reason-box"><strong>Motivo bloqueio:</strong> ${escapeHtml(c.approvalReason)}</div>`
+              : ''
+          }
+
+          <div class="card-actions">
+            ${
+              status === 'suspenso'
+                ? `<button class="btn btn-success btn-sm" data-cust-activate="${escapeHtml(c.id)}" type="button">${gIcon('check_circle')} Reativar cliente</button>`
+                : `<button class="btn btn-warning btn-sm" data-cust-suspend="${escapeHtml(c.id)}" type="button">${gIcon('block')} Suspender cliente</button>`
+            }
+          </div>
+        </article>
+      `;
+      })
+      .join('');
+
+    container.querySelectorAll('[data-cust-suspend]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const u = state.users.find((x) => x.id === btn.dataset.custSuspend);
+        if (!u) return;
+        openActionModal({
+          title: 'Suspender conta de cliente',
+          description: `A conta de ${u.name || u.email} será bloqueada imediatamente no aplicativo.`,
+          confirmLabel: 'Suspender cliente',
+          confirmClass: 'btn-warning',
+          requireReason: true,
+          presets: [
+            'Suspeita de fraude ou abuso de cancelamentos',
+            'Violação dos termos de uso da plataforma',
+            'Bloqueio preventivo a pedido do SAC',
+          ],
+          onConfirm: (reason) => updatePartnerApproval(u, 'suspenso', reason),
+        });
+      });
+    });
+
+    container.querySelectorAll('[data-cust-activate]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const u = state.users.find((x) => x.id === btn.dataset.custActivate);
+        if (!u) return;
+        openActionModal({
+          title: 'Reativar cliente?',
+          description: `${u.name || u.email} poderá fazer pedidos normalmente no aplicativo.`,
+          confirmLabel: 'Reativar conta',
+          confirmClass: 'btn-success',
+          onConfirm: () => updatePartnerApproval(u, 'aprovado', ''),
+        });
+      });
+    });
+  }
+
+  // ============================================================
+  // 4. Live Map + Admin Order Intervention (with OSRM street routes)
+  // ============================================================
+  function routeGridKey(lat1, lng1, lat2, lng2) {
+    const q = (v) => Math.round(v * 1600);
+    return `${q(lat1)},${q(lng1)}->${q(lat2)},${q(lng2)}`;
+  }
+
+  async function fetchOsrmStreetRoute(lat1, lng1, lat2, lng2) {
+    const key = routeGridKey(lat1, lng1, lat2, lng2);
+    const cached = mgmtState.routeCache.get(key);
+    if (cached && Date.now() - cached.ts < 120000) {
+      return cached.data;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const url =
+        `https://router.project-osrm.org/route/v1/driving/` +
+        `${lng1.toFixed(6)},${lat1.toFixed(6)};${lng2.toFixed(6)},${lat2.toFixed(6)}` +
+        `?overview=simplified&geometries=geojson`;
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const route = json?.routes?.[0];
+      const coords = route?.geometry?.coordinates;
+      if (!Array.isArray(coords) || coords.length < 2) return null;
+
+      const points = coords
+        .filter((c) => Array.isArray(c) && c.length >= 2)
+        .map((c) => [c[1], c[0]]);
+      if (points.length < 2) return null;
+
+      const data = {
+        points,
+        distanceKm: Math.max(0.5, Math.round((Number(route.distance || 0) / 1000) * 10) / 10),
+        durationMin: Math.max(1, Math.ceil(Number(route.duration || 0) / 60)),
+      };
+      if (mgmtState.routeCache.size >= 80) {
+        const firstKey = mgmtState.routeCache.keys().next().value;
+        mgmtState.routeCache.delete(firstKey);
+      }
+      mgmtState.routeCache.set(key, { data, ts: Date.now() });
+      return data;
+    } catch (_) {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function ensureOpsMap() {
+    const el = $('ops-live-map');
+    if (!el || typeof window.L === 'undefined') return;
+    if (!mgmtState.map) {
+      mgmtState.map = window.L.map(el).setView([-15.7939, -47.8828], 12);
+      window.L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri &mdash; World Street Map • Rotas OSRM',
+          maxNativeZoom: 18,
+          maxZoom: 19,
+        },
+      ).addTo(mgmtState.map);
+      mgmtState.mapRoutesLayer = window.L.layerGroup().addTo(mgmtState.map);
+      mgmtState.mapMarkersLayer = window.L.layerGroup().addTo(mgmtState.map);
+    }
+    setTimeout(() => mgmtState.map?.invalidateSize(), 120);
+    renderLiveMap();
+  }
+
+  function renderLiveMap() {
+    const activeOrders = state.orders.filter(
+      (o) => !['entregue', 'cancelado', 'recusado'].includes(o.status),
+    );
+    const onWay = activeOrders.filter((o) => o.status === 'a_caminho');
+    if ($('map-live-summary')) {
+      $('map-live-summary').textContent =
+        `${onWay.length} motoboy(s) em rota • ${activeOrders.length} pedido(s) ativo(s)`;
+    }
+
+    const listEl = $('map-active-orders-list');
+    if (listEl) {
+      if (activeOrders.length === 0) {
+        listEl.innerHTML = `
+          <div class="empty-state">
+            <strong>Nenhuma corrida ativa no momento</strong>
+            Quando houver pedidos em separação ou em rota, eles aparecerão no mapa e aqui.
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = activeOrders
+          .map(
+            (o) => `
+          <div class="list-row">
+            <div>
+              <div class="list-row-title">#${escapeHtml(o.id.slice(0, 6).toUpperCase())} • ${escapeHtml(o.restaurantName)} → ${escapeHtml(o.customerName)}</div>
+              <div class="list-row-meta">
+                Status: <strong>${escapeHtml(statusLabel(o.status))}</strong>
+                ${o.courierName ? ` • Motoboy: ${escapeHtml(o.courierName)}` : ' • Sem motoboy'}
+              </div>
+            </div>
+            <button class="btn btn-outline btn-sm" data-intervene-order="${escapeHtml(o.id)}" type="button">
+              ${gIcon('build')} Intervir
+            </button>
+          </div>
+        `,
+          )
+          .join('');
+        listEl.querySelectorAll('[data-intervene-order]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const ord = state.orders.find((x) => x.id === btn.dataset.interveneOrder);
+            if (ord) openOrderInterventionModal(ord);
+          });
+        });
+      }
+    }
+
+    if (!mgmtState.map || !mgmtState.mapMarkersLayer || typeof window.L === 'undefined') {
+      return;
+    }
+
+    mgmtState.mapMarkersLayer.clearLayers();
+    mgmtState.mapRoutesLayer?.clearLayers();
+    const renderSeq = ++mgmtState.routeRenderSeq;
+    const bounds = [];
+
+    state.restaurants.forEach((r) => {
+      if (typeof r.latitude === 'number' && typeof r.longitude === 'number') {
+        bounds.push([r.latitude, r.longitude]);
+        window.L.circleMarker([r.latitude, r.longitude], {
+          radius: 8,
+          fillColor: '#ea1d2c',
+          color: '#ffffff',
+          weight: 2,
+          fillOpacity: 0.95,
+        })
+          .bindPopup(`<strong>Loja: ${escapeHtml(r.name)}</strong><br/>${escapeHtml(r.address || '')}`)
+          .addTo(mgmtState.mapMarkersLayer);
+      }
+    });
+
+    activeOrders.forEach((o) => {
+      const hasCourier = typeof o.courierLat === 'number' && typeof o.courierLng === 'number';
+      const hasDest = typeof o.destinationLat === 'number' && typeof o.destinationLng === 'number';
+
+      if (hasCourier) {
+        bounds.push([o.courierLat, o.courierLng]);
+        window.L.circleMarker([o.courierLat, o.courierLng], {
+          radius: 10,
+          fillColor: '#16a34a',
+          color: '#ffffff',
+          weight: 3,
+          fillOpacity: 1,
+        })
+          .bindPopup(
+            `<strong>Motoboy: ${escapeHtml(o.courierName || 'Entregador')}</strong><br/>` +
+              `Pedido #${escapeHtml(o.id.slice(0, 6).toUpperCase())} • ${escapeHtml(o.restaurantName)}`,
+          )
+          .addTo(mgmtState.mapMarkersLayer);
+      }
+      if (hasDest) {
+        bounds.push([o.destinationLat, o.destinationLng]);
+        window.L.circleMarker([o.destinationLat, o.destinationLng], {
+          radius: 7,
+          fillColor: '#2563eb',
+          color: '#ffffff',
+          weight: 2,
+          fillOpacity: 0.9,
+        })
+          .bindPopup(`<strong>Destino: ${escapeHtml(o.customerName)}</strong><br/>${escapeHtml(o.customerAddress || '')}`)
+          .addTo(mgmtState.mapMarkersLayer);
+      }
+
+      if (hasCourier && hasDest && mgmtState.mapRoutesLayer) {
+        const orderTag = `#${escapeHtml(o.id.slice(0, 6).toUpperCase())}`;
+        const fallbackLine = window.L.polyline(
+          [
+            [o.courierLat, o.courierLng],
+            [o.destinationLat, o.destinationLng],
+          ],
+          {
+            color: '#ea1d2c',
+            weight: 3,
+            opacity: 0.55,
+            dashArray: '6, 8',
+          },
+        ).addTo(mgmtState.mapRoutesLayer);
+
+        fetchOsrmStreetRoute(
+          o.courierLat,
+          o.courierLng,
+          o.destinationLat,
+          o.destinationLng,
+        ).then((route) => {
+          if (!route || renderSeq !== mgmtState.routeRenderSeq || !mgmtState.mapRoutesLayer) {
+            return;
+          }
+          mgmtState.mapRoutesLayer.removeLayer(fallbackLine);
+          window.L.polyline(route.points, {
+            color: '#ffffff',
+            weight: 7,
+            opacity: 0.9,
+          }).addTo(mgmtState.mapRoutesLayer);
+          window.L.polyline(route.points, {
+            color: '#ea1d2c',
+            weight: 4,
+            opacity: 0.95,
+          })
+            .bindTooltip(
+              `${orderTag} • ${route.distanceKm.toFixed(1).replace('.', ',')} km (~${route.durationMin} min)`,
+              { sticky: true },
+            )
+            .addTo(mgmtState.mapRoutesLayer);
+        });
+      }
+    });
+
+    if (bounds.length > 0 && state.currentSection === 'map' && !mgmtState.mapRegionLocked) {
+      mgmtState.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    }
+  }
+
+  function focusMapRegion(lat, lng, zoom) {
+    ensureOpsMap();
+    if (!mgmtState.map) return;
+    mgmtState.mapRegionLocked = true;
+    mgmtState.map.flyTo([lat, lng], zoom, { duration: 0.7 });
+  }
+
+  $('btn-map-pt')?.addEventListener('click', () => focusMapRegion(39.3999, -8.2245, 7));
+  $('btn-map-lisboa')?.addEventListener('click', () => focusMapRegion(38.7223, -9.1393, 13));
+  $('btn-map-porto')?.addEventListener('click', () => focusMapRegion(41.1579, -8.6291, 13));
+  $('btn-map-br')?.addEventListener('click', () => focusMapRegion(-15.7939, -47.8828, 5));
+  $('btn-map-fit')?.addEventListener('click', () => {
+    mgmtState.mapRegionLocked = false;
+    renderLiveMap();
+  });
+
+  function openOrderInterventionModal(order) {
+    mgmtState.activeInterveneOrderId = order.id;
+    $('intervene-title').textContent = `Intervir no Pedido #${order.id.slice(0, 6).toUpperCase()}`;
+    $('intervene-sub').textContent = `${order.restaurantName} • Cliente: ${order.customerName} • ${formatPrice(order.total)}`;
+    $('intervene-status').value = order.status || 'aguardando_restaurante';
+    $('intervene-reason').value = '';
+
+    const approvedCouriers = state.users.filter(
+      (u) => u.accountType === 'motoboy' && (u.approvalStatus || 'aprovado') === 'aprovado',
+    );
+    const select = $('intervene-courier');
+    select.innerHTML =
+      `<option value="__keep__">Manter atual (${escapeHtml(order.courierName || 'Nenhum')})</option>` +
+      `<option value="__clear__">Liberar motoboy (voltar para fila de entregas)</option>` +
+      approvedCouriers
+        .map(
+          (m) =>
+            `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} (${escapeHtml(m.vehiclePlate || m.vehicle || 'Moto')})</option>`,
+        )
+        .join('');
+
+    $('order-intervention-modal').classList.remove('hidden');
+    animateModalOpen($('order-intervention-modal'));
+  }
+
+  function closeOrderInterventionModal() {
+    mgmtState.activeInterveneOrderId = null;
+    $('order-intervention-modal').classList.add('hidden');
+  }
+
+  $('intervene-close')?.addEventListener('click', closeOrderInterventionModal);
+  $('intervene-cancel')?.addEventListener('click', closeOrderInterventionModal);
+  $('intervene-confirm')?.addEventListener('click', async () => {
+    const orderId = mgmtState.activeInterveneOrderId;
+    const order = state.orders.find((o) => o.id === orderId);
+    if (!order) return;
+
+    const nextStatus = $('intervene-status').value;
+    const courierChoice = $('intervene-courier').value;
+    const reason = $('intervene-reason').value.trim();
+
+    const payload = {
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (nextStatus === 'cancelado') {
+      if (order.paymentStatus === 'pago') payload.paymentStatus = 'reembolso_pendente';
+      if (reason) payload.rejectionReason = reason;
+    } else if (nextStatus === 'entregue' && order.paymentStatus === 'pendente_entrega') {
+      payload.paymentStatus = 'pago';
+    }
+
+    if (courierChoice === '__clear__') {
+      payload.courierId = null;
+      payload.courierName = null;
+      payload.courierVehicle = null;
+      if (nextStatus === 'a_caminho') payload.status = 'pronto_para_entrega';
+    } else if (courierChoice !== '__keep__') {
+      const m = state.users.find((u) => u.id === courierChoice);
+      if (m) {
+        payload.courierId = m.id;
+        payload.courierName = m.name || 'Motoboy';
+        payload.courierVehicle = m.vehiclePlate
+          ? `${m.vehicle || 'Moto'} • ${m.vehiclePlate}`
+          : (m.vehicle || 'Moto');
+      }
+    }
+
+    try {
+      await updateDoc(doc(db, 'orders', order.id), payload);
+      await writeAuditLog({
+        action: `Intervenção pedido (${statusLabel(payload.status)})`,
+        targetType: 'pedido',
+        targetId: order.id,
+        targetName: `#${order.id.slice(0, 6).toUpperCase()} • ${order.restaurantName}`,
+        reason,
+      });
+      closeOrderInterventionModal();
+      showToast('Intervenção aplicada ao pedido com sucesso!', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao aplicar intervenção no pedido.', 'error');
+    }
+  });
+
+  // ============================================================
+  // 5A. Payouts (Repasses PIX)
+  function renderPayoutRequests() {
+    const tbody = $('payout-requests-table-body');
+    if (!tbody) return;
+    const list = mgmtState.payoutRequests || [];
+    if (list.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">Nenhuma solicitação de saque enviada pelos parceiros ainda.</div></td></tr>`;
+      return;
+    }
+
+    const fmtAmount = (item) =>
+      item.countryCode === 'PT'
+        ? `€ ${Number(item.amount || 0).toFixed(2).replace('.', ',')}`
+        : formatPrice(item.amount);
+
+    const statusBadgeClass = (st) => {
+      if (st === 'pago') return 'status-aprovado';
+      if (st === 'aprovado') return 'status-a_caminho';
+      if (st === 'rejeitado') return 'status-recusado';
+      return 'status-pendente';
+    };
+
+    const statusText = (st) => {
+      if (st === 'pago') return 'Pago';
+      if (st === 'aprovado') return 'Aprovado';
+      if (st === 'rejeitado') return 'Recusado';
+      return 'Pendente';
+    };
+
+    tbody.innerHTML = list
+      .map(
+        (req) => `
+      <tr>
+        <td>
+          <strong>${escapeHtml(req.requesterName || 'Parceiro')}</strong>
+          <div style="font-size:11.5px;color:#64748b;">${escapeHtml(req.requesterEmail || '')}</div>
+        </td>
+        <td>${req.requesterRole === 'motoboy' ? 'Motoboy' : 'Estabelecimento'}</td>
+        <td>
+          <span class="plate-badge">${escapeHtml(req.countryCode || 'BR')} • ${escapeHtml((req.payoutMethod || 'pix').toUpperCase())}</span>
+          <div style="font-size:12px;margin-top:4px;word-break:break-all;">${escapeHtml(req.payoutDestination || '-')}</div>
+        </td>
+        <td><strong>${fmtAmount(req)}</strong></td>
+        <td><span class="status-badge ${statusBadgeClass(req.status)}">${statusText(req.status)}</span></td>
+        <td style="font-size:12px;color:#64748b;">${formatDate(req.createdAt)}</td>
+        <td>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${
+              req.status === 'pendente'
+                ? `<button class="btn btn-outline btn-sm" data-req-action="aprovado" data-req-id="${escapeHtml(req.id)}" type="button">${gIcon('thumb_up')} Aprovar</button>`
+                : ''
+            }
+            ${
+              req.status === 'pendente' || req.status === 'aprovado'
+                ? `<button class="btn btn-success btn-sm" data-req-action="pago" data-req-id="${escapeHtml(req.id)}" type="button">${gIcon('check_circle')} Pago</button>
+                   <button class="btn btn-danger-outline btn-sm" data-req-action="rejeitado" data-req-id="${escapeHtml(req.id)}" type="button">${gIcon('cancel')} Recusar</button>`
+                : `<span style="font-size:12px;color:#64748b;font-weight:700;">Finalizado</span>`
+            }
+          </div>
+        </td>
+      </tr>
+    `,
+      )
+      .join('');
+
+    tbody.querySelectorAll('[data-req-action]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const reqId = btn.dataset.reqId;
+        const nextStatus = btn.dataset.reqAction;
+        const item = mgmtState.payoutRequests.find((x) => x.id === reqId);
+        if (!item) return;
+        let adminNote = '';
+        if (nextStatus === 'rejeitado') {
+          const reason = window.prompt('Motivo da recusa do saque (opcional):', '');
+          if (reason === null) return;
+          adminNote = reason.trim().slice(0, 240);
+        }
+        try {
+          await updateDoc(doc(db, 'payout_requests', reqId), {
+            status: nextStatus,
+            adminNote,
+            processedBy: state.adminUser?.email || 'admin',
+            processedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          await writeAuditLog({
+            action: `Atualizou saque parceiro para ${nextStatus}`,
+            targetType: 'saque',
+            targetId: reqId,
+            targetName: `${item.requesterName || 'Parceiro'} (${fmtAmount(item)})`,
+          });
+          showToast(`Saque atualizado para "${statusText(nextStatus)}"!`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Erro ao atualizar solicitação de saque.', 'error');
+        }
+      });
+    });
+  }
+
+  $('btn-export-payout-requests-csv')?.addEventListener('click', () => {
+    const list = mgmtState.payoutRequests || [];
+    if (list.length === 0) {
+      showToast('Nenhuma solicitação de saque para exportar.', 'warning');
+      return;
+    }
+    const rows = [
+      ['id', 'parceiro', 'perfil', 'pais', 'metodo', 'destino', 'valor', 'status', 'observacao'],
+      ...list.map((r) => [
+        r.id,
+        r.requesterName || '',
+        r.requesterRole || '',
+        r.countryCode || 'BR',
+        r.payoutMethod || 'pix',
+        r.payoutDestination || '',
+        Number(r.amount || 0).toFixed(2),
+        r.status || 'pendente',
+        (r.adminNote || r.note || '').replace(/[\r\n,]+/g, ' '),
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((line) => line.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `trazai-saques-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast('CSV de solicitações de saque baixado!', 'success');
+  });
+
+  // ============================================================
+  function renderPayouts() {
+    const select = $('payout-recipient');
+    const partners = state.users.filter(
+      (u) => u.accountType === 'restaurante' || u.accountType === 'motoboy',
+    );
+
+    if (select) {
+      const prev = select.value;
+      select.innerHTML =
+        `<option value="">Selecione um parceiro...</option>` +
+        partners
+          .map(
+            (p) =>
+              `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.email)} (${p.accountType === 'motoboy' ? 'Motoboy' : 'Estabelecimento'})</option>`,
+          )
+          .join('');
+      if (prev) select.value = prev;
+    }
+
+    const balancesEl = $('payout-balances-list');
+    if (balancesEl) {
+      const delivered = state.orders.filter((o) => o.status === 'entregue');
+      const items = partners.map((p) => {
+        const earned = delivered.reduce((sum, o) => {
+          const fin = getOrderFinancials(o);
+          if (p.accountType === 'motoboy' && o.courierId === p.id) {
+            return sum + fin.courierNetPayout;
+          }
+          if (p.accountType === 'restaurante' && o.restaurantOwnerId === p.id) {
+            return sum + fin.restaurantNetPayout;
+          }
+          return sum;
+        }, 0);
+        const alreadyPaid = mgmtState.payouts
+          .filter((x) => x.recipientId === p.id && x.status === 'pago')
+          .reduce((sum, x) => sum + Number(x.amount || 0), 0);
+        const due = Math.max(0, earned - alreadyPaid);
+        return { partner: p, earned, alreadyPaid, due };
+      });
+
+      if (items.length === 0) {
+        balancesEl.innerHTML = '<div class="empty-state">Nenhum parceiro cadastrado.</div>';
+      } else {
+        balancesEl.innerHTML = items
+          .slice(0, 8)
+          .map(
+            (it) => `
+          <div class="list-row">
+            <div>
+              <div class="list-row-title">${escapeHtml(it.partner.name || it.partner.email)}</div>
+              <div class="list-row-meta">
+                ${it.partner.accountType === 'motoboy' ? 'Motoboy' : 'Estabelecimento'} •
+                Ganho: ${formatPrice(it.earned)} • Pago: ${formatPrice(it.alreadyPaid)}
+              </div>
+            </div>
+            <button class="btn btn-outline btn-sm" data-prefill-payout="${escapeHtml(it.partner.id)}" data-due="${it.due.toFixed(2)}" type="button">
+              A pagar: <strong>${formatPrice(it.due)}</strong>
+            </button>
+          </div>
+        `,
+          )
+          .join('');
+        balancesEl.querySelectorAll('[data-prefill-payout]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const partner = state.users.find((u) => u.id === btn.dataset.prefillPayout);
+            if ($('payout-recipient')) $('payout-recipient').value = btn.dataset.prefillPayout;
+            if ($('payout-amount')) $('payout-amount').value = btn.dataset.due;
+            if ($('payout-pix') && partner?.pixKey) $('payout-pix').value = partner.pixKey;
+            if ($('payout-period') && !$('payout-period').value) {
+              $('payout-period').value = `Fechamento ${new Date().toLocaleDateString('pt-BR')}`;
+            }
+          });
+        });
+      }
+    }
+
+    const tbody = $('payouts-table-body');
+    if (!tbody) return;
+    if (mgmtState.payouts.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px;color:#666a73;">Nenhum repasse registrado ainda.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = mgmtState.payouts
+      .map(
+        (p) => `
+      <tr>
+        <td><strong>${escapeHtml(p.recipientName)}</strong></td>
+        <td>${p.recipientRole === 'motoboy' ? 'Motoboy' : 'Estabelecimento'}</td>
+        <td>${escapeHtml(p.periodLabel || '—')}</td>
+        <td>${escapeHtml(p.pixKey || '—')}</td>
+        <td><strong>${formatPrice(p.amount)}</strong></td>
+        <td><span class="status-badge ${p.status === 'pago' ? 'status-aprovado' : 'status-pendente'}">${p.status === 'pago' ? 'Pago' : 'Pendente'}</span></td>
+        <td>
+          ${
+            p.status !== 'pago'
+              ? `<button class="btn btn-success btn-sm" data-mark-paid="${escapeHtml(p.id)}" type="button">${gIcon('check_circle')} Marcar Pago</button>`
+              : `<span style="font-size:12px;color:#16a34a;font-weight:700;">Quitado</span>`
+          }
+        </td>
+      </tr>
+    `,
+      )
+      .join('');
+
+    tbody.querySelectorAll('[data-mark-paid]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const payout = mgmtState.payouts.find((x) => x.id === btn.dataset.markPaid);
+        if (!payout) return;
+        try {
+          await updateDoc(doc(db, 'payouts', payout.id), {
+            status: 'pago',
+            paidAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          await writeAuditLog({
+            action: 'Marcou repasse PIX como pago',
+            targetType: 'repasse',
+            targetId: payout.id,
+            targetName: `${payout.recipientName} (${formatPrice(payout.amount)})`,
+          });
+          showToast('Repasse marcado como pago!', 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Erro ao atualizar repasse.', 'error');
+        }
+      });
+    });
+  }
+
+  $('payout-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const uid = $('payout-recipient').value;
+    const partner = state.users.find((u) => u.id === uid);
+    if (!partner) {
+      showToast('Selecione um parceiro.', 'error');
+      return;
+    }
+    const amount = Number($('payout-amount').value || 0);
+    const periodLabel = $('payout-period').value.trim();
+    const pixKey = $('payout-pix').value.trim();
+    const status = $('payout-status').value;
+    const notes = $('payout-notes').value.trim();
+
+    try {
+      await addDoc(collection(db, 'payouts'), {
+        recipientId: partner.id,
+        recipientName: partner.name || partner.email || 'Parceiro',
+        recipientRole: partner.accountType === 'motoboy' ? 'motoboy' : 'restaurante',
+        pixKey,
+        amount,
+        ordersCount: 0,
+        periodLabel,
+        status,
+        notes,
+        paidAt: status === 'pago' ? serverTimestamp() : null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: state.user?.email || 'admin',
+      });
+      await writeAuditLog({
+        action: `Registrou repasse (${status})`,
+        targetType: 'repasse',
+        targetId: partner.id,
+        targetName: `${partner.name || partner.email} • ${formatPrice(amount)}`,
+      });
+      $('payout-form').reset();
+      showToast('Repasse registrado com sucesso!', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao registrar repasse.', 'error');
+    }
+  });
+
+  // ============================================================
+  // 5B. Broadcast Announcements & Admin Team RBAC
+  // ============================================================
+  $('announcement-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const targetRole = $('ann-target').value;
+    const severity = $('ann-severity').value;
+    const title = $('ann-title').value.trim();
+    const message = $('ann-message').value.trim();
+    if (!title || !message) return;
+
+    try {
+      await addDoc(collection(db, 'announcements'), {
+        title,
+        message,
+        targetRole,
+        severity,
+        active: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: state.user?.email || 'admin',
+      });
+      await writeAuditLog({
+        action: `Publicou comunicado (${targetRole})`,
+        targetType: 'comunicado',
+        targetId: targetRole,
+        targetName: title,
+      });
+      $('announcement-form').reset();
+      showToast('Comunicado enviado ao vivo para o aplicativo!', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao publicar comunicado.', 'error');
+    }
+  });
+
+  function renderAnnouncements() {
+    const el = $('announcements-list');
+    if (!el) return;
+    if (mgmtState.announcements.length === 0) {
+      el.innerHTML = '<div class="empty-state">Nenhum comunicado publicado.</div>';
+      return;
+    }
+    el.innerHTML = mgmtState.announcements
+      .map(
+        (a) => `
+      <div class="list-row">
+        <div>
+          <div class="list-row-title">${escapeHtml(a.title)}</div>
+          <div class="list-row-meta">
+            Público: <strong>${escapeHtml(a.targetRole)}</strong> • ${escapeHtml(a.message)}
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button class="btn btn-outline btn-sm" data-toggle-ann="${escapeHtml(a.id)}" type="button">
+            ${a.active ? 'Pausar' : 'Ativar'}
+          </button>
+          <button class="btn btn-danger-outline btn-sm" data-del-ann="${escapeHtml(a.id)}" type="button">
+            ${gIcon('delete')}
+          </button>
+        </div>
+      </div>
+    `,
+      )
+      .join('');
+
+    el.querySelectorAll('[data-toggle-ann]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const a = mgmtState.announcements.find((x) => x.id === btn.dataset.toggleAnn);
+        if (!a) return;
+        await updateDoc(doc(db, 'announcements', a.id), {
+          active: !a.active,
+          updatedAt: serverTimestamp(),
+        });
+      });
+    });
+
+    el.querySelectorAll('[data-del-ann]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await deleteDoc(doc(db, 'announcements', btn.dataset.delAnn));
+        showToast('Comunicado removido.', 'success');
+      });
+    });
+  }
+
+  const roleLabels = {
+    super_admin: 'Super Admin • Acesso Total',
+    financeiro: 'Financeiro • Ganhos, Repasses e CSV',
+    moderacao: 'Moderação • Parceiros e Estabelecimentos',
+    suporte: 'SAC • Chamados e Intervenção em Pedidos',
+  };
+
+  $('admin-team-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const uid = $('team-uid').value.trim();
+    const role = $('team-role').value;
+    const name = $('team-name').value.trim();
+    const email = $('team-email').value.trim().toLowerCase();
+    if (!uid || !name || !email) return;
+
+    try {
+      await setDoc(
+        doc(db, 'admins', uid),
+        {
+          uid,
+          name,
+          email,
+          role,
+          active: true,
+          updatedAt: serverTimestamp(),
+          addedBy: state.user?.email || 'admin',
+        },
+        { merge: true },
+      );
+      await writeAuditLog({
+        action: `Atualizou gestor (${role})`,
+        targetType: 'admin',
+        targetId: uid,
+        targetName: `${name} (${email})`,
+      });
+      $('admin-team-form').reset();
+      showToast(`Gestor ${name} salvo com permissão ${role}!`, 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao salvar administrador.', 'error');
+    }
+  });
+
+  function renderAdminTeam() {
+    const el = $('admin-team-list');
+    if (!el) return;
+    if (mgmtState.admins.length === 0) {
+      el.innerHTML = `
+        <div class="empty-state">
+          <strong>Apenas administradores padrão ativos</strong>
+          O acesso das contas padrão exige a confirmação do endereço de e-mail.
+        </div>
+      `;
+      return;
+    }
+
+    el.innerHTML = mgmtState.admins
+      .map(
+        (adm) => `
+      <div class="list-row">
+        <div>
+          <div class="list-row-title">${escapeHtml(adm.name || adm.email || adm.id)}</div>
+          <div class="list-row-meta">
+            ${escapeHtml(adm.email || adm.id)} • <strong>${escapeHtml(roleLabels[adm.role] || adm.role || 'Admin')}</strong>
+          </div>
+        </div>
+        <button class="btn btn-danger-outline btn-sm" data-remove-admin="${escapeHtml(adm.id)}" type="button">
+          ${gIcon('person_remove')} Remover
+        </button>
+      </div>
+    `,
+      )
+      .join('');
+
+    el.querySelectorAll('[data-remove-admin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const adm = mgmtState.admins.find((x) => x.id === btn.dataset.removeAdmin);
+        if (!adm) return;
+        openActionModal({
+          title: `Remover gestor ${adm.name || adm.email}?`,
+          description: 'O acesso administrativo desta conta será revogado imediatamente.',
+          confirmLabel: 'Remover acesso',
+          confirmClass: 'btn-danger',
+          onConfirm: async () => {
+            await deleteDoc(doc(db, 'admins', adm.id));
+            await writeAuditLog({
+              action: 'Removeu gestor da equipe',
+              targetType: 'admin',
+              targetId: adm.id,
+              targetName: adm.name || adm.email || adm.id,
+            });
+            showToast('Administrador removido.', 'success');
+          },
+        });
+      });
+    });
+  }
+
+  // ============================================================
+  // 6. Reports, Charts & CSV / Print Export
+  // ============================================================
+  $('report-period-filters')?.querySelectorAll('.pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      mgmtState.reportPeriod = pill.dataset.filter;
+      $('report-period-filters')
+        .querySelectorAll('.pill')
+        .forEach((p) => p.classList.toggle('active', p === pill));
+      renderReports();
+    });
+  });
+
+  function getFilteredOrdersByPeriod() {
+    const now = Date.now();
+    const p = mgmtState.reportPeriod;
+    return state.orders.filter((o) => {
+      if (p === 'all') return true;
+      const ms = o.createdAt?.toMillis?.() || 0;
+      if (!ms) return false;
+      if (p === 'today') {
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        return ms >= start.getTime();
+      }
+      if (p === '7d') return now - ms <= 7 * 86400 * 1000;
+      if (p === '30d') return now - ms <= 30 * 86400 * 1000;
+      return true;
+    });
+  }
+
+  function renderReports() {
+    if (!$('rep-orders-count')) return;
+    const list = getFilteredOrdersByPeriod();
+    const valid = list.filter((o) => o.status !== 'cancelado' && o.status !== 'recusado');
+    const delivered = list.filter((o) => o.status === 'entregue');
+    const cancelled = list.filter((o) => o.status === 'cancelado' || o.status === 'recusado');
+
+    let gmv = 0;
+    let platRev = 0;
+    let restNet = 0;
+    let courNet = 0;
+    const byRest = new Map();
+    const byCour = new Map();
+
+    valid.forEach((o) => {
+      const fin = getOrderFinancials(o);
+      gmv += fin.total;
+      platRev += fin.platformTotalRevenue;
+      restNet += fin.restaurantNetPayout;
+      courNet += fin.courierNetPayout;
+
+      const rName = o.restaurantName || 'Estabelecimento';
+      const rEntry = byRest.get(rName) || { name: rName, count: 0, total: 0 };
+      rEntry.count += 1;
+      rEntry.total += fin.restaurantNetPayout;
+      byRest.set(rName, rEntry);
+
+      if (o.courierName) {
+        const cEntry = byCour.get(o.courierName) || { name: o.courierName, count: 0, total: 0 };
+        cEntry.count += 1;
+        cEntry.total += fin.courierNetPayout;
+        byCour.set(o.courierName, cEntry);
+      }
+    });
+
+    const delRate = list.length > 0 ? Math.round((delivered.length / list.length) * 100) : 0;
+    const cancelRate = list.length > 0 ? Math.round((cancelled.length / list.length) * 100) : 0;
+    const avgTicket = valid.length > 0 ? gmv / valid.length : 0;
+
+    $('rep-orders-count').textContent = list.length;
+    $('rep-orders-rate').textContent = `Taxa de entrega: ${delRate}%`;
+    $('rep-gmv').textContent = formatPrice(gmv);
+    $('rep-avg-ticket').textContent = `Ticket médio: ${formatPrice(avgTicket)}`;
+    $('rep-platform-rev').textContent = formatPrice(platRev);
+    $('rep-cancelled').textContent = cancelled.length;
+    $('rep-cancel-rate').textContent = `Taxa de cancelamento: ${cancelRate}%`;
+
+    const maxBar = Math.max(gmv, 1);
+    const barsEl = $('report-breakdown-bars');
+    if (barsEl) {
+      const series = [
+        { label: 'Volume Bruto (GMV)', value: gmv, color: '#0f1117' },
+        { label: 'Repasse Estabelecimentos (líq.)', value: restNet, color: '#ea1d2c' },
+        { label: 'Repasse Motoboys (líq.)', value: courNet, color: '#2563eb' },
+        { label: 'Receita Plataforma TrazAi', value: platRev, color: '#16a34a' },
+      ];
+      barsEl.innerHTML = series
+        .map((s) => {
+          const pct = Math.min(100, Math.round((s.value / maxBar) * 100));
+          return `
+          <div class="bar-row">
+            <div class="bar-row-head">
+              <span>${escapeHtml(s.label)}</span>
+              <strong>${formatPrice(s.value)}</strong>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${pct}%;background:${s.color};"></div>
+            </div>
+          </div>
+        `;
+        })
+        .join('');
+    }
+
+    const rankEl = $('report-rankings');
+    if (rankEl) {
+      const topRests = Array.from(byRest.values())
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 4);
+      const topCours = Array.from(byCour.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 4);
+
+      if (topRests.length === 0 && topCours.length === 0) {
+        rankEl.innerHTML = '<div class="empty-state">Sem pedidos no período selecionado.</div>';
+      } else {
+        rankEl.innerHTML = [
+          ...topRests.map(
+            (r) => `
+            <div class="list-row">
+              <div>
+                <div class="list-row-title">${escapeHtml(r.name)}</div>
+                <div class="list-row-meta">Estabelecimento • ${r.count} pedido(s)</div>
+              </div>
+              <strong style="color:#ea1d2c;">${formatPrice(r.total)}</strong>
+            </div>
+          `,
+          ),
+          ...topCours.map(
+            (c) => `
+            <div class="list-row">
+              <div>
+                <div class="list-row-title">${escapeHtml(c.name)}</div>
+                <div class="list-row-meta">Motoboy • ${c.count} corrida(s)</div>
+              </div>
+              <strong style="color:#16a34a;">${formatPrice(c.total)}</strong>
+            </div>
+          `,
+          ),
+        ].join('');
+      }
+    }
+  }
+
+  function downloadCsv(filename, headers, rows) {
+    const csvCell = (val) => `"${String(val ?? '').replaceAll('"', '""')}"`;
+    const content = [
+      headers.map(csvCell).join(';'),
+      ...rows.map((r) => r.map(csvCell).join(';')),
+    ].join('\r\n');
+    const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`Arquivo ${filename} exportado!`, 'success');
+  }
+
+  $('btn-export-orders-csv')?.addEventListener('click', () => {
+    const list = getFilteredOrdersByPeriod();
+    downloadCsv(
+      `trazai-pedidos-${mgmtState.reportPeriod}.csv`,
+      ['ID', 'Data', 'Cliente', 'Estabelecimento', 'Motoboy', 'Pagamento', 'Total', 'Status'],
+      list.map((o) => [
+        o.id,
+        formatDate(o.createdAt),
+        o.customerName || '',
+        o.restaurantName || '',
+        o.courierName || '',
+        o.paymentMethod || '',
+        Number(o.total || 0).toFixed(2),
+        statusLabel(o.status),
+      ]),
+    );
+  });
+
+  $('btn-export-finance-csv')?.addEventListener('click', () => {
+    const list = getFilteredOrdersByPeriod().filter(
+      (o) => o.status !== 'cancelado' && o.status !== 'recusado',
+    );
+    downloadCsv(
+      `trazai-financeiro-${mgmtState.reportPeriod}.csv`,
+      ['ID', 'Loja', 'KM', 'Total Cliente', 'Loja Liq', 'Motoboy Liq', 'Taxa Cliente', 'Taxa Loja', 'Taxa Motoboy', 'Receita Plataforma'],
+      list.map((o) => {
+        const f = getOrderFinancials(o);
+        return [
+          o.id,
+          o.restaurantName || '',
+          f.distanceKm.toFixed(1),
+          f.total.toFixed(2),
+          f.restaurantNetPayout.toFixed(2),
+          f.courierNetPayout.toFixed(2),
+          f.customerPlatformFee.toFixed(2),
+          f.restaurantPlatformFee.toFixed(2),
+          f.courierPlatformFee.toFixed(2),
+          f.platformTotalRevenue.toFixed(2),
+        ];
+      }),
+    );
+  });
+
+  $('btn-export-customers-csv')?.addEventListener('click', () => {
+    const custs = state.users.filter((u) => !u.accountType || u.accountType === 'cliente');
+    downloadCsv(
+      'trazai-clientes.csv',
+      ['UID', 'Nome', 'Email', 'Telefone', 'Status'],
+      custs.map((c) => [c.id, c.name || '', c.email || '', c.phone || '', statusLabel(c.approvalStatus || 'aprovado')]),
+    );
+  });
+
+  $('btn-export-payouts-csv')?.addEventListener('click', () => {
+    downloadCsv(
+      'trazai-repasses-pix.csv',
+      ['Parceiro', 'Funcao', 'Periodo', 'Chave PIX', 'Valor', 'Status'],
+      mgmtState.payouts.map((p) => [
+        p.recipientName,
+        p.recipientRole,
+        p.periodLabel || '',
+        p.pixKey || '',
+        Number(p.amount || 0).toFixed(2),
+        p.status,
+      ]),
+    );
+  });
+
+  $('btn-export-logs-csv')?.addEventListener('click', () => {
+    downloadCsv(
+      'trazai-auditoria.csv',
+      ['Data', 'Acao', 'Tipo', 'Alvo', 'Motivo', 'Admin'],
+      state.logs.map((l) => [
+        formatDate(l.createdAt),
+        l.action || '',
+        l.targetType || '',
+        l.targetName || '',
+        l.reason || '',
+        l.adminEmail || '',
+      ]),
+    );
+  });
+
+  $('btn-print-report')?.addEventListener('click', () => window.print());
+
+  // ============================================================
+  // 7. Customer Feedback & Reviews (Estabelecimento + Motoboy)
+  // ============================================================
+  function renderStarsHtml(value) {
+    const num = Number(value || 0);
+    if (!num) return '<span class="muted">Sem nota</span>';
+    let icons = '';
+    for (let i = 1; i <= 5; i++) {
+      const filled = i <= Math.round(num);
+      icons += `<span class="material-symbols-rounded fb-star ${filled ? 'filled' : ''}">${filled ? 'star' : 'star_outline'}</span>`;
+    }
+    return `<span class="fb-stars-row">${icons}<strong>${num.toFixed(1).replace('.', ',')}</strong></span>`;
+  }
+
+  function renderFeedback() {
+    const container = $('feedback-container');
+    if (!container) return;
+
+    const ratedOrders = state.orders
+      .filter((o) => typeof o.rating === 'number' && o.rating > 0)
+      .sort((a, b) => {
+        const da = a.ratedAt?.toDate ? a.ratedAt.toDate() : a.updatedAt?.toDate ? a.updatedAt.toDate() : new Date(0);
+        const dbDate = b.ratedAt?.toDate ? b.ratedAt.toDate() : b.updatedAt?.toDate ? b.updatedAt.toDate() : new Date(0);
+        return dbDate - da;
+      });
+
+    const storeAvg = ratedOrders.length
+      ? ratedOrders.reduce((s, o) => s + Number(o.rating || 0), 0) / ratedOrders.length
+      : 0;
+    const courierRated = ratedOrders.filter(
+      (o) => typeof o.courierRating === 'number' && o.courierRating > 0,
+    );
+    const courierAvg = courierRated.length
+      ? courierRated.reduce((s, o) => s + Number(o.courierRating || 0), 0) / courierRated.length
+      : 0;
+    const criticalCount = ratedOrders.filter(
+      (o) =>
+        Number(o.rating || 5) <= 3 ||
+        (typeof o.courierRating === 'number' && o.courierRating <= 3),
+    ).length;
+
+    if ($('fb-kpi-store-avg')) {
+      $('fb-kpi-store-avg').textContent = ratedOrders.length
+        ? `${storeAvg.toFixed(1).replace('.', ',')} / 5`
+        : '-';
+    }
+    if ($('fb-kpi-store-sub')) {
+      $('fb-kpi-store-sub').textContent = `${ratedOrders.length} avaliação(ões) de lojas`;
+    }
+    if ($('fb-kpi-courier-avg')) {
+      $('fb-kpi-courier-avg').textContent = courierRated.length
+        ? `${courierAvg.toFixed(1).replace('.', ',')} / 5`
+        : '-';
+    }
+    if ($('fb-kpi-courier-sub')) {
+      $('fb-kpi-courier-sub').textContent = `${courierRated.length} avaliação(ões) de motoboys`;
+    }
+    if ($('fb-kpi-total')) $('fb-kpi-total').textContent = ratedOrders.length;
+    if ($('fb-kpi-alerts')) $('fb-kpi-alerts').textContent = criticalCount;
+
+    // Aggregate top positive & negative checkbox tags
+    const posCounts = new Map();
+    const negCounts = new Map();
+    const courierNegSet = new Set([
+      'Atrasou na entrega',
+      'Dificuldade na comunicação',
+      'Embalagem amassada',
+    ]);
+    ratedOrders.forEach((o) => {
+      (Array.isArray(o.positiveTags) ? o.positiveTags : []).forEach((t) =>
+        posCounts.set(t, (posCounts.get(t) || 0) + 1),
+      );
+      (Array.isArray(o.negativeTags) ? o.negativeTags : []).forEach((t) =>
+        negCounts.set(t, (negCounts.get(t) || 0) + 1),
+      );
+      (Array.isArray(o.courierTags) ? o.courierTags : []).forEach((t) => {
+        if (courierNegSet.has(t)) {
+          negCounts.set(`Motoboy: ${t}`, (negCounts.get(`Motoboy: ${t}`) || 0) + 1);
+        } else {
+          posCounts.set(`Motoboy: ${t}`, (posCounts.get(`Motoboy: ${t}`) || 0) + 1);
+        }
+      });
+    });
+
+    const renderTagSummary = (elId, map, cssClass, emptyText) => {
+      const el = $(elId);
+      if (!el) return;
+      const entries = [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+      if (entries.length === 0) {
+        el.innerHTML = `<span class="muted" style="font-size:13px;">${emptyText}</span>`;
+        return;
+      }
+      el.innerHTML = entries
+        .map(
+          ([label, count]) => `
+          <span class="fb-tag ${cssClass}">
+            ${escapeHtml(label)}
+            <strong>${count}</strong>
+          </span>`,
+        )
+        .join('');
+    };
+
+    renderTagSummary(
+      'fb-top-positives',
+      posCounts,
+      'fb-tag-pos',
+      'Nenhum elogio marcado ainda.',
+    );
+    renderTagSummary(
+      'fb-top-negatives',
+      negCounts,
+      'fb-tag-neg',
+      'Nenhum ponto negativo marcado até o momento.',
+    );
+
+    const filtered = ratedOrders.filter((o) => {
+      const isCritical =
+        Number(o.rating || 5) <= 3 ||
+        (typeof o.courierRating === 'number' && o.courierRating <= 3);
+      if (mgmtState.feedbackFilter === 'positivas' && isCritical) return false;
+      if (mgmtState.feedbackFilter === 'criticas' && !isCritical) return false;
+      if (
+        mgmtState.feedbackFilter === 'comentario' &&
+        !(o.reviewComment && o.reviewComment.trim())
+      ) {
+        return false;
+      }
+      if (
+        mgmtState.feedbackFilter === 'motoboy' &&
+        !(typeof o.courierRating === 'number' && o.courierRating > 0)
+      ) {
+        return false;
+      }
+      if (mgmtState.feedbackSearch) {
+        const hay = [
+          o.customerName,
+          o.restaurantName,
+          o.courierName,
+          o.reviewComment,
+          ...(Array.isArray(o.positiveTags) ? o.positiveTags : []),
+          ...(Array.isArray(o.negativeTags) ? o.negativeTags : []),
+          ...(Array.isArray(o.courierTags) ? o.courierTags : []),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(mgmtState.feedbackSearch)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <strong>Nenhuma avaliação encontrada</strong>
+          Assim que os clientes finalizarem e avaliarem seus pedidos no app TrazAi, o feedback detalhado aparecerá aqui.
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = filtered
+      .map((o) => {
+        const shortId = (o.id || '').slice(0, 6).toUpperCase();
+        const pos = Array.isArray(o.positiveTags) ? o.positiveTags : [];
+        const neg = Array.isArray(o.negativeTags) ? o.negativeTags : [];
+        const courierT = Array.isArray(o.courierTags) ? o.courierTags : [];
+        const isAlert =
+          Number(o.rating || 5) <= 3 ||
+          (typeof o.courierRating === 'number' && o.courierRating <= 3);
+
+        return `
+        <article class="entity-card ${isAlert ? 'fb-card-alert' : ''}">
+          <div class="entity-head">
+            <div class="entity-avatar" style="${isAlert ? 'background:#fee2e2;color:#b91c1c;' : 'background:#fef3c7;color:#d97706;'}">
+              ${gIcon(isAlert ? 'warning' : 'star', 'avatar-icon')}
+            </div>
+            <div class="entity-title-wrap">
+              <div class="entity-title">${escapeHtml(o.customerName || 'Cliente')}</div>
+              <div class="entity-sub">Pedido #${escapeHtml(shortId)} • ${formatDate(o.ratedAt || o.updatedAt || o.createdAt)}</div>
+            </div>
+          </div>
+
+          <div class="entity-details">
+            <div class="detail-line">
+              <span class="detail-label">Estabelecimento (${escapeHtml(o.restaurantName || '-')})</span>
+              <span class="detail-value">${renderStarsHtml(o.rating)}</span>
+            </div>
+            ${
+              o.courierId || o.courierRating
+                ? `
+            <div class="detail-line">
+              <span class="detail-label">Motoboy (${escapeHtml(o.courierName || 'Entregador')})</span>
+              <span class="detail-value">${renderStarsHtml(o.courierRating)}</span>
+            </div>`
+                : ''
+            }
+          </div>
+
+          ${
+            pos.length || neg.length || courierT.length
+              ? `
+          <div class="feedback-tags-list">
+            ${pos.map((t) => `<span class="fb-tag fb-tag-pos">${gIcon('thumb_up', 'chip-icon')} ${escapeHtml(t)}</span>`).join('')}
+            ${neg.map((t) => `<span class="fb-tag fb-tag-neg">${gIcon('thumb_down', 'chip-icon')} ${escapeHtml(t)}</span>`).join('')}
+            ${courierT.map((t) => `<span class="fb-tag fb-tag-courier">${gIcon('two_wheeler', 'chip-icon')} ${escapeHtml(t)}</span>`).join('')}
+          </div>`
+              : ''
+          }
+
+          ${
+            o.reviewComment && o.reviewComment.trim()
+              ? `<blockquote class="fb-comment-quote">"${escapeHtml(o.reviewComment.trim())}"</blockquote>`
+              : ''
+          }
+        </article>
+      `;
+      })
+      .join('');
+  }
+
+  $('feedback-filters')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pill');
+    if (!btn) return;
+    $('feedback-filters')
+      .querySelectorAll('.pill')
+      .forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    mgmtState.feedbackFilter = btn.dataset.filter;
+    renderFeedback();
+  });
+
+  $('search-feedback')?.addEventListener('input', (e) => {
+    mgmtState.feedbackSearch = e.target.value.trim().toLowerCase();
+    renderFeedback();
+  });
+
+  $('btn-export-feedback-csv')?.addEventListener('click', () => {
+    const rated = state.orders.filter(
+      (o) => typeof o.rating === 'number' && o.rating > 0,
+    );
+    downloadCsv(
+      'trazai-avaliacoes-feedback.csv',
+      [
+        'Data',
+        'Pedido',
+        'Cliente',
+        'Estabelecimento',
+        'Estrelas Loja',
+        'Motoboy',
+        'Estrelas Motoboy',
+        'Pontos Positivos',
+        'Pontos Negativos',
+        'Tags Motoboy',
+        'Comentario',
+      ],
+      rated.map((o) => [
+        formatDate(o.ratedAt || o.updatedAt || o.createdAt),
+        o.id,
+        o.customerName || '',
+        o.restaurantName || '',
+        Number(o.rating || 0).toFixed(1),
+        o.courierName || '',
+        typeof o.courierRating === 'number' ? o.courierRating.toFixed(1) : '',
+        (Array.isArray(o.positiveTags) ? o.positiveTags : []).join(' | '),
+        (Array.isArray(o.negativeTags) ? o.negativeTags : []).join(' | '),
+        (Array.isArray(o.courierTags) ? o.courierTags : []).join(' | '),
+        o.reviewComment || '',
+      ]),
+    );
+  });
+
+  function renderAllManagement() {
+    updateExtraBadges();
+    renderBannerFeaturedPicker();
+    renderCustomers();
+    renderLiveMap();
+    renderPayouts();
+    renderCoupons();
+    renderAnnouncements();
+    renderAdminTeam();
+    renderReports();
+    renderFeedback();
+  }
+
+  return {
+    getConfig,
+    subscribeAll,
+    renderAllManagement,
+    ensureOpsMap,
+    openOrderInterventionModal,
+  };
+}

@@ -1,0 +1,30 @@
+{
+  "name": "trazai-functions",
+  "version": "1.0.0",
+  "description": "TrazAi Server-Side Backend (Firebase Cloud Functions v2 — Brasil & Portugal)",
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "test": "tsc && node --test lib/test/*.test.js",
+    "serve": "npm run build && npx firebase-tools emulators:start --only functions",
+    "deploy": "npx firebase-tools deploy --only functions"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "lib/index.js",
+  "dependencies": {
+    "@types/tz-lookup": "^6.1.2",
+    "firebase-admin": "^13.2.0",
+    "firebase-functions": "^6.3.2",
+    "stripe": "^23.4.0",
+    "tz-lookup": "^6.1.25"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@types/node": "^22.13.0",
+    "firebase": "^12.19.0",
+    "typescript": "^5.7.3"
+  },
+  "private": true
+}

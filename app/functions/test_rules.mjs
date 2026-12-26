@@ -1,0 +1,172 @@
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+const env = await initializeTestEnvironment({
+  projectId: 'demo-trazai',
+  firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') },
+});
+try {
+  const client = env.authenticatedContext('client').firestore();
+  const order = {
+    customerId: 'client', customerName: 'Cliente', customerAddress: 'Rua 1',
+    restaurantId: 'store', restaurantName: 'Loja', restaurantOwnerId: 'demo',
+    items: [{ dishId: 'item', name: 'Café', quantity: 1, unitPrice: 10 }],
+    subtotal: 10, deliveryFee: 5, discount: 0, total: 15, notes: '', paymentDetails: '',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(), status: 'aguardando_restaurante',
+    paymentMethod: 'dinheiro', paymentStatus: 'pendente_entrega',
+  };
+  await assertFails(setDoc(doc(client, 'orders/cash'), order));
+  const profile = doc(client, 'users/client');
+  const profileData = { name: 'Cliente', accountType: 'cliente', updatedAt: serverTimestamp() };
+  await assertFails(setDoc(profile, { ...profileData, isPlusMember: true }));
+  await assertFails(setDoc(profile, { ...profileData, referralBonusBalance: 10 }));
+  await assertFails(setDoc(profile, { ...profileData, stripeCustomerId: 'cus_fake' }));
+  await assertFails(setDoc(profile, { ...profileData, plusSubscriptionId: 'sub_fake' }));
+  await assertFails(setDoc(profile, { ...profileData, plusStatus: 'active' }));
+  await assertFails(setDoc(profile, { ...profileData, plusCancelAtPeriodEnd: true }));
+  await assertFails(setDoc(profile, { ...profileData, plusUpdatedAt: serverTimestamp() }));
+  await assertFails(setDoc(profile, { ...profileData, phoneVerified: true }));
+  await assertSucceeds(setDoc(profile, profileData));
+  await assertSucceeds(updateDoc(profile, { name: 'Cliente Novo', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(profile, { isPlusMember: true, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(profile, { referralBonusBalance: 10, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(profile, { plusExpiresAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  // Server-managed Stripe/Plus fields blocked for non-admin owner on update
+  await assertFails(updateDoc(profile, { stripeCustomerId: 'cus_fake', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(profile, { plusSubscriptionId: 'sub_fake', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(profile, { plusStatus: 'active', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(profile, { plusCancelAtPeriodEnd: true, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(profile, { plusUpdatedAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  // Owner can update fcmToken + fcmPlatform (<=32) + fcmUpdatedAt, blocked when >32 chars
+  await assertSucceeds(updateDoc(profile, { fcmToken: 'tok_123', fcmPlatform: 'web', fcmUpdatedAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(profile, { fcmPlatform: 'x'.repeat(33), updatedAt: serverTimestamp() }));
+  // phoneVerified requires verified phone_number in Firebase Auth token (or admin)
+  await assertFails(updateDoc(profile, { phoneVerified: true, updatedAt: serverTimestamp() }));
+  const phoneClient = env.authenticatedContext('phone_user', { phone_number: '+5511999999999' }).firestore();
+  await assertSucceeds(setDoc(doc(phoneClient, 'users/phone_user'), {
+    name: 'Com Telefone', accountType: 'cliente', phoneVerified: true, updatedAt: serverTimestamp(),
+  }));
+  const unverified = env.authenticatedContext('other', {
+    email: 'admin@saborja.com', email_verified: false,
+  }).firestore();
+  await assertFails(getDoc(doc(unverified, 'admins/other')));
+  const verified = env.authenticatedContext('admin', {
+    email: 'admin@saborja.com', email_verified: true,
+  }).firestore();
+  await assertSucceeds(getDoc(doc(verified, 'admins/admin')));
+  await assertSucceeds(updateDoc(doc(verified, 'users/client'), { phoneVerified: true, updatedAt: serverTimestamp() }));
+  for (const paymentMethod of ['pix', 'mbway', 'multibanco', 'cartao_credito', 'cartao_debito']) {
+    await assertFails(setDoc(doc(client, 'orders/' + paymentMethod),
+      { ...order, paymentMethod, paymentStatus: 'pago' }));
+  }
+  await assertFails(setDoc(doc(client, 'stripe_checkouts/attempt'), { state: 'paid' }));
+  await assertFails(getDoc(doc(client, 'stripe_checkouts/attempt')));
+  const require = createRequire(import.meta.url);
+  const admin = require('firebase-admin');
+  const app = admin.initializeApp({ projectId: 'demo-trazai' });
+  const db = admin.firestore();
+  try {
+    const { settle, recordRefund } = require('./lib/payments/stripeCheckout.js');
+    const id = 'a'.repeat(64);
+    const ref = db.collection('stripe_checkouts').doc(id);
+    const session = {
+      id: 'cs_test_mock', metadata: { checkoutId: id }, client_reference_id: id,
+      livemode: false, mode: 'payment', currency: 'eur', amount_total: 1500,
+      status: 'complete', payment_status: 'unpaid', payment_intent: 'pi_mock',
+    };
+    await db.doc('restaurants/store').set({ isOpen: true, ownerId: 'demo' });
+    await db.doc('coupons/offer').set({ usedCount: 0, maxUses: 10 });
+    await ref.set({ uid: 'client', state: 'creating', sessionId: session.id, couponId: 'offer',
+      order: { restaurantId: 'store', restaurantOwnerId: 'demo', countryCode: 'PT',
+        customerId: 'client', total: 15, paymentMethod: 'mbway' } });
+    assert.equal(await settle(db, id, session), 'pending');
+    assert.equal((await db.doc('orders/' + id).get()).exists, false);
+    session.payment_status = 'paid';
+    await assert.rejects(settle(db, id, { ...session, amount_total: 1499 }));
+    await assert.rejects(settle(db, id, { ...session, currency: 'brl' }));
+    await assert.rejects(settle(db, id, { ...session, livemode: true }));
+    await Promise.all([settle(db, id, session), settle(db, id, session)]);
+    assert.equal((await db.doc('orders/' + id).get()).get('paymentStatus'), 'pago');
+    assert.equal((await db.doc('coupons/offer').get()).get('usedCount'), 1);
+    await assertFails(updateDoc(doc(client, 'coupons/offer'), { usedCount: 2, updatedAt: serverTimestamp() }));
+    const refund = { id: 're_mock', currency: 'eur', payment_intent: 'pi_mock', amount: 1500 };
+    await recordRefund(id, { ...refund, status: 'pending' });
+    await recordRefund(id, { ...refund, status: 'succeeded' });
+    await recordRefund(id, { ...refund, status: 'pending' });
+    assert.equal((await db.doc('orders/' + id).get()).get('paymentStatus'), 'reembolsado');
+    await db.doc('users/client').update({ countryCode: 'BR', referralBonusBalance: 5 });
+    const cashIds = ['cash1', 'cash2'];
+    for (const cashId of cashIds) {
+      await db.doc('stripe_checkouts/' + cashId).set({ state: 'creating', uid: 'client',
+        order: { restaurantId: 'store', restaurantOwnerId: 'demo', customerId: 'client',
+          countryCode: 'BR', paymentMethod: 'dinheiro', total: 15, cashbackUsed: 5 } });
+    }
+    const states = await Promise.all(cashIds.map(cashId => settle(db, cashId, null)));
+    assert.deepEqual(states.sort(), ['expired', 'placed']);
+    const cash = await db.collection('orders').where('paymentMethod', '==', 'dinheiro').get();
+    assert.equal(cash.size, 1);
+    assert.equal(cash.docs[0].get('paymentStatus'), 'pendente_entrega');
+
+    // Server writes Stripe/Plus fields to user; owner must still be able to update own non-privileged fields
+    await db.doc('users/client').set({
+      stripeCustomerId: 'cus_srv_1',
+      plusSubscriptionId: 'sub_srv_1',
+      plusStatus: 'active',
+      plusCancelAtPeriodEnd: false,
+      plusUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true });
+    await assertSucceeds(updateDoc(profile, { name: 'Cliente Plus', updatedAt: serverTimestamp() }));
+
+    // payout_requests security rules tests
+    await db.doc('payout_requests/pr1').set({
+      requesterUid: 'partnerA',
+      requesterRole: 'motoboy',
+      requesterName: 'Parceiro A',
+      requesterEmail: 'a@example.com',
+      countryCode: 'BR',
+      currency: 'BRL',
+      amount: 120.5,
+      payoutMethod: 'pix',
+      payoutDestination: 'a@example.com',
+      status: 'pendente',
+      note: '',
+      adminNote: '',
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      processedBy: null,
+      processedAt: null,
+    });
+    const partnerA = env.authenticatedContext('partnerA').firestore();
+    const partnerB = env.authenticatedContext('partnerB').firestore();
+    await assertSucceeds(getDoc(doc(partnerA, 'payout_requests/pr1')));
+    await assertFails(getDoc(doc(partnerB, 'payout_requests/pr1')));
+    await assertFails(setDoc(doc(partnerA, 'payout_requests/pr_direct'), {
+      requesterUid: 'partnerA', requesterRole: 'motoboy', amount: 50, countryCode: 'BR',
+      currency: 'BRL', payoutMethod: 'pix', payoutDestination: 'a@example.com', status: 'pendente',
+    }));
+    await assertFails(updateDoc(doc(partnerA, 'payout_requests/pr1'), { status: 'aprovado' }));
+    await assertFails(deleteDoc(doc(partnerA, 'payout_requests/pr1')));
+    await assertSucceeds(updateDoc(doc(verified, 'payout_requests/pr1'), {
+      status: 'aprovado', adminNote: 'Aprovado no lote', updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(verified, 'payout_requests/pr1'), {
+      status: 'pago', amount: 9999, updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(verified, 'payout_requests/pr1'), {
+      status: 'invalido', updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(verified, 'payout_requests/pr1'), {
+      status: 'rejeitado', adminNote: 'x'.repeat(241), updatedAt: serverTimestamp(),
+    }));
+    await assertFails(deleteDoc(doc(verified, 'payout_requests/pr1')));
+
+    console.log('Regras, confirmação pendente, moeda, valor, ambiente, payout_requests e campos de usuário validados.');
+  } finally {
+    await app.delete();
+  }
+} finally {
+  await env.cleanup();
+}

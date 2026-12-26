@@ -1,0 +1,382 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../services/app_services.dart';
+
+class FeeModality {
+  FeeModality._();
+
+  static const String percent = 'percent';
+  static const String fixed = 'fixed';
+  static const String percentPlusFixed = 'percent_plus_fixed';
+  static const String free = 'free';
+
+  static String normalize(String? raw) {
+    switch (raw?.trim()) {
+      case fixed:
+        return fixed;
+      case percentPlusFixed:
+        return percentPlusFixed;
+      case free:
+        return free;
+      default:
+        return percent;
+    }
+  }
+}
+
+class PlatformConfig {
+  const PlatformConfig({
+    this.customerFeeMode = FeeModality.percent,
+    this.customerFeePercent = 10.0,
+    this.customerFeeFixed = 0.0,
+    this.restaurantFeeMode = FeeModality.percent,
+    this.restaurantFeePercent = 10.0,
+    this.restaurantFeeFixed = 0.0,
+    this.courierFeeMode = FeeModality.percent,
+    this.courierFeePercent = 10.0,
+    this.courierFeeFixed = 0.0,
+    this.baseDeliveryFee = 4.0,
+    this.perKmFee = 2.0,
+    this.minDeliveryFee = 5.0,
+    this.surgeMultiplier = 1.0,
+    this.surgeLabel = '',
+    this.minOrderValue = 0.0,
+    this.maxDeliveryKm = 25.0,
+    this.restaurantAcceptTimeoutMinutes = 15,
+    this.maintenanceMode = false,
+    this.maintenanceMessage =
+        'Estamos realizando melhorias na plataforma. Voltamos em instantes.',
+    this.heroBadge = 'CLUBE TRAZAI • EXPRESS',
+    this.heroTitle = 'Tudo o que você precisa, entregue já',
+    this.heroSubtitle =
+        'Mercado, farmácia, bebidas, pet shop e muito mais com rastreio ao vivo.',
+    this.featuredRestaurantIds = const [],
+    this.showMotoboyBanner = true,
+    this.dailyGoalDeliveries = 10,
+    this.dailyGoalBonusBr = 25.0,
+    this.dailyGoalBonusPt = 12.0,
+    this.plusEnabled = true,
+    this.plusMonthlyPriceBr = 19.90,
+    this.plusMonthlyPricePt = 7.90,
+    this.plusFreeDeliveryMaxKm = 6.0,
+    this.plusZeroPlatformFee = true,
+    this.referralBonusBr = 10.0,
+    this.referralBonusPt = 5.0,
+  });
+
+  static const PlatformConfig defaults = PlatformConfig();
+
+  final String customerFeeMode;
+  final double customerFeePercent;
+  final double customerFeeFixed;
+  final String restaurantFeeMode;
+  final double restaurantFeePercent;
+  final double restaurantFeeFixed;
+  final String courierFeeMode;
+  final double courierFeePercent;
+  final double courierFeeFixed;
+  final double baseDeliveryFee;
+  final double perKmFee;
+  final double minDeliveryFee;
+  final double surgeMultiplier;
+  final String surgeLabel;
+  final double minOrderValue;
+  final double maxDeliveryKm;
+  final int restaurantAcceptTimeoutMinutes;
+  final bool maintenanceMode;
+  final String maintenanceMessage;
+  final String heroBadge;
+  final String heroTitle;
+  final String heroSubtitle;
+  final List<String> featuredRestaurantIds;
+  final bool showMotoboyBanner;
+  final int dailyGoalDeliveries;
+  final double dailyGoalBonusBr;
+  final double dailyGoalBonusPt;
+  final bool plusEnabled;
+  final double plusMonthlyPriceBr;
+  final double plusMonthlyPricePt;
+  final double plusFreeDeliveryMaxKm;
+  final bool plusZeroPlatformFee;
+  final double referralBonusBr;
+  final double referralBonusPt;
+
+  double dailyGoalBonusFor(String countryCode) =>
+      countryCode.toUpperCase() == 'PT' ? dailyGoalBonusPt : dailyGoalBonusBr;
+
+  double plusMonthlyPriceFor(String countryCode) =>
+      countryCode.toUpperCase() == 'PT'
+          ? plusMonthlyPricePt
+          : plusMonthlyPriceBr;
+
+  double referralBonusFor(String countryCode) =>
+      countryCode.toUpperCase() == 'PT' ? referralBonusPt : referralBonusBr;
+
+  bool get isSurgeActive => surgeMultiplier > 1.01;
+  double get customerRate => (customerFeePercent / 100.0).clamp(0.0, 0.5);
+  double get restaurantRate => (restaurantFeePercent / 100.0).clamp(0.0, 0.5);
+  double get courierRate => (courierFeePercent / 100.0).clamp(0.0, 0.5);
+
+  factory PlatformConfig.fromMap(Map<String, dynamic> data) {
+    final featured = (data['featuredRestaurantIds'] as List<dynamic>?)
+            ?.whereType<String>()
+            .toList() ??
+        const <String>[];
+
+    return PlatformConfig(
+      customerFeeMode: FeeModality.normalize(data['customerFeeMode'] as String?),
+      customerFeePercent:
+          ((data['customerFeePercent'] as num?)?.toDouble() ?? 10.0)
+              .clamp(0.0, 50.0),
+      customerFeeFixed:
+          ((data['customerFeeFixed'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, 100.0),
+      restaurantFeeMode:
+          FeeModality.normalize(data['restaurantFeeMode'] as String?),
+      restaurantFeePercent:
+          ((data['restaurantFeePercent'] as num?)?.toDouble() ?? 10.0)
+              .clamp(0.0, 50.0),
+      restaurantFeeFixed:
+          ((data['restaurantFeeFixed'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, 100.0),
+      courierFeeMode: FeeModality.normalize(data['courierFeeMode'] as String?),
+      courierFeePercent:
+          ((data['courierFeePercent'] as num?)?.toDouble() ?? 10.0)
+              .clamp(0.0, 50.0),
+      courierFeeFixed:
+          ((data['courierFeeFixed'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, 100.0),
+      baseDeliveryFee:
+          ((data['baseDeliveryFee'] as num?)?.toDouble() ?? 4.0)
+              .clamp(0.0, 100.0),
+      perKmFee:
+          ((data['perKmFee'] as num?)?.toDouble() ?? 2.0).clamp(0.0, 50.0),
+      minDeliveryFee:
+          ((data['minDeliveryFee'] as num?)?.toDouble() ?? 5.0)
+              .clamp(0.0, 100.0),
+      surgeMultiplier:
+          ((data['surgeMultiplier'] as num?)?.toDouble() ?? 1.0)
+              .clamp(1.0, 5.0),
+      surgeLabel: (data['surgeLabel'] as String?)?.trim() ?? '',
+      minOrderValue:
+          ((data['minOrderValue'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, 1000.0),
+      maxDeliveryKm:
+          ((data['maxDeliveryKm'] as num?)?.toDouble() ?? 25.0)
+              .clamp(1.0, 100.0),
+      restaurantAcceptTimeoutMinutes:
+          ((data['restaurantAcceptTimeoutMinutes'] as num?)?.toInt() ?? 15)
+              .clamp(1, 120),
+      maintenanceMode: data['maintenanceMode'] as bool? ?? false,
+      maintenanceMessage: (data['maintenanceMessage'] as String?)
+                  ?.trim()
+                  .isNotEmpty ==
+              true
+          ? (data['maintenanceMessage'] as String).trim()
+          : defaults.maintenanceMessage,
+      heroBadge: (data['heroBadge'] as String?)?.trim().isNotEmpty == true
+          ? (data['heroBadge'] as String).trim()
+          : defaults.heroBadge,
+      heroTitle: (data['heroTitle'] as String?)?.trim().isNotEmpty == true
+          ? (data['heroTitle'] as String).trim()
+          : defaults.heroTitle,
+      heroSubtitle: (data['heroSubtitle'] as String?)?.trim().isNotEmpty == true
+          ? (data['heroSubtitle'] as String).trim()
+          : defaults.heroSubtitle,
+      featuredRestaurantIds: featured,
+      showMotoboyBanner: data['showMotoboyBanner'] as bool? ?? true,
+      dailyGoalDeliveries:
+          ((data['dailyGoalDeliveries'] as num?)?.toInt() ?? 10).clamp(1, 100),
+      dailyGoalBonusBr:
+          ((data['dailyGoalBonusBr'] as num?)?.toDouble() ?? 25.0)
+              .clamp(0.0, 500.0),
+      dailyGoalBonusPt:
+          ((data['dailyGoalBonusPt'] as num?)?.toDouble() ?? 12.0)
+              .clamp(0.0, 500.0),
+      plusEnabled: data['plusEnabled'] as bool? ?? true,
+      plusMonthlyPriceBr:
+          ((data['plusMonthlyPriceBr'] as num?)?.toDouble() ?? 19.90)
+              .clamp(0.0, 500.0),
+      plusMonthlyPricePt:
+          ((data['plusMonthlyPricePt'] as num?)?.toDouble() ?? 7.90)
+              .clamp(0.0, 500.0),
+      plusFreeDeliveryMaxKm:
+          ((data['plusFreeDeliveryMaxKm'] as num?)?.toDouble() ?? 6.0)
+              .clamp(0.0, 50.0),
+      plusZeroPlatformFee: data['plusZeroPlatformFee'] as bool? ?? true,
+      referralBonusBr:
+          ((data['referralBonusBr'] as num?)?.toDouble() ?? 10.0)
+              .clamp(0.0, 200.0),
+      referralBonusPt:
+          ((data['referralBonusPt'] as num?)?.toDouble() ?? 5.0)
+              .clamp(0.0, 200.0),
+    );
+  }
+}
+
+class CouponModel {
+  const CouponModel({
+    required this.id,
+    required this.code,
+    required this.type,
+    required this.value,
+    this.description = '',
+    this.minOrderValue = 0.0,
+    this.maxUses = 0,
+    this.usedCount = 0,
+    this.active = true,
+    this.fundedBy = 'plataforma',
+    this.expiresAt,
+  });
+
+  final String id;
+  final String code;
+  final String type; // percent | fixed | free_shipping
+  final double value;
+  final String description;
+  final double minOrderValue;
+  final int maxUses;
+  final int usedCount;
+  final bool active;
+  final String fundedBy;
+  final DateTime? expiresAt;
+
+  bool get isExpired =>
+      expiresAt != null && expiresAt!.isBefore(DateTime.now());
+  bool get isExhausted => maxUses > 0 && usedCount >= maxUses;
+  bool get isUsable => active && !isExpired && !isExhausted;
+
+  double computeDiscount({
+    required double subtotal,
+    required double deliveryFee,
+  }) {
+    if (!isUsable || subtotal < minOrderValue) return 0.0;
+    if (type == 'percent') {
+      return ((subtotal * (value.clamp(0.0, 100.0) / 100.0)) * 100)
+              .roundToDouble() /
+          100;
+    }
+    if (type == 'free_shipping') {
+      return deliveryFee;
+    }
+    return value.clamp(0.0, subtotal);
+  }
+
+  String get shortBenefitLabel {
+    if (type == 'percent') {
+      return '${value.toStringAsFixed(0)}% OFF';
+    }
+    if (type == 'free_shipping') {
+      return 'Frete grátis';
+    }
+    return '${AppServices.region.formatPrice(value)} OFF';
+  }
+
+  factory CouponModel.fromMap(String id, Map<String, dynamic> data) {
+    final expRaw = data['expiresAt'];
+    DateTime? expiresAt;
+    if (expRaw is Timestamp) {
+      expiresAt = expRaw.toDate();
+    } else if (expRaw is DateTime) {
+      expiresAt = expRaw;
+    }
+    return CouponModel(
+      id: id,
+      code: ((data['code'] as String?) ?? id).trim().toUpperCase(),
+      type: (data['type'] as String?) ?? 'fixed',
+      value: (data['value'] as num?)?.toDouble() ?? 0.0,
+      description: (data['description'] as String?)?.trim() ?? '',
+      minOrderValue: (data['minOrderValue'] as num?)?.toDouble() ?? 0.0,
+      maxUses: (data['maxUses'] as num?)?.toInt() ?? 0,
+      usedCount: (data['usedCount'] as num?)?.toInt() ?? 0,
+      active: data['active'] as bool? ?? true,
+      fundedBy: (data['fundedBy'] as String?) ?? 'plataforma',
+      expiresAt: expiresAt,
+    );
+  }
+}
+
+class AnnouncementModel {
+  const AnnouncementModel({
+    required this.id,
+    required this.title,
+    required this.message,
+    required this.targetRole,
+    required this.severity,
+    this.active = true,
+    this.createdAt,
+  });
+
+  final String id;
+  final String title;
+  final String message;
+  final String targetRole; // todos | cliente | restaurante | motoboy
+  final String severity; // info | bonus | alerta
+  final bool active;
+  final DateTime? createdAt;
+
+  bool appliesToRole(String role) =>
+      active && (targetRole == 'todos' || targetRole == role);
+
+  factory AnnouncementModel.fromMap(String id, Map<String, dynamic> data) {
+    final createdRaw = data['createdAt'];
+    return AnnouncementModel(
+      id: id,
+      title: (data['title'] as String?)?.trim() ?? '',
+      message: (data['message'] as String?)?.trim() ?? '',
+      targetRole: (data['targetRole'] as String?) ?? 'todos',
+      severity: (data['severity'] as String?) ?? 'info',
+      active: data['active'] as bool? ?? true,
+      createdAt: createdRaw is Timestamp ? createdRaw.toDate() : null,
+    );
+  }
+}
+
+
+class PayoutModel {
+  const PayoutModel({
+    required this.id,
+    required this.recipientId,
+    required this.recipientName,
+    required this.recipientRole,
+    required this.amount,
+    required this.periodLabel,
+    required this.status,
+    this.pixKey,
+    this.notes,
+    this.paidAt,
+    this.createdAt,
+  });
+
+  final String id;
+  final String recipientId;
+  final String recipientName;
+  final String recipientRole;
+  final double amount;
+  final String periodLabel;
+  final String status; // pendente | pago
+  final String? pixKey;
+  final String? notes;
+  final DateTime? paidAt;
+  final DateTime? createdAt;
+
+  bool get isPaid => status == 'pago';
+
+  factory PayoutModel.fromMap(String id, Map<String, dynamic> data) {
+    final paidRaw = data['paidAt'];
+    final createdRaw = data['createdAt'];
+    return PayoutModel(
+      id: id,
+      recipientId: data['recipientId'] as String? ?? '',
+      recipientName: data['recipientName'] as String? ?? '',
+      recipientRole: data['recipientRole'] as String? ?? 'restaurante',
+      amount: (data['amount'] as num?)?.toDouble() ?? 0.0,
+      periodLabel: data['periodLabel'] as String? ?? '',
+      status: data['status'] as String? ?? 'pendente',
+      pixKey: data['pixKey'] as String?,
+      notes: data['notes'] as String?,
+      paidAt: paidRaw is Timestamp ? paidRaw.toDate() : null,
+      createdAt: createdRaw is Timestamp ? createdRaw.toDate() : null,
+    );
+  }
+}

@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Termos de Uso e Privacidade — TrazAi</title>
+  <link rel="icon" type="image/png" href="./assets/TrazAi-icone.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+  <style>
+    .legal-hero {
+      background: var(--charcoal);
+      color: #ffffff;
+      padding: 64px 0 48px;
+    }
+    .legal-hero h1 {
+      font-size: clamp(1.9rem, 3.6vw, 2.75rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin: 10px 0 12px;
+      line-height: 1.15;
+    }
+    .legal-hero p {
+      color: rgba(255, 255, 255, 0.76);
+      max-width: 700px;
+      font-size: 1rem;
+    }
+    .legal-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .legal-wrap {
+      padding: 48px 0 80px;
+      background: var(--stone);
+    }
+    .legal-grid {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+    .legal-toc {
+      position: sticky;
+      top: 90px;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+    }
+    .legal-toc strong {
+      display: block;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .legal-toc a {
+      display: block;
+      padding: 7px 10px;
+      border-radius: 10px;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+    .legal-toc a:hover {
+      background: #fff0f1;
+      color: var(--brand);
+    }
+    .legal-doc {
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: clamp(24px, 4vw, 44px);
+    }
+    .legal-section {
+      padding-bottom: 24px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+      scroll-margin-top: 96px;
+    }
+    .legal-section:last-child {
+      border-bottom: 0;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+    .legal-section h2 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      margin-bottom: 10px;
+    }
+    .legal-section p,
+    .legal-section li {
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.65;
+    }
+    .legal-section p + p {
+      margin-top: 10px;
+    }
+    .legal-section ul {
+      margin: 10px 0 0 20px;
+      display: grid;
+      gap: 6px;
+    }
+    @media (max-width: 860px) {
+      .legal-grid {
+        grid-template-columns: 1fr;
+      }
+      .legal-toc {
+        position: static;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="./index.html" class="brand" aria-label="Voltar ao início TrazAi">
+        <img src="./assets/TrazAi.svg" alt="TrazAi" class="brand-wordmark" />
+      </a>
+      <div class="nav-actions">
+        <a href="./index.html" class="nav-link-btn">Voltar ao site</a>
+        <a href="http://localhost:5174" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+          Abrir aplicativo
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <section class="legal-hero">
+    <div class="container">
+      <span class="legal-meta">Versão 1.0 • Atualizado em 20 de dezembro de 2026</span>
+      <h1>Termos de Uso e Política de Privacidade</h1>
+      <p>
+        Regras transparentes para clientes, estabelecimentos parceiros e entregadores
+        que utilizam o TrazAi no Brasil (LGPD) e em Portugal (RGPD).
+      </p>
+    </div>
+  </section>
+
+  <main class="legal-wrap">
+    <div class="container legal-grid">
+      <aside class="legal-toc" aria-label="Índice do documento">
+        <strong>Seções</strong>
+        <a href="#objeto">1. Objeto da Plataforma</a>
+        <a href="#cadastro">2. Cadastro e Contas</a>
+        <a href="#kyc">3. Documentos (KYC)</a>
+        <a href="#taxas">4. Frete, Taxas e Gorjetas</a>
+        <a href="#pagamentos">5. Pagamentos BR &amp; PT</a>
+        <a href="#entrega">6. Código e Cancelamentos</a>
+        <a href="#fiscal">7. Obrigações Fiscais</a>
+        <a href="#conduta">8. Conduta e Suspensão</a>
+        <a href="#privacidade">9. Privacidade (LGPD / RGPD)</a>
+        <a href="#foro">10. Propriedade e Foro</a>
+      </aside>
+
+      <article class="legal-doc">
+        <section id="objeto" class="legal-section">
+          <h2>1. Objeto e Natureza da Plataforma</h2>
+          <p>
+            O <strong>TrazAi</strong> é uma plataforma tecnológica de intermediação digital que conecta
+            <strong>Clientes</strong>, <strong>Estabelecimentos Parceiros</strong> (mercados, farmácias,
+            bebidas, alimentação, pet shop, conveniência e outros segmentos) e <strong>Entregadores
+            Parceiros</strong> independentes no Brasil e em Portugal.
+          </p>
+          <p>
+            O TrazAi não fabrica nem vende os produtos ofertados pelos estabelecimentos e não mantém
+            vínculo empregatício, societário ou de subordinação com parceiros cadastrados.
+          </p>
+        </section>
+
+        <section id="cadastro" class="legal-section">
+          <h2>2. Elegibilidade, Cadastro e Contas Separadas</h2>
+          <p>
+            O cadastro é realizado em perfis separados (Cliente, Estabelecimento ou Entregador). O usuário
+            declara fornecer informações verdadeiras, completas e atualizadas e compromete-se a proteger
+            suas credenciais de acesso.
+          </p>
+          <p>
+            Contas de Estabelecimentos e Entregadores estão sujeitas à análise e aprovação prévia antes
+            da liberação plena na plataforma.
+          </p>
+        </section>
+
+        <section id="kyc" class="legal-section">
+          <h2>3. Verificação de Documentos (KYC) e Entregadores</h2>
+          <p>
+            Para entrar em modo online e aceitar corridas, o Entregador Parceiro deve concluir a
+            verificação de identidade e habilitação:
+          </p>
+          <ul>
+            <li><strong>Brasil:</strong> CPF válido, CNH vigente na categoria compatível, RG/verso da CNH, selfie com documento, placa do veículo e CRLV.</li>
+            <li><strong>Portugal:</strong> NIF válido, Carta de Condução vigente, Cartão de Cidadão ou Autorização de Residência, selfie com documento, matrícula e DUA.</li>
+          </ul>
+          <p>
+            A habilitação vencida bloqueia automaticamente a entrada em modo online até o envio e
+            aprovação do documento atualizado.
+          </p>
+        </section>
+
+        <section id="taxas" class="legal-section">
+          <h2>4. Cálculo de Frete por KM, Taxas (10% × 3), Gorjetas e Cashback</h2>
+          <p>
+            O valor do frete é calculado automaticamente pela distância real de rota pelas ruas entre
+            o estabelecimento e o endereço de entrega, considerando tarifa base, valor por km, valor
+            mínimo e eventual tarifa dinâmica regional.
+          </p>
+          <ul>
+            <li><strong>Cliente:</strong> taxa de serviço padrão de 10% sobre o subtotal somado ao frete.</li>
+            <li><strong>Estabelecimento:</strong> comissão padrão de 10% sobre os itens vendidos (repasse líquido de 90%).</li>
+            <li><strong>Entregador:</strong> taxa padrão de 10% sobre o valor da entrega (repasse líquido de 90%).</li>
+            <li><strong>Gorjetas:</strong> repassadas <strong>100% ao entregador</strong>, com 0% de comissão da plataforma.</li>
+          </ul>
+          <p>
+            Cupons promocionais e saldo de cashback concedido por lojas participantes seguem as regras,
+            prazos e limites informados no aplicativo, não sendo conversíveis em dinheiro.
+          </p>
+        </section>
+
+        <section id="pagamentos" class="legal-section">
+          <h2>5. Pagamentos e Repasses (Brasil e Portugal)</h2>
+          <ul>
+            <li><strong>Brasil (R$):</strong> PIX, Cartão de Crédito, Débito e Dinheiro na entrega; repasses para parceiros via Chave PIX.</li>
+            <li><strong>Portugal (€):</strong> MB WAY, Multibanco, Cartão e Dinheiro na entrega; repasses para parceiros via IBAN ou MB WAY.</li>
+          </ul>
+          <p>
+            Em entregas sob demanda (motoboy avulso), o estabelecimento é responsável pelos dados do
+            destinatário, conteúdo do pacote e eventual instrução de cobrança na entrega.
+          </p>
+        </section>
+
+        <section id="entrega" class="legal-section">
+          <h2>6. Código Seguro de 4 Dígitos, Cancelamentos e Itens Proibidos</h2>
+          <p>
+            Todo pedido aceito gera um <strong>código de confirmação de 4 dígitos</strong>. O cliente deve
+            informá-lo ao entregador somente no momento do recebimento presencial; a corrida só é
+            finalizada mediante validação desse código.
+          </p>
+          <p>
+            Cancelamentos antes do aceite do estabelecimento garantem reembolso integral quando pagos
+            antecipadamente. Após início do preparo ou saída para entrega, solicitações passam pela
+            análise do suporte (SAC).
+          </p>
+          <p>
+            É expressamente proibida a oferta ou o transporte de itens ilícitos, armas, substâncias
+            proibidas, medicamentos controlados sem autorização legal ou bebidas alcoólicas para menores
+            de 18 anos.
+          </p>
+        </section>
+
+        <section id="fiscal" class="legal-section">
+          <h2>7. Obrigações Fiscais dos Estabelecimentos</h2>
+          <p>
+            Cada estabelecimento é o único responsável pela veracidade dos dados fiscais cadastrados
+            (CNPJ, Razão Social, Regime Tributário e IE no Brasil; NIF/NIPC, Firma, Regime de IVA e CAE
+            em Portugal) e pela emissão do documento fiscal exigido pela legislação local.
+          </p>
+          <p>
+            A nota/comprovante térmico emitido no aplicativo tem finalidade operacional de conferência e
+            exibe os dados fiscais informados pela própria loja emissora.
+          </p>
+        </section>
+
+        <section id="conduta" class="legal-section">
+          <h2>8. Conduta, Chat, Avaliações e Suspensão</h2>
+          <p>
+            O chat do pedido destina-se exclusivamente ao andamento da entrega e é encerrado
+            automaticamente após a finalização. Questões posteriores devem ser abertas no canal
+            <strong>Ajuda e SAC</strong> do aplicativo.
+          </p>
+          <p>
+            Fraudes, abuso de cupons, documentação adulterada, conduta ofensiva ou descumprimento grave
+            destes Termos sujeitam a conta à suspensão ou encerramento com aviso exibido no aplicativo.
+          </p>
+        </section>
+
+        <section id="privacidade" class="legal-section">
+          <h2>9. Privacidade e Proteção de Dados (LGPD &amp; RGPD)</h2>
+          <p>
+            O TrazAi trata dados pessoais em conformidade com a <strong>LGPD (Lei nº 13.709/2018 — Brasil)</strong>
+            e o <strong>RGPD (Regulamento UE 2016/679 — Portugal)</strong>, exclusivamente para operar
+            pedidos, entregas, verificação de segurança (KYC), repasses e suporte. O TrazAi não comercializa
+            dados pessoais.
+          </p>
+          <p>
+            Dados de localização (GPS) são utilizados para detecção regional, endereço, cálculo de rota
+            real, distribuição por proximidade e rastreamento ao vivo do pedido. Documentos KYC são
+            armazenados com acesso restrito ao titular e à auditoria autorizada.
+          </p>
+          <p>
+            Você pode exercer seus direitos de acesso, correção, portabilidade, revogação de consentimento
+            ou eliminação de dados (observados prazos legais fiscais e antifraude) pelo menu
+            <strong>Ajuda e SAC</strong> do aplicativo.
+          </p>
+        </section>
+
+        <section id="foro" class="legal-section">
+          <h2>10. Propriedade Intelectual, Alterações e Foro</h2>
+          <p>
+            A marca <strong>TrazAi</strong>, logotipos, design e demais elementos da plataforma são
+            protegidos por direitos de propriedade intelectual. Estes Termos podem ser atualizados
+            periodicamente, passando a vigorar após publicação.
+          </p>
+          <p>
+            Aplica-se a legislação brasileira (incluindo CDC e LGPD) para usuários no Brasil e a
+            legislação portuguesa e europeia (incluindo RGPD e mecanismos de resolução alternativa de
+            litígios de consumo — RAL) para usuários em Portugal.
+          </p>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/TrazAi-icone.png" alt="TrazAi" class="brand-icon-img small" />
+        <div>
+          <strong>TrazAi</strong>
+          <span>Plataforma de delivery • Brasil e Portugal</span>
+        </div>
+      </div>
+      <div class="footer-links">
+        <a href="./index.html">Início</a>
+        <a href="./termos.html">Termos de Uso</a>
+        <a href="./termos.html#privacidade">Privacidade</a>
+      </div>
+      <p class="footer-note">TrazAi Delivery • Brasil e Portugal</p>
+    </div>
+  </footer>
+</body>
+</html>

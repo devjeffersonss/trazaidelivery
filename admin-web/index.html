@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrazAi Admin • Central de Gestão</title>
+  <link rel="icon" type="image/png" href="./assets/TrazAi-icone.png" />
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="./favicon.ico" />
+  <link rel="icon" type="image/png" sizes="48x48" href="./trazai-favicon.png" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="./trazai-favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./trazai-apple-touch.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..600,0..1,-50..200"
+    rel="stylesheet"
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- LOGIN SCREEN (Modern Split Showcase with 3D Centerpiece) -->
+  <section id="auth-view" class="auth-screen">
+    <div class="auth-ambient-orb orb-1"></div>
+    <div class="auth-ambient-orb orb-2"></div>
+
+    <div class="auth-layout">
+      <div class="auth-showcase">
+        <div class="showcase-pill">
+          <span class="live-dot"></span>
+          Backoffice TrazAi • Tempo Real
+        </div>
+        <h2>Controle total da operação de delivery em um só lugar.</h2>
+        <p>
+          Aprove estabelecimentos e motoboys, gerencie entregas por km, acompanhe os
+          ganhos de 10% da plataforma e atenda o SAC ao vivo.
+        </p>
+        <div id="auth-scene-3d" class="scene-3d-stage" aria-label="Modelo 3D TrazAi Delivery"></div>
+        <div class="showcase-metrics">
+          <div>
+            <strong>10% × 3</strong>
+            <span>Cliente • Loja • Motoboy</span>
+          </div>
+          <div>
+            <strong>Por KM</strong>
+            <span>Tarifa automática</span>
+          </div>
+          <div>
+            <strong>4 Dígitos</strong>
+            <span>Código na entrega</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-card">
+      <div class="auth-brand">
+        <img src="./assets/TrazAi-icone.png" alt="TrazAi" class="brand-logo-img" />
+        <div>
+          <h1>TrazAi <span>Admin</span></h1>
+          <p>Central de Gestão • Estabelecimentos, Motoboys e Pedidos</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-login" class="auth-tab active" type="button">Entrar</button>
+        <button id="tab-register" class="auth-tab" type="button">Primeiro acesso Admin</button>
+      </div>
+
+      <form id="auth-form" class="auth-form">
+        <div class="form-group">
+          <label for="auth-email">E-mail do Administrador</label>
+          <input
+            id="auth-email"
+            type="email"
+            placeholder="admin@saborja.com"
+            value="admin@saborja.com"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="auth-password">Senha</label>
+          <input
+            id="auth-password"
+            type="password"
+            placeholder="Mínimo 6 caracteres"
+            minlength="6"
+            required
+          />
+        </div>
+
+        <div id="auth-error" class="alert alert-error hidden"></div>
+
+        <button id="auth-submit" class="btn btn-primary btn-full" type="submit">
+          Entrar no Painel de Gestão
+        </button>
+
+        <p class="auth-hint">
+          Acesso restrito aos e-mails autorizados nas regras de segurança do Firebase
+          (<code>admin@saborja.com</code> ou <code>582jeffersons@gmail.com</code>).
+        </p>
+      </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN ADMIN SHELL -->
+  <div id="app-view" class="app-shell hidden">
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <img src="./assets/TrazAi-icone.png" alt="TrazAi" class="brand-logo-img small" />
+        <div>
+          <div class="sidebar-title">TrazAi <span>Gestor</span></div>
+          <div class="sidebar-sub">Backoffice Administrativo</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-section="dashboard">
+          <span class="material-symbols-rounded nav-icon">dashboard</span>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-section="approvals">
+          <span class="material-symbols-rounded nav-icon">verified_user</span>
+          <span>Fila de Aprovação</span>
+          <span id="badge-pending" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item" data-section="restaurants">
+          <span class="material-symbols-rounded nav-icon">storefront</span>
+          <span>Estabelecimentos</span>
+          <span id="badge-restaurants" class="nav-count">0</span>
+        </button>
+        <button class="nav-item" data-section="motoboys">
+          <span class="material-symbols-rounded nav-icon">two_wheeler</span>
+          <span>Motoboys</span>
+          <span id="badge-motoboys" class="nav-count">0</span>
+        </button>
+        <button class="nav-item" data-section="customers">
+          <span class="material-symbols-rounded nav-icon">group</span>
+          <span>Clientes &amp; Antifraude</span>
+          <span id="badge-customers" class="nav-count">0</span>
+        </button>
+        <button class="nav-item" data-section="orders">
+          <span class="material-symbols-rounded nav-icon">receipt_long</span>
+          <span>Pedidos ao Vivo</span>
+          <span id="badge-orders" class="nav-count">0</span>
+        </button>
+        <button class="nav-item" data-section="map">
+          <span class="material-symbols-rounded nav-icon">map</span>
+          <span>Mapa Operacional</span>
+        </button>
+        <button class="nav-item" data-section="finance">
+          <span class="material-symbols-rounded nav-icon">payments</span>
+          <span>Ganhos Plataforma</span>
+        </button>
+        <button class="nav-item" data-section="payouts">
+          <span class="material-symbols-rounded nav-icon">account_balance_wallet</span>
+          <span>Repasses PIX / IBAN</span>
+          <span id="badge-payouts" class="nav-count">0</span>
+        </button>
+        <button class="nav-item" data-section="coupons">
+          <span class="material-symbols-rounded nav-icon">local_offer</span>
+          <span>Cupons &amp; Banners</span>
+          <span id="badge-coupons" class="nav-count">0</span>
+        </button>
+        <button class="nav-item" data-section="settings">
+          <span class="material-symbols-rounded nav-icon">tune</span>
+          <span>Tarifas &amp; Operação</span>
+        </button>
+        <button class="nav-item" data-section="team">
+          <span class="material-symbols-rounded nav-icon">admin_panel_settings</span>
+          <span>Equipe &amp; Comunicados</span>
+        </button>
+        <button class="nav-item" data-section="reports">
+          <span class="material-symbols-rounded nav-icon">analytics</span>
+          <span>Relatórios &amp; CSV</span>
+        </button>
+        <button class="nav-item" data-section="support">
+          <span class="material-symbols-rounded nav-icon">support_agent</span>
+          <span>Suporte / SAC</span>
+          <span id="badge-support" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item" data-section="feedback">
+          <span class="material-symbols-rounded nav-icon">reviews</span>
+          <span>Avaliações &amp; Feedback</span>
+          <span id="badge-feedback" class="nav-count">0</span>
+        </button>
+        <button class="nav-item" data-section="logs">
+          <span class="material-symbols-rounded nav-icon">fact_check</span>
+          <span>Auditoria</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-pill">
+          <div class="admin-avatar">A</div>
+          <div class="admin-info">
+            <div class="admin-role">Administrador</div>
+            <div id="admin-email-label" class="admin-email">-</div>
+          </div>
+        </div>
+        <button id="btn-logout" class="btn btn-ghost btn-full" type="button">
+          <span class="material-symbols-rounded btn-icon">logout</span>
+          Sair da conta
+        </button>
+      </div>
+    </aside>
+
+    <!-- CONTENT -->
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-toggle-menu" class="menu-toggle" type="button" aria-label="Menu">
+            <span class="material-symbols-rounded">menu</span>
+          </button>
+          <div>
+            <h2 id="page-title">Dashboard</h2>
+            <p id="page-subtitle">Painel executivo em tempo real da operação TrazAi</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <select id="global-region-select" class="region-select" aria-label="Filtrar país de operação">
+            <option value="ALL">Brasil &amp; Portugal</option>
+            <option value="BR">Brasil (R$ • PIX)</option>
+            <option value="PT">Portugal (€ • MB WAY)</option>
+          </select>
+          <span class="live-chip">
+            <span class="live-dot"></span>
+            Tempo real • TrazAi Cloud
+          </span>
+        </div>
+      </header>
+
+      <div class="content-scroll">
+        <!-- SECTION: DASHBOARD -->
+        <section id="section-dashboard" class="page-section active">
+          <div class="hero-ops-banner">
+            <div class="hero-ops-copy">
+              <div class="hero-ops-eyebrow">DASHBOARD EXECUTIVO TRAZAI</div>
+              <h3>Operação multi-delivery em tempo real</h3>
+              <p>
+                Acompanhe receita, volume de entregas por categoria, desempenho da frota
+                e fila de aprovação com atualização instantânea.
+              </p>
+              <div class="hero-ops-actions">
+                <button class="btn btn-primary btn-sm" data-goto="approvals" type="button">
+                  <span class="material-symbols-rounded btn-icon">verified_user</span>
+                  Fila de Aprovação
+                </button>
+                <button class="btn btn-hero-ghost btn-sm" data-goto="map" type="button">
+                  <span class="material-symbols-rounded btn-icon">map</span>
+                  Mapa ao Vivo
+                </button>
+                <button class="btn btn-hero-ghost btn-sm" data-goto="reports" type="button">
+                  <span class="material-symbols-rounded btn-icon">analytics</span>
+                  Relatórios CSV
+                </button>
+              </div>
+            </div>
+            <div id="dashboard-scene-3d" class="hero-ops-3d" aria-label="Moto 3D TrazAi"></div>
+          </div>
+
+          <!-- DASHBOARD PERIOD & LIVE PULSE BAR -->
+          <div class="dash-control-bar">
+            <div class="filter-pills" id="dash-period-filters">
+              <button class="pill active" data-filter="all" type="button">Todo o período</button>
+              <button class="pill" data-filter="today" type="button">Hoje</button>
+              <button class="pill" data-filter="7d" type="button">7 dias</button>
+              <button class="pill" data-filter="30d" type="button">30 dias</button>
+            </div>
+            <div class="dash-pulse-strip">
+              <span class="pulse-pill" id="dash-pulse-active">
+                <span class="live-dot"></span> 0 entregas ativas
+              </span>
+              <span class="pulse-pill" id="dash-pulse-couriers">
+                <span class="material-symbols-rounded chip-icon">two_wheeler</span> 0 em rota
+              </span>
+              <span class="pulse-pill" id="dash-pulse-sac">
+                <span class="material-symbols-rounded chip-icon">support_agent</span> 0 SAC abertos
+              </span>
+            </div>
+          </div>
+
+          <!-- 6 EXECUTIVE KPI CARDS -->
+          <div class="dash-kpi-grid">
+            <div class="kpi-card dash-kpi" data-goto="finance">
+              <div class="dash-kpi-top">
+                <span class="kpi-label">Volume Bruto (GMV)</span>
+                <span class="dash-kpi-icon kpi-ic-obsidian"><span class="material-symbols-rounded">shopping_bag</span></span>
+              </div>
+              <div id="dash-kpi-gmv" class="kpi-value">R$ 0,00</div>
+              <div id="dash-kpi-ticket" class="kpi-sub">Ticket médio: R$ 0,00</div>
+            </div>
+
+            <div class="kpi-card dash-kpi highlight" data-goto="finance">
+              <div class="dash-kpi-top">
+                <span class="kpi-label">Receita Líquida TrazAi</span>
+                <span class="dash-kpi-icon kpi-ic-green"><span class="material-symbols-rounded">payments</span></span>
+              </div>
+              <div id="kpi-platform-revenue" class="kpi-value" style="color:#16a34a;">R$ 0,00</div>
+              <div id="kpi-orders-sub" class="kpi-sub">0 pedidos • Margem 0%</div>
+            </div>
+
+            <div class="kpi-card dash-kpi" data-goto="orders">
+              <div class="dash-kpi-top">
+                <span class="kpi-label">Pedidos &amp; Conclusão</span>
+                <span class="dash-kpi-icon kpi-ic-blue"><span class="material-symbols-rounded">local_shipping</span></span>
+              </div>
+              <div id="dash-kpi-orders" class="kpi-value">0</div>
+              <div id="dash-kpi-completion" class="kpi-sub">0 entregues (0%)</div>
+            </div>
+
+            <div class="kpi-card dash-kpi" data-goto="approvals">
+              <div class="dash-kpi-top">
+                <span class="kpi-label">Fila de Aprovação</span>
+                <span class="dash-kpi-icon kpi-ic-amber"><span class="material-symbols-rounded">verified_user</span></span>
+              </div>
+              <div id="kpi-pending" class="kpi-value">0</div>
+              <div id="kpi-pending-sub" class="kpi-sub">Estabelecimentos e motoboys</div>
+            </div>
+
+            <div class="kpi-card dash-kpi" data-goto="restaurants">
+              <div class="dash-kpi-top">
+                <span class="kpi-label">Estabelecimentos &amp; Frota</span>
+                <span class="dash-kpi-icon kpi-ic-red"><span class="material-symbols-rounded">storefront</span></span>
+              </div>
+              <div class="dash-dual-val">
+                <span id="kpi-restaurants">0</span>
+                <small>lojas</small>
+                <span class="dash-sep">•</span>
+                <span id="kpi-motoboys">0</span>
+                <small>motoboys</small>
+              </div>
+              <div id="kpi-restaurants-sub" class="kpi-sub">Total ativos na plataforma</div>
+              <div id="kpi-motoboys-sub" class="hidden"></div>
+            </div>
+
+            <div class="kpi-card dash-kpi" data-goto="customers">
+              <div class="dash-kpi-top">
+                <span class="kpi-label">Clientes &amp; Suporte</span>
+                <span class="dash-kpi-icon kpi-ic-purple"><span class="material-symbols-rounded">group</span></span>
+              </div>
+              <div id="dash-kpi-customers" class="kpi-value">0</div>
+              <div id="dash-kpi-sac-sub" class="kpi-sub">0 chamados SAC abertos</div>
+            </div>
+          </div>
+
+          <!-- CHARTS ROW 1: 7-DAY REVENUE TIMELINE + STATUS DONUT -->
+          <div class="dash-charts-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Evolução de Faturamento &amp; Pedidos (7 dias)</h3>
+                  <p>Passe o mouse sobre cada dia para ver GMV, receita TrazAi e volume</p>
+                </div>
+                <span id="dash-timeline-total" class="role-chip">R$ 0,00 nos últimos 7 dias</span>
+              </div>
+              <div id="dash-timeline-chart" class="dash-chart-stage"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Status dos Pedidos</h3>
+                  <p>Distribuição proporcional no período selecionado</p>
+                </div>
+              </div>
+              <div id="dash-status-donut" class="dash-donut-wrap"></div>
+            </div>
+          </div>
+
+          <!-- CHARTS ROW 2: CATEGORY PERFORMANCE + FINANCIAL SPLIT -->
+          <div class="dash-charts-grid-even">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Desempenho por Categoria</h3>
+                  <p>Mercado, Farmácia, Bebidas, Alimentação, Pet Shop e mais</p>
+                </div>
+                <button class="btn btn-outline btn-sm" data-goto="restaurants" type="button">
+                  Ver lojas
+                </button>
+              </div>
+              <div id="dash-categories-chart" class="bar-chart-stack"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Split Financeiro da Plataforma</h3>
+                  <p>Comissões sobre cliente, estabelecimento e motoboy</p>
+                </div>
+                <button class="btn btn-outline btn-sm" data-goto="finance" type="button">
+                  Extrato completo
+                </button>
+              </div>
+              <div id="dash-split-bar" class="stacked-bar-wrap"></div>
+              <div class="split-grid" style="margin-top:14px;">
+                <div class="split-box">
+                  <div class="split-label">Clientes</div>
+                  <div id="split-customer-fee" class="split-val">R$ 0,00</div>
+                </div>
+                <div class="split-box">
+                  <div class="split-label">Estabelecimentos</div>
+                  <div id="split-restaurant-fee" class="split-val">R$ 0,00</div>
+                </div>
+                <div class="split-box">
+                  <div class="split-label">Motoboys</div>
+                  <div id="split-courier-fee" class="split-val">R$ 0,00</div>
+                </div>
+                <div class="split-box total">
+                  <div class="split-label">Total TrazAi</div>
+                  <div id="split-total-platform" class="split-val">R$ 0,00</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ROW 3: TOP PARTNERS + PENDING QUEUE + LATEST ORDERS -->
+          <div class="dash-bottom-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Top Parceiros</h3>
+                  <p>Lojas e motoboys com maior volume</p>
+                </div>
+                <button class="btn btn-outline btn-sm" data-goto="reports" type="button">
+                  Ranking completo
+                </button>
+              </div>
+              <div id="dash-top-partners" class="list-stack"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Fila de Análise Prioritária</h3>
+                  <p>Novos estabelecimentos e motoboys aguardando aceite</p>
+                </div>
+                <button class="btn btn-outline btn-sm" data-goto="approvals" type="button">
+                  Ver todos
+                </button>
+              </div>
+              <div id="dashboard-pending-list" class="list-stack"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Últimos Pedidos</h3>
+                  <p>Fluxo em tempo real</p>
+                </div>
+                <button class="btn btn-outline btn-sm" data-goto="orders" type="button">
+                  Ver pedidos
+                </button>
+              </div>
+              <div id="dashboard-orders-list" class="list-stack"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: APPROVALS -->
+        <section id="section-approvals" class="page-section">
+          <div class="toolbar">
+            <div class="filter-pills" id="approval-filters">
+              <button class="pill active" data-filter="pendente" type="button">Pendentes</button>
+              <button class="pill" data-filter="restaurante" type="button">Estabelecimentos</button>
+              <button class="pill" data-filter="motoboy" type="button">Motoboys</button>
+              <button class="pill" data-filter="aprovado" type="button">Aprovados</button>
+              <button class="pill" data-filter="bloqueados" type="button">Recusados / Suspensos</button>
+              <button class="pill" data-filter="todos" type="button">Todos</button>
+            </div>
+            <input
+              id="approval-search"
+              class="search-input"
+              type="search"
+              placeholder="Buscar por nome, e-mail, telefone ou placa..."
+            />
+          </div>
+          <div id="approvals-container" class="cards-grid"></div>
+        </section>
+
+        <!-- SECTION: RESTAURANTS -->
+        <section id="section-restaurants" class="page-section">
+          <div class="toolbar">
+            <div class="filter-pills" id="restaurant-filters">
+              <button class="pill active" data-filter="todos" type="button">Todos</button>
+              <button class="pill" data-filter="aprovado" type="button">Ativos</button>
+              <button class="pill" data-filter="pendente" type="button">Pendentes</button>
+              <button class="pill" data-filter="suspenso" type="button">Suspensos</button>
+            </div>
+            <input
+              id="restaurant-search"
+              class="search-input"
+              type="search"
+              placeholder="Buscar estabelecimento, categoria ou endereço..."
+            />
+          </div>
+          <div id="restaurants-container" class="cards-grid"></div>
+        </section>
+
+        <!-- SECTION: MOTOBOYS -->
+        <section id="section-motoboys" class="page-section">
+          <div class="toolbar">
+            <div class="filter-pills" id="motoboy-filters">
+              <button class="pill active" data-filter="todos" type="button">Todos</button>
+              <button class="pill" data-filter="pendente" type="button">Pendentes</button>
+              <button class="pill" data-filter="aprovado" type="button">Aprovados</button>
+              <button class="pill" data-filter="bloqueados" type="button">Recusados / Suspensos</button>
+            </div>
+            <input
+              id="motoboy-search"
+              class="search-input"
+              type="search"
+              placeholder="Buscar motoboy por nome, modelo ou placa..."
+            />
+          </div>
+          <div id="motoboys-container" class="cards-grid"></div>
+        </section>
+
+        <!-- SECTION: ORDERS -->
+        <section id="section-orders" class="page-section">
+          <div class="toolbar">
+            <div class="filter-pills" id="order-filters">
+              <button class="pill active" data-filter="todos" type="button">Todos</button>
+              <button class="pill" data-filter="ativos" type="button">Em andamento</button>
+              <button class="pill" data-filter="entregue" type="button">Entregues</button>
+              <button class="pill" data-filter="cancelados" type="button">Cancelados / Recusados</button>
+            </div>
+            <input
+              id="order-search"
+              class="search-input"
+              type="search"
+              placeholder="Buscar por pedido, cliente, estabelecimento ou motoboy..."
+            />
+          </div>
+          <div class="panel table-panel">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Pedido</th>
+                  <th>Cliente</th>
+                  <th>Estabelecimento</th>
+                  <th>Motoboy</th>
+                  <th>Pagamento</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Intervenção</th>
+                </tr>
+              </thead>
+              <tbody id="orders-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- SECTION: FINANCE -->
+        <section id="section-finance" class="page-section">
+          <div class="panel" style="margin-bottom:18px;">
+            <div class="panel-header">
+              <div>
+                <h3>Regra Financeira da Plataforma</h3>
+                <p>
+                  Frete calculado automaticamente por distância e taxas aplicadas conforme a
+                  <strong>modalidade de ganho</strong> ativa em <em>Tarifas &amp; Operação</em>.
+                </p>
+              </div>
+            </div>
+            <div class="split-grid">
+              <div class="split-box">
+                <div class="split-label">Taxa dos Clientes</div>
+                <div id="fin-customer-fee" class="split-val">R$ 0,00</div>
+              </div>
+              <div class="split-box">
+                <div class="split-label">Comissão das Lojas</div>
+                <div id="fin-restaurant-fee" class="split-val">R$ 0,00</div>
+              </div>
+              <div class="split-box">
+                <div class="split-label">Taxa dos Motoboys</div>
+                <div id="fin-courier-fee" class="split-val">R$ 0,00</div>
+              </div>
+              <div class="split-box total">
+                <div class="split-label">Ganho Total Plataforma</div>
+                <div id="fin-platform-total" class="split-val">R$ 0,00</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel table-panel">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Pedido</th>
+                  <th>Distância</th>
+                  <th>Total Cliente</th>
+                  <th>Repasse Loja</th>
+                  <th>Repasse Motoboy</th>
+                  <th>Taxa Cliente</th>
+                  <th>Taxa Loja</th>
+                  <th>Taxa Motoboy</th>
+                  <th>Ganho Plataforma</th>
+                </tr>
+              </thead>
+              <tbody id="finance-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- SECTION: SUPPORT / SAC -->
+        <section id="section-support" class="page-section">
+          <div class="toolbar">
+            <div class="filter-pills" id="support-filters">
+              <button class="pill active" data-filter="abertos" type="button">Abertos / Em atendimento</button>
+              <button class="pill" data-filter="resolvido" type="button">Resolvidos</button>
+              <button class="pill" data-filter="fechado" type="button">Fechados</button>
+              <button class="pill" data-filter="todos" type="button">Todos</button>
+            </div>
+            <input
+              id="support-search"
+              class="search-input"
+              type="search"
+              placeholder="Buscar chamado por cliente, assunto, categoria ou pedido..."
+            />
+          </div>
+          <div id="support-container" class="cards-grid"></div>
+        </section>
+
+        <!-- SECTION: AUDIT LOGS -->
+        <section id="section-logs" class="page-section">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Histórico de Ações Administrativas</h3>
+                <p>Registro auditável de aprovações, recusas, suspensões e exclusões</p>
+              </div>
+              <button id="btn-export-logs-csv" class="btn btn-outline btn-sm" type="button">
+                <span class="material-symbols-rounded btn-icon">download</span>
+                Exportar CSV
+              </button>
+            </div>
+            <div id="logs-container" class="list-stack"></div>
+          </div>
+        </section>
+
+        <!-- SECTION: CUSTOMERS & ANTIFRAUD -->
+        <section id="section-customers" class="page-section">
+          <div class="toolbar">
+            <div class="filter-pills" id="customer-filters">
+              <button class="pill active" data-filter="todos" type="button">Todos</button>
+              <button class="pill" data-filter="ativos" type="button">Ativos</button>
+              <button class="pill" data-filter="suspensos" type="button">Suspensos</button>
+              <button class="pill" data-filter="risco" type="button">Alto Risco (Cancelamentos)</button>
+            </div>
+            <input
+              id="customer-search"
+              class="search-input"
+              type="search"
+              placeholder="Buscar cliente por nome, e-mail ou telefone..."
+            />
+          </div>
+          <div id="customers-container" class="cards-grid"></div>
+        </section>
+
+        <!-- SECTION: LIVE OPERATIONS MAP -->
+        <section id="section-map" class="page-section">
+          <div class="panel" style="margin-bottom:18px;">
+            <div class="panel-header">
+              <div>
+                <h3>Mapa Operacional em Tempo Real</h3>
+                <p>Motoboys em rota, estabelecimentos com GPS e destinos ativos (Brasil e Portugal)</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <span id="map-live-summary" class="role-chip">0 motoboys em rota</span>
+                <button id="btn-map-pt" class="btn btn-outline btn-sm" type="button">
+                  <span class="material-symbols-rounded btn-icon">public</span>
+                  Portugal
+                </button>
+                <button id="btn-map-lisboa" class="btn btn-outline btn-sm" type="button">
+                  Lisboa
+                </button>
+                <button id="btn-map-porto" class="btn btn-outline btn-sm" type="button">
+                  Porto
+                </button>
+                <button id="btn-map-br" class="btn btn-outline btn-sm" type="button">
+                  Brasil
+                </button>
+                <button id="btn-map-fit" class="btn btn-outline btn-sm" type="button">
+                  <span class="material-symbols-rounded btn-icon">my_location</span>
+                  Centralizar
+                </button>
+              </div>
+            </div>
+            <div id="ops-live-map" class="ops-map-canvas"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Corridas Ativas Agora</h3>
+                <p>Clique em intervir para liberar/reatribuir motoboy ou cancelar pedido</p>
+              </div>
+            </div>
+            <div id="map-active-orders-list" class="list-stack"></div>
+          </div>
+        </section>
+
+        <!-- SECTION: PAYOUTS (REPASSES PIX) -->
+        <section id="section-payouts" class="page-section">
+          <div class="panel table-panel" style="margin-bottom:18px;">
+            <div class="panel-header" style="padding:18px 18px 0;">
+              <div>
+                <h3>Solicitações de Saque dos Parceiros (PIX / IBAN)</h3>
+                <p>Pedidos de saque enviados pelo app por estabelecimentos e motoboys com saldo validado no servidor</p>
+              </div>
+              <button id="btn-export-payout-requests-csv" class="btn btn-outline btn-sm" type="button">
+                <span class="material-symbols-rounded btn-icon">download</span>
+                Exportar Saques CSV
+              </button>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Parceiro</th>
+                  <th>Perfil</th>
+                  <th>País / Destino</th>
+                  <th>Valor</th>
+                  <th>Status</th>
+                  <th>Data</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="payout-requests-table-body"></tbody>
+            </table>
+          </div>
+
+          <div class="dashboard-grid" style="margin-bottom:18px;">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Registrar Repasse (PIX / MB WAY / IBAN)</h3>
+                  <p>Controle de pagamentos líquidos para estabelecimentos e motoboys no Brasil e em Portugal</p>
+                </div>
+              </div>
+              <form id="payout-form" class="mgmt-form">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="payout-recipient">Parceiro (Estabelecimento ou Motoboy)</label>
+                    <select id="payout-recipient" required></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="payout-period">Período / Referência</label>
+                    <input id="payout-period" type="text" placeholder="Ex.: Semana 19/12" required maxlength="80" />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="payout-amount">Valor líquido (R$)</label>
+                    <input id="payout-amount" type="number" step="0.01" min="0" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="payout-pix">Chave PIX do parceiro</label>
+                    <input id="payout-pix" type="text" placeholder="CPF, CNPJ, e-mail ou celular" maxlength="140" />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="payout-status">Status inicial</label>
+                    <select id="payout-status">
+                      <option value="pendente">Pendente</option>
+                      <option value="pago">Pago</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="payout-notes">Observação (opcional)</label>
+                    <input id="payout-notes" type="text" placeholder="Comprovante ou observação" maxlength="200" />
+                  </div>
+                </div>
+                <button class="btn btn-primary" type="submit">
+                  <span class="material-symbols-rounded btn-icon">add_card</span>
+                  Registrar repasse
+                </button>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Saldos Líquidos a Repassar</h3>
+                  <p>Baseado nos pedidos entregues menos repasses já pagos</p>
+                </div>
+                <button id="btn-export-payouts-csv" class="btn btn-outline btn-sm" type="button">
+                  <span class="material-symbols-rounded btn-icon">download</span>
+                  CSV
+                </button>
+              </div>
+              <div id="payout-balances-list" class="list-stack"></div>
+            </div>
+          </div>
+
+          <div class="panel table-panel">
+            <div class="panel-header" style="padding:18px 18px 0;">
+              <div>
+                <h3>Histórico de Repasses</h3>
+                <p>Marque repasses pendentes como pagos após efetuar o PIX</p>
+              </div>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Parceiro</th>
+                  <th>Função</th>
+                  <th>Período</th>
+                  <th>Chave PIX</th>
+                  <th>Valor</th>
+                  <th>Status</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="payouts-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- SECTION: COUPONS & HOME BANNERS -->
+        <section id="section-coupons" class="page-section">
+          <div class="dashboard-grid" style="margin-bottom:18px;">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Criar Cupom Promocional</h3>
+                  <p>Cupons ativos aparecem imediatamente no checkout do aplicativo</p>
+                </div>
+              </div>
+              <form id="coupon-form" class="mgmt-form">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="coupon-code">Código do cupom</label>
+                    <input id="coupon-code" type="text" placeholder="EX.: SABOR15" required maxlength="32" style="text-transform:uppercase;" />
+                  </div>
+                  <div class="form-group">
+                    <label for="coupon-type">Tipo de desconto</label>
+                    <select id="coupon-type">
+                      <option value="percent">Percentual (% OFF)</option>
+                      <option value="fixed">Valor fixo (R$ OFF)</option>
+                      <option value="free_shipping">Frete Grátis</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="coupon-value">Valor (% ou R$)</label>
+                    <input id="coupon-value" type="number" step="0.01" min="0" value="15" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="coupon-min">Pedido mínimo (R$)</label>
+                    <input id="coupon-min" type="number" step="0.01" min="0" value="25" />
+                  </div>
+                  <div class="form-group">
+                    <label for="coupon-max-uses">Limite de usos (0 = ilimitado)</label>
+                    <input id="coupon-max-uses" type="number" min="0" value="100" />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="coupon-funded">Subsidiado por</label>
+                    <select id="coupon-funded">
+                      <option value="plataforma">Plataforma TrazAi</option>
+                      <option value="restaurante">Estabelecimento</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="coupon-expires">Validade (opcional)</label>
+                    <input id="coupon-expires" type="date" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="coupon-desc">Descrição curta</label>
+                  <input id="coupon-desc" type="text" placeholder="Ex.: Desconto especial de boas-vindas" maxlength="150" />
+                </div>
+                <button class="btn btn-primary" type="submit">
+                  <span class="material-symbols-rounded btn-icon">add_circle</span>
+                  Publicar cupom no app
+                </button>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Banner da Tela Inicial &amp; Lojas em Destaque</h3>
+                  <p>Personalize o destaque principal e selecione lojas patrocinadas no topo da Home</p>
+                </div>
+              </div>
+              <form id="banner-form" class="mgmt-form">
+                <div class="form-group">
+                  <label for="cfg-hero-badge">Selo superior do banner</label>
+                  <input id="cfg-hero-badge" type="text" maxlength="60" placeholder="CLUBE TRAZAI • EXPRESS" />
+                </div>
+                <div class="form-group">
+                  <label for="cfg-hero-title">Título principal do banner</label>
+                  <input id="cfg-hero-title" type="text" maxlength="120" placeholder="Entrega turbo com rastreio ao vivo" />
+                </div>
+                <div class="form-group">
+                  <label for="cfg-hero-subtitle">Subtítulo do banner</label>
+                  <input id="cfg-hero-subtitle" type="text" maxlength="200" placeholder="Use cupons ativos e acompanhe seu pedido." />
+                </div>
+                <div class="form-group">
+                  <label>Estabelecimentos Patrocinados / Destaque no topo</label>
+                  <div id="featured-stores-picker" class="featured-picker"></div>
+                </div>
+                <div class="maintenance-card" style="background:#f8fafc;border-color:#e2e8f0;">
+                  <label class="switch-row" for="cfg-show-motoboy-banner">
+                    <div>
+                      <strong>Card "Seja um Motoboy Parceiro" na Home</strong>
+                      <div style="font-size:12px;color:#666a73;">Ative para exibir ou desative para ocultar esse card imediatamente no aplicativo dos clientes.</div>
+                    </div>
+                    <input id="cfg-show-motoboy-banner" type="checkbox" class="toggle-check" checked />
+                  </label>
+                </div>
+                <button class="btn btn-primary" type="submit">
+                  <span class="material-symbols-rounded btn-icon">save</span>
+                  Salvar banner e destaques
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Cupons Cadastrados</h3>
+                <p>Pause, ative ou exclua cupons em tempo real</p>
+              </div>
+            </div>
+            <div id="coupons-container" class="cards-grid"></div>
+          </div>
+        </section>
+
+        <!-- SECTION: PLATFORM SETTINGS (TARIFAS, TAXAS & MANUTENÇÃO) -->
+        <section id="section-settings" class="page-section">
+          <form id="platform-config-form" class="dashboard-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Modalidades de Ganho &amp; Frete por KM</h3>
+                  <p>Escolha livremente como cobrar cada ponta (Percentual, Valor Fixo, Híbrido ou Isento) em tempo real</p>
+                </div>
+              </div>
+              <div class="mgmt-form">
+                <div class="modality-grid">
+                  <!-- Modalidade Cliente -->
+                  <div class="modality-card">
+                    <div class="modality-head">
+                      <span class="material-symbols-rounded">person</span>
+                      <strong>Cliente (Taxa de Serviço)</strong>
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-mode-customer">Modalidade de ganho</label>
+                      <select id="cfg-mode-customer">
+                        <option value="percent">Percentual (%)</option>
+                        <option value="fixed">Valor fixo por pedido</option>
+                        <option value="percent_plus_fixed">Híbrido (% + Valor fixo)</option>
+                        <option value="free">Isento (Taxa zero)</option>
+                      </select>
+                    </div>
+                    <div class="form-row-2">
+                      <div class="form-group">
+                        <label for="cfg-fee-customer">Percentual (%)</label>
+                        <input id="cfg-fee-customer" type="number" step="0.5" min="0" max="50" value="10" />
+                      </div>
+                      <div class="form-group">
+                        <label for="cfg-fixed-customer">Valor fixo (R$/€)</label>
+                        <input id="cfg-fixed-customer" type="number" step="0.5" min="0" max="100" value="0" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Modalidade Estabelecimento / Restaurante -->
+                  <div class="modality-card">
+                    <div class="modality-head">
+                      <span class="material-symbols-rounded">storefront</span>
+                      <strong>Estabelecimento / Restaurante</strong>
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-mode-restaurant">Modalidade de ganho</label>
+                      <select id="cfg-mode-restaurant">
+                        <option value="percent">Percentual (%)</option>
+                        <option value="fixed">Valor fixo por pedido</option>
+                        <option value="percent_plus_fixed">Híbrido (% + Valor fixo)</option>
+                        <option value="free">Isento (Taxa zero)</option>
+                      </select>
+                    </div>
+                    <div class="form-row-2">
+                      <div class="form-group">
+                        <label for="cfg-fee-restaurant">Comissão (%)</label>
+                        <input id="cfg-fee-restaurant" type="number" step="0.5" min="0" max="50" value="10" />
+                      </div>
+                      <div class="form-group">
+                        <label for="cfg-fixed-restaurant">Valor fixo (R$/€)</label>
+                        <input id="cfg-fixed-restaurant" type="number" step="0.5" min="0" max="100" value="0" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Modalidade Motoboy / Entregador -->
+                  <div class="modality-card">
+                    <div class="modality-head">
+                      <span class="material-symbols-rounded">two_wheeler</span>
+                      <strong>Motoboy / Entregador</strong>
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-mode-courier">Modalidade de ganho</label>
+                      <select id="cfg-mode-courier">
+                        <option value="percent">Percentual (%)</option>
+                        <option value="fixed">Valor fixo por corrida</option>
+                        <option value="percent_plus_fixed">Híbrido (% + Valor fixo)</option>
+                        <option value="free">Isento (Taxa zero)</option>
+                      </select>
+                    </div>
+                    <div class="form-row-2">
+                      <div class="form-group">
+                        <label for="cfg-fee-courier">Taxa (%)</label>
+                        <input id="cfg-fee-courier" type="number" step="0.5" min="0" max="50" value="10" />
+                      </div>
+                      <div class="form-group">
+                        <label for="cfg-fixed-courier">Valor fixo (R$/€)</label>
+                        <input id="cfg-fixed-courier" type="number" step="0.5" min="0" max="100" value="0" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="cfg-base-fee">Base entrega (R$)</label>
+                    <input id="cfg-base-fee" type="number" step="0.5" min="0" max="100" value="4" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-per-km">Valor por km (R$)</label>
+                    <input id="cfg-per-km" type="number" step="0.25" min="0" max="50" value="2" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-min-delivery">Mínimo corrida (R$)</label>
+                    <input id="cfg-min-delivery" type="number" step="0.5" min="0" max="100" value="5" required />
+                  </div>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cfg-surge-mult">Tarifa Dinâmica / Pico (1.0 = normal)</label>
+                    <input id="cfg-surge-mult" type="number" step="0.1" min="1" max="5" value="1" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-surge-label">Motivo da dinâmica (ex.: Chuva forte)</label>
+                    <input id="cfg-surge-label" type="text" maxlength="80" placeholder="Opcional (ex.: Horário de pico)" />
+                  </div>
+                </div>
+
+                <div id="cfg-preview-box" class="config-preview-box">
+                  Simulação 3 km • Pedido R$ 50,00: Frete R$ 10,00 • Taxa Cliente R$ 6,00 • Ganho Plataforma R$ 12,00
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Limites Operacionais &amp; Modo Manutenção</h3>
+                  <p>Controle de raio máximo, pedido mínimo e pausa global do aplicativo</p>
+                </div>
+              </div>
+              <div class="mgmt-form">
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="cfg-min-order">Pedido mínimo (R$)</label>
+                    <input id="cfg-min-order" type="number" step="1" min="0" max="1000" value="0" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-max-km">Raio máximo (km)</label>
+                    <input id="cfg-max-km" type="number" step="1" min="1" max="100" value="25" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-accept-timeout">Tempo limite aceite (min)</label>
+                    <input id="cfg-accept-timeout" type="number" step="1" min="1" max="120" value="15" />
+                  </div>
+                </div>
+
+                <div class="maintenance-card" style="background:#fffbeb;border-color:#fde68a;margin-bottom:14px;">
+                  <label class="switch-row" for="cfg-plus-enabled">
+                    <div>
+                      <strong>Clube TrazAi Plus (Assinatura)</strong>
+                      <div style="font-size:12px;color:#666a73;">Entrega grátis até o limite de km e opção de taxa de serviço zerada para membros Plus.</div>
+                    </div>
+                    <input id="cfg-plus-enabled" type="checkbox" class="toggle-check" checked />
+                  </label>
+                  <div class="form-row-3" style="margin-top:10px;">
+                    <div class="form-group">
+                      <label for="cfg-plus-price-br">Mensalidade BR (R$)</label>
+                      <input id="cfg-plus-price-br" type="number" step="0.5" min="0" max="500" value="14.90" />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-plus-price-pt">Mensalidade PT (€)</label>
+                      <input id="cfg-plus-price-pt" type="number" step="0.5" min="0" max="500" value="4.99" />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-plus-max-km">Frete grátis até (km)</label>
+                      <input id="cfg-plus-max-km" type="number" step="0.5" min="0" max="50" value="8" />
+                    </div>
+                  </div>
+                  <label class="switch-row" for="cfg-plus-zero-fee" style="margin-top:6px;">
+                    <span style="font-size:12.5px;font-weight:600;">Zerar taxa de serviço da plataforma para membros Plus</span>
+                    <input id="cfg-plus-zero-fee" type="checkbox" class="toggle-check" checked />
+                  </label>
+                  <div class="form-row-2" style="margin-top:10px;">
+                    <div class="form-group">
+                      <label for="cfg-ref-bonus-br">Bônus Indique &amp; Ganhe BR (R$)</label>
+                      <input id="cfg-ref-bonus-br" type="number" step="1" min="0" max="200" value="15" />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-ref-bonus-pt">Bônus Indique &amp; Ganhe PT (€)</label>
+                      <input id="cfg-ref-bonus-pt" type="number" step="0.5" min="0" max="200" value="5" />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="maintenance-card">
+                  <label class="switch-row" for="cfg-maintenance-mode">
+                    <div>
+                      <strong>Modo Manutenção Global</strong>
+                      <div style="font-size:12px;color:#666a73;">Quando ativo, exibe tela de aviso em todo o aplicativo em tempo real.</div>
+                    </div>
+                    <input id="cfg-maintenance-mode" type="checkbox" class="toggle-check" />
+                  </label>
+                  <div class="form-group" style="margin-top:10px;">
+                    <label for="cfg-maintenance-msg">Mensagem exibida no app</label>
+                    <textarea id="cfg-maintenance-msg" rows="2" maxlength="300" placeholder="Estamos realizando melhorias na plataforma. Voltamos em instantes."></textarea>
+                  </div>
+                </div>
+
+                <button class="btn btn-primary" type="submit">
+                  <span class="material-symbols-rounded btn-icon">save</span>
+                  Aplicar configurações em tempo real
+                </button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- SECTION: ADMIN TEAM (RBAC) & BROADCAST ANNOUNCEMENTS -->
+        <section id="section-team" class="page-section">
+          <div class="dashboard-grid" style="margin-bottom:18px;">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Comunicados em Massa para o App</h3>
+                  <p>Envie avisos, bônus ou alertas que aparecem ao vivo no aplicativo</p>
+                </div>
+              </div>
+              <form id="announcement-form" class="mgmt-form">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="ann-target">Público-alvo</label>
+                    <select id="ann-target">
+                      <option value="todos">Todos os usuários</option>
+                      <option value="cliente">Somente Clientes</option>
+                      <option value="restaurante">Somente Estabelecimentos</option>
+                      <option value="motoboy">Somente Motoboys</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="ann-severity">Tipo / Destaque</label>
+                    <select id="ann-severity">
+                      <option value="info">Informativo</option>
+                      <option value="bonus">Bônus / Promoção</option>
+                      <option value="alerta">Alerta Importante</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="ann-title">Título do comunicado</label>
+                  <input id="ann-title" type="text" required maxlength="100" placeholder="Ex.: Bônus de R$ 3,00 por entrega hoje!" />
+                </div>
+                <div class="form-group">
+                  <label for="ann-message">Mensagem</label>
+                  <textarea id="ann-message" rows="2" required maxlength="300" placeholder="Escreva o aviso que será exibido no topo do aplicativo..."></textarea>
+                </div>
+                <button class="btn btn-primary" type="submit">
+                  <span class="material-symbols-rounded btn-icon">campaign</span>
+                  Publicar comunicado ao vivo
+                </button>
+              </form>
+              <div style="margin-top:16px;">
+                <h4 style="font-size:13px;margin-bottom:10px;">Comunicados publicados</h4>
+                <div id="announcements-list" class="list-stack"></div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Equipe Administrativa (RBAC)</h3>
+                  <p>Gerencie gestores autorizados na coleção <code>admins/{uid}</code> por função</p>
+                </div>
+              </div>
+              <form id="admin-team-form" class="mgmt-form">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="team-uid">UID do Firebase Auth</label>
+                    <input id="team-uid" type="text" required maxlength="128" placeholder="Cole o UID do usuário" />
+                  </div>
+                  <div class="form-group">
+                    <label for="team-role">Função (Permissão)</label>
+                    <select id="team-role">
+                      <option value="super_admin">Super Admin (Acesso total)</option>
+                      <option value="financeiro">Financeiro (Ganhos, Repasses, CSV)</option>
+                      <option value="moderacao">Moderação (Aprovações, Lojas, Motoboys)</option>
+                      <option value="suporte">Atendente SAC (Chamados e Pedidos)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="team-name">Nome do gestor</label>
+                    <input id="team-name" type="text" required maxlength="120" placeholder="Nome completo" />
+                  </div>
+                  <div class="form-group">
+                    <label for="team-email">E-mail</label>
+                    <input id="team-email" type="email" required maxlength="254" placeholder="gestor@trazai.com" />
+                  </div>
+                </div>
+                <button class="btn btn-primary" type="submit">
+                  <span class="material-symbols-rounded btn-icon">person_add</span>
+                  Adicionar / Atualizar gestor
+                </button>
+              </form>
+              <div style="margin-top:16px;">
+                <h4 style="font-size:13px;margin-bottom:10px;">Administradores cadastrados</h4>
+                <div id="admin-team-list" class="list-stack"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: REPORTS & EXPORT -->
+        <section id="section-reports" class="page-section">
+          <div class="toolbar">
+            <div class="filter-pills" id="report-period-filters">
+              <button class="pill active" data-filter="all" type="button">Todo o período</button>
+              <button class="pill" data-filter="today" type="button">Hoje</button>
+              <button class="pill" data-filter="7d" type="button">Últimos 7 dias</button>
+              <button class="pill" data-filter="30d" type="button">Últimos 30 dias</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-export-orders-csv" class="btn btn-outline btn-sm" type="button">
+                <span class="material-symbols-rounded btn-icon">download</span>
+                CSV Pedidos
+              </button>
+              <button id="btn-export-finance-csv" class="btn btn-outline btn-sm" type="button">
+                <span class="material-symbols-rounded btn-icon">download</span>
+                CSV Financeiro
+              </button>
+              <button id="btn-export-customers-csv" class="btn btn-outline btn-sm" type="button">
+                <span class="material-symbols-rounded btn-icon">download</span>
+                CSV Clientes
+              </button>
+              <button id="btn-print-report" class="btn btn-primary btn-sm" type="button">
+                <span class="material-symbols-rounded btn-icon">print</span>
+                Imprimir / PDF
+              </button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="report-kpis">
+            <div class="kpi-card">
+              <div class="kpi-label">Pedidos no período</div>
+              <div id="rep-orders-count" class="kpi-value">0</div>
+              <div id="rep-orders-rate" class="kpi-sub">Taxa de entrega: 0%</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Volume Bruto (GMV)</div>
+              <div id="rep-gmv" class="kpi-value">R$ 0,00</div>
+              <div id="rep-avg-ticket" class="kpi-sub">Ticket médio: R$ 0,00</div>
+            </div>
+            <div class="kpi-card highlight">
+              <div class="kpi-label">Receita Líquida Plataforma</div>
+              <div id="rep-platform-rev" class="kpi-value" style="color:#16a34a;">R$ 0,00</div>
+              <div class="kpi-sub">Comissões Cliente + Loja + Motoboy</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Cancelados / Recusados</div>
+              <div id="rep-cancelled" class="kpi-value">0</div>
+              <div id="rep-cancel-rate" class="kpi-sub">Taxa de cancelamento: 0%</div>
+            </div>
+          </div>
+
+          <div class="dashboard-grid" style="margin-bottom:18px;">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Distribuição Financeira no Período</h3>
+                  <p>Comparativo entre repasses às lojas, motoboys e ganhos da plataforma</p>
+                </div>
+              </div>
+              <div id="report-breakdown-bars" class="bar-chart-stack"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Ranking de Estabelecimentos e Motoboys</h3>
+                  <p>Top parceiros por volume de pedidos e receita no período selecionado</p>
+                </div>
+              </div>
+              <div id="report-rankings" class="list-stack"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: CLIENT FEEDBACK & REVIEWS -->
+        <section id="section-feedback" class="page-section">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-icon amber"><span class="material-symbols-rounded">storefront</span></div>
+              <div>
+                <div class="kpi-label">Média Estabelecimentos</div>
+                <div id="fb-kpi-store-avg" class="kpi-value">-</div>
+                <div id="fb-kpi-store-sub" class="kpi-sub">Nota média das lojas</div>
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-icon blue"><span class="material-symbols-rounded">two_wheeler</span></div>
+              <div>
+                <div class="kpi-label">Média Motoboys</div>
+                <div id="fb-kpi-courier-avg" class="kpi-value">-</div>
+                <div id="fb-kpi-courier-sub" class="kpi-sub">Nota média das entregas</div>
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-icon green"><span class="material-symbols-rounded">reviews</span></div>
+              <div>
+                <div class="kpi-label">Total de Avaliações</div>
+                <div id="fb-kpi-total" class="kpi-value">0</div>
+                <div class="kpi-sub">Pedidos avaliados pelos clientes</div>
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-icon red"><span class="material-symbols-rounded">warning</span></div>
+              <div>
+                <div class="kpi-label">Alertas (&le; 3 estrelas)</div>
+                <div id="fb-kpi-alerts" class="kpi-value">0</div>
+                <div class="kpi-sub">Avaliações críticas para acompanhar</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col" style="margin-bottom:18px;">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Pontos mais elogiados (Checkboxes)</h3>
+                  <p>O que os clientes mais marcaram como positivo</p>
+                </div>
+              </div>
+              <div id="fb-top-positives" class="feedback-tags-summary"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Pontos a melhorar (Checkboxes)</h3>
+                  <p>Reclamações e alertas mais frequentes marcados pelos clientes</p>
+                </div>
+              </div>
+              <div id="fb-top-negatives" class="feedback-tags-summary"></div>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="filter-pills" id="feedback-filters">
+              <button class="pill active" data-filter="todos">Todas</button>
+              <button class="pill" data-filter="positivas">Positivas (4-5&#9733;)</button>
+              <button class="pill" data-filter="criticas">Críticas (1-3&#9733;)</button>
+              <button class="pill" data-filter="comentario">Com comentário</button>
+              <button class="pill" data-filter="motoboy">Com motoboy</button>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <input
+                id="search-feedback"
+                class="search-input"
+                type="search"
+                placeholder="Buscar cliente, loja, motoboy ou tag..."
+              />
+              <button id="btn-export-feedback-csv" class="btn btn-outline btn-sm" type="button">
+                <span class="material-symbols-rounded btn-icon">download</span>
+                CSV Avaliações
+              </button>
+            </div>
+          </div>
+
+          <div id="feedback-container" class="cards-grid"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL: ACTION / REASON / CONFIRMATION -->
+  <div id="action-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Confirmar ação</h3>
+        <button id="modal-close" class="icon-btn" type="button" aria-label="Fechar">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <p id="modal-description" class="modal-desc"></p>
+
+      <div id="modal-reason-wrap" class="form-group hidden">
+        <label for="modal-reason-input">Motivo (visível para o parceiro no app)</label>
+        <div class="preset-chips" id="modal-presets"></div>
+        <textarea
+          id="modal-reason-input"
+          rows="3"
+          maxlength="300"
+          placeholder="Descreva o motivo da decisão..."
+        ></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn btn-ghost" type="button">Cancelar</button>
+        <button id="modal-confirm" class="btn btn-primary" type="button">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: RESTAURANT MENU -->
+  <div id="menu-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="menu-modal-title">Catálogo do Estabelecimento</h3>
+          <p id="menu-modal-sub" class="modal-desc-inline"></p>
+        </div>
+        <button id="menu-modal-close" class="icon-btn" type="button" aria-label="Fechar">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div id="menu-modal-list" class="list-stack"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: SUPPORT / SAC CHAT -->
+  <div id="support-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="support-modal-title">Atendimento SAC</h3>
+          <p id="support-modal-sub" class="modal-desc-inline"></p>
+        </div>
+        <button id="support-modal-close" class="icon-btn" type="button" aria-label="Fechar">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <div class="support-status-bar">
+        <span id="support-modal-status" class="status-badge">Aberto</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="support-btn-inprogress" class="btn btn-outline btn-sm" type="button">Em atendimento</button>
+          <button id="support-btn-resolve" class="btn btn-success btn-sm" type="button">
+            <span class="material-symbols-rounded btn-icon">check_circle</span>
+            Resolver
+          </button>
+          <button id="support-btn-close-ticket" class="btn btn-danger-outline btn-sm" type="button">Encerrar</button>
+        </div>
+      </div>
+
+      <div id="support-chat-messages" class="chat-box"></div>
+
+      <form id="support-reply-form" class="chat-reply-form">
+        <input
+          id="support-reply-input"
+          type="text"
+          maxlength="1000"
+          placeholder="Escreva a resposta do SAC para o cliente..."
+          required
+        />
+        <button id="support-reply-submit" class="btn btn-primary" type="submit">Enviar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ORDER INTERVENTION -->
+  <div id="order-intervention-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="intervene-title">Intervenção no Pedido</h3>
+          <p id="intervene-sub" class="modal-desc-inline"></p>
+        </div>
+        <button id="intervene-close" class="icon-btn" type="button" aria-label="Fechar">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div class="mgmt-form" style="margin-top:12px;">
+        <div class="form-group">
+          <label for="intervene-status">Alterar status do pedido</label>
+          <select id="intervene-status">
+            <option value="aguardando_restaurante">Aguardando estabelecimento</option>
+            <option value="aceito">Aceito</option>
+            <option value="preparando">Separando pedido</option>
+            <option value="pronto_para_entrega">Pronto • Aguardando motoboy</option>
+            <option value="a_caminho">Motoboy a caminho</option>
+            <option value="entregue">Entregue</option>
+            <option value="cancelado">Cancelado (com estorno se pago)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="intervene-courier">Atribuir / Reatribuir Motoboy (opcional)</label>
+          <select id="intervene-courier"></select>
+        </div>
+        <div class="form-group">
+          <label for="intervene-reason">Motivo da intervenção (registrado na auditoria)</label>
+          <textarea id="intervene-reason" rows="2" maxlength="200" placeholder="Ex.: Imprevisto com entregador / solicitação via SAC"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button id="intervene-cancel" class="btn btn-ghost" type="button">Fechar</button>
+          <button id="intervene-confirm" class="btn btn-primary" type="button">Aplicar intervenção</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: COURIER KYC DOCUMENT REVIEW (RG / CNH / SELFIE / CRLV) -->
+  <div id="kyc-review-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3 id="kyc-modal-title">Verificação de Documentos (KYC)</h3>
+          <p id="kyc-modal-sub" class="modal-desc-inline"></p>
+        </div>
+        <button id="kyc-modal-close" class="icon-btn" type="button" aria-label="Fechar">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <div id="kyc-modal-body" class="kyc-modal-body"></div>
+
+      <div id="kyc-review-controls" class="kyc-review-controls hidden">
+        <div class="kyc-checklist">
+          <div class="kyc-section-title">Checklist de conferência do administrador</div>
+          <div class="kyc-check-grid">
+            <label class="kyc-check-item">
+              <input type="checkbox" class="kyc-check-input" />
+              <span>Fotos nítidas, sem cortes e legíveis</span>
+            </label>
+            <label class="kyc-check-item">
+              <input type="checkbox" class="kyc-check-input" />
+              <span>Rosto da selfie confere com o documento</span>
+            </label>
+            <label class="kyc-check-item">
+              <input type="checkbox" class="kyc-check-input" />
+              <span>CNH / Carta dentro da validade e categoria de moto</span>
+            </label>
+            <label class="kyc-check-item">
+              <input type="checkbox" class="kyc-check-input" />
+              <span>Documento do veículo confere com a placa/matrícula</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-top:12px;">
+          <label for="kyc-rejection-reason">Motivo (obrigatório apenas se solicitar reenvio)</label>
+          <div id="kyc-reason-presets" class="preset-chips" style="margin-bottom:8px;">
+            <button type="button" class="preset-chip" data-kyc-preset="Foto da CNH/Carta borrada ou ilegível. Envie em local iluminado.">CNH borrada</button>
+            <button type="button" class="preset-chip" data-kyc-preset="Selfie escura ou rosto/documento não visíveis juntos.">Selfie ilegível</button>
+            <button type="button" class="preset-chip" data-kyc-preset="CNH/Carta vencida ou categoria incompatível com motocicleta.">CNH vencida</button>
+            <button type="button" class="preset-chip" data-kyc-preset="Documento do veículo (CRLV/DUA) divergente da placa cadastrada.">Placa divergente</button>
+          </div>
+          <textarea
+            id="kyc-rejection-reason"
+            rows="2"
+            maxlength="280"
+            placeholder="Descreva o que o motoboy precisa corrigir para reenviar os documentos..."
+          ></textarea>
+        </div>
+
+        <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <button id="kyc-btn-cancel" class="btn btn-ghost" type="button">Fechar</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="kyc-btn-request-resubmit" class="btn btn-danger-outline" type="button">
+              <span class="material-symbols-rounded btn-icon">restart_alt</span>
+              Solicitar reenvio
+            </button>
+            <button id="kyc-btn-approve" class="btn btn-success" type="button">
+              <span class="material-symbols-rounded btn-icon">verified_user</span>
+              Aprovar documentos e liberar motoboy
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX: KYC PHOTO ZOOM -->
+  <div id="kyc-zoom-lightbox" class="kyc-lightbox hidden" role="dialog" aria-modal="true">
+    <div class="kyc-lightbox-bar">
+      <strong id="kyc-zoom-title">Documento</strong>
+      <div style="display:flex;gap:8px;">
+        <button id="kyc-zoom-rotate" class="btn btn-outline btn-sm" type="button" style="background:#fff;">
+          <span class="material-symbols-rounded btn-icon">rotate_right</span>
+          Girar 90°
+        </button>
+        <button id="kyc-zoom-close" class="btn btn-primary btn-sm" type="button">Fechar</button>
+      </div>
+    </div>
+    <div class="kyc-lightbox-stage">
+      <img id="kyc-zoom-img" src="" alt="Documento ampliado" />
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

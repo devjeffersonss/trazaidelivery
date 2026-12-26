@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrazAi — Plataforma de Delivery para Brasil e Portugal</title>
+  <link rel="icon" type="image/png" href="./assets/TrazAi-icone.png" />
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="./favicon.ico" />
+  <link rel="icon" type="image/png" sizes="48x48" href="./trazai-favicon.png" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="./trazai-favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./trazai-apple-touch.png" />
+  <meta
+    name="description"
+    content="TrazAi conecta clientes, estabelecimentos e entregadores no Brasil e em Portugal com entregas rápidas, rastreio ao vivo, monitor de balcão e pagamentos locais."
+  />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Subtle Top Reading Progress Hairline -->
+  <div id="scroll-progress" class="scroll-progress" aria-hidden="true"></div>
+
+  <!-- CLEAN EDITORIAL NAVBAR -->
+  <header class="navbar" id="navbar">
+    <div class="container nav-inner">
+      <a href="#topo" class="brand" aria-label="TrazAi">
+        <img src="./assets/TrazAi.svg" alt="TrazAi" class="brand-wordmark" />
+      </a>
+
+      <nav class="nav-links" aria-label="Navegação principal">
+        <a href="#plataforma">Plataforma</a>
+        <a href="#monitor">Monitor de Balcão</a>
+        <a href="#logistica">Logística</a>
+        <a href="#paises">Brasil e Portugal</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="country-switch" role="group" aria-label="Selecionar país">
+          <button class="country-btn active" data-region="BR" type="button">Brasil</button>
+          <button class="country-btn" data-region="PT" type="button">Portugal</button>
+        </div>
+        <a href="http://localhost:5174" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+          Abrir aplicativo
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="topo">
+    <!-- ============================================================
+         1. EDITORIAL SPLIT HERO (LIGHT-FIRST, REAL PHOTOGRAPHY)
+         ============================================================ -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="hero-kicker gs-hero">
+            Operação ativa • Brasil e Portugal
+          </p>
+
+          <h1 class="hero-title gs-hero">
+            Entregas rápidas para lojas, estafetas e clientes.
+          </h1>
+
+          <p class="hero-lead gs-hero">
+            Do mercado ao restaurante, o TrazAi reúne pedidos no celular, monitor de
+            balcão com impressora térmica, despacho de motoboy avulso e rastreamento ao
+            vivo em <span class="dyn-currency-label">todo o Brasil</span>.
+          </p>
+
+          <div class="hero-actions gs-hero">
+            <a href="http://localhost:5174" target="_blank" rel="noopener" class="btn btn-primary btn-lg">
+              Abrir aplicativo
+              <span class="material-symbols-rounded">arrow_forward</span>
+            </a>
+            <a href="#logistica" class="btn btn-secondary btn-lg">
+              Ver como funciona
+            </a>
+          </div>
+
+          <div class="hero-facts gs-hero">
+            <div>
+              <strong>2 países</strong>
+              <span>Operação pronta no Brasil e em Portugal</span>
+            </div>
+            <div>
+              <strong>58 / 80 mm</strong>
+              <span>Impressão térmica no balcão</span>
+            </div>
+            <div>
+              <strong>4 dígitos</strong>
+              <span>Código obrigatório na entrega</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-media gs-hero-media">
+          <figure class="hero-photo-frame">
+            <img
+              src="./assets/hero-delivery.jpg"
+              alt="Entregador TrazAi realizando entrega de pedido para cliente em frente a estabelecimento"
+            />
+            <figcaption class="live-order-card">
+              <div class="loc-row">
+                <span class="loc-dot"></span>
+                <span class="loc-status">Pedido #4829 • Em rota</span>
+                <span class="loc-eta">3 min</span>
+              </div>
+              <div class="loc-meta">
+                <span>Código de entrega: <strong>4829</strong></span>
+                <span class="dyn-pay-badge">Pago via PIX</span>
+              </div>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         2. SEGMENT STRIP (QUIET, TYPOGRAPHIC)
+         ============================================================ -->
+    <section class="segments-bar" aria-label="Categorias atendidas">
+      <div class="container segments-inner">
+        <span class="segments-label">Categorias atendidas</span>
+        <ul class="segments-list">
+          <li>Mercado</li>
+          <li>Farmácia</li>
+          <li>Bebidas</li>
+          <li>Alimentação</li>
+          <li>Pet Shop</li>
+          <li>Conveniência</li>
+          <li>Eletrônicos</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         3. INTERACTIVE ROLE TABS (CLEAN EDITORIAL SHOWCASE)
+         ============================================================ -->
+    <section id="plataforma" class="section">
+      <div class="container">
+        <div class="section-header gs-reveal">
+          <span class="eyebrow">A plataforma</span>
+          <h2>Uma experiência dedicada para cada perfil.</h2>
+          <p>
+            Contas separadas desde o cadastro, com ferramentas pensadas para facilitar
+            o dia a dia de quem pede, vende e entrega.
+          </p>
+        </div>
+
+        <div class="role-tabs gs-reveal" role="tablist" aria-label="Perfis do sistema">
+          <button class="role-tab active" data-role="cliente" role="tab" aria-selected="true" type="button">
+            <span class="material-symbols-rounded">shopping_bag</span>
+            Clientes
+          </button>
+          <button class="role-tab" data-role="loja" role="tab" aria-selected="false" type="button">
+            <span class="material-symbols-rounded">storefront</span>
+            Estabelecimentos
+          </button>
+          <button class="role-tab" data-role="motoboy" role="tab" aria-selected="false" type="button">
+            <span class="material-symbols-rounded">two_wheeler</span>
+            Motoboys e Estafetas
+          </button>
+        </div>
+
+        <div class="role-stage gs-reveal" id="role-stage">
+          <!-- Populated cleanly & animated by GSAP in main.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         4. MERCHANT MONITOR KDS (CHARCOAL CONTRAST BAND + CLICKABLE DEMO)
+         ============================================================ -->
+    <section id="monitor" class="section section-charcoal">
+      <div class="container">
+        <div class="monitor-intro">
+          <div class="monitor-copy gs-reveal">
+            <span class="eyebrow light">Modo Monitor • Para Lojas</span>
+            <h2>Feito para ficar aberto no monitor do seu balcão o dia inteiro.</h2>
+            <p>
+              No computador do balcão, o painel do estabelecimento organiza os pedidos
+              em 3 colunas — com aviso sonoro contínuo, impressão térmica automática
+              ao aceitar e despacho de motoboy avulso para vendas por telefone.
+            </p>
+            <div class="monitor-actions">
+              <a href="http://localhost:5174" target="_blank" rel="noopener" class="btn btn-primary">
+                Abrir Monitor de Pedidos
+                <span class="material-symbols-rounded">open_in_new</span>
+              </a>
+              <button id="btn-reset-kds" class="btn btn-dark-outline" type="button">
+                <span class="material-symbols-rounded">refresh</span>
+                Reiniciar demonstração
+              </button>
+            </div>
+          </div>
+
+          <div class="monitor-photo gs-reveal">
+            <img
+              src="./assets/merchant-counter.jpg"
+              alt="Balcão de estabelecimento com monitor de pedidos, impressora térmica 58mm e sacolas prontas para retirada"
+            />
+          </div>
+        </div>
+
+        <!-- Truly Interactive KDS Board Demo -->
+        <div class="kds-demo gs-reveal">
+          <div class="kds-bar">
+            <div class="kds-bar-left">
+              <strong>Demonstração interativa do Monitor de Pedidos</strong>
+              <span>Clique nos botões dos pedidos abaixo para testar o fluxo real da loja.</span>
+            </div>
+            <label class="kds-toggle">
+              <input id="demo-autoprint" type="checkbox" checked />
+              <span>Auto-imprimir 58mm ao aceitar</span>
+            </label>
+          </div>
+
+          <div class="kds-toast" id="kds-toast" aria-live="polite"></div>
+
+          <div class="kds-board" id="kds-board">
+            <div class="kds-column">
+              <div class="kds-col-header red">
+                <span>Novos pedidos</span>
+                <span class="kds-count" id="count-new">0</span>
+              </div>
+              <div class="kds-list" id="col-new"></div>
+            </div>
+
+            <div class="kds-column">
+              <div class="kds-col-header amber">
+                <span>Em preparo</span>
+                <span class="kds-count" id="count-prep">0</span>
+              </div>
+              <div class="kds-list" id="col-prep"></div>
+            </div>
+
+            <div class="kds-column">
+              <div class="kds-col-header green">
+                <span>Pronto e em rota</span>
+                <span class="kds-count" id="count-route">0</span>
+              </div>
+              <div class="kds-list" id="col-route"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         5. CLEAN STUDIO 3D BAG + SMART LOGISTICS & SAFETY SHOWCASE
+         ============================================================ -->
+    <section id="logistica" class="section section-stone">
+      <div class="container">
+        <div class="sim-grid">
+          <!-- Clean Neutral Studio 3D Showcase -->
+          <div class="studio-card gs-reveal">
+            <div class="studio-head">
+              <span class="studio-label">Equipamento padrão • Arraste 360°</span>
+              <span class="studio-tag" id="studio-region-tag">Brasil • Operação ativa</span>
+            </div>
+            <div class="studio-canvas-wrap">
+              <canvas
+                id="studio-bag-canvas"
+                aria-label="Mochila térmica TrazAi em 3D interativo"
+              ></canvas>
+            </div>
+            <div class="studio-foot">
+              <div>
+                <strong>Rastreio GPS + Waze automático</strong>
+                <span>Ao arrastar para aceitar, o estafeta segue direto para a loja e depois ao cliente.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Smart Logistics & Security Pillars -->
+          <div class="calc-card gs-reveal">
+            <span class="eyebrow">Logística inteligente</span>
+            <h2>Da confirmação na loja até a entrega segura na porta.</h2>
+            <p class="calc-sub">
+              Cada etapa do pedido é acompanhada em tempo real para dar previsibilidade ao
+              cliente, agilidade ao estabelecimento e segurança ao entregador.
+            </p>
+
+            <div class="logistics-pillars">
+              <div class="lp-item">
+                <div class="lp-icon">
+                  <span class="material-symbols-rounded">route</span>
+                </div>
+                <div>
+                  <strong>Roteamento real pelas ruas</strong>
+                  <p>Traçado de entrega pelas vias reais com previsão de chegada atualizada ao vivo no mapa.</p>
+                </div>
+              </div>
+
+              <div class="lp-item">
+                <div class="lp-icon">
+                  <span class="material-symbols-rounded">near_me</span>
+                </div>
+                <div>
+                  <strong>Despacho inteligente por proximidade</strong>
+                  <p>As corridas chegam primeiro aos entregadores mais próximos do ponto de coleta.</p>
+                </div>
+              </div>
+
+              <div class="lp-item">
+                <div class="lp-icon">
+                  <span class="material-symbols-rounded">verified_user</span>
+                </div>
+                <div>
+                  <strong>Documentação verificada</strong>
+                  <p>Conferência de identidade, habilitação válida e veículo antes de liberar novas corridas.</p>
+                </div>
+              </div>
+
+              <div class="lp-item">
+                <div class="lp-icon">
+                  <span class="material-symbols-rounded">pin</span>
+                </div>
+                <div>
+                  <strong>Confirmação por código de 4 dígitos</strong>
+                  <p>O pedido só é concluído quando o cliente informa o código exclusivo no recebimento presencial.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         6. BRASIL & PORTUGAL — CLEAN EDITORIAL COMPARISON TABLE
+         ============================================================ -->
+    <section id="paises" class="section">
+      <div class="container">
+        <div class="section-header gs-reveal">
+          <span class="eyebrow">Operação binacional</span>
+          <h2>Detectado pelo GPS. Regras nativas em cada país.</h2>
+          <p>
+            Ao abrir o aplicativo, o TrazAi identifica automaticamente se o usuário está no
+            Brasil ou em Portugal e ajusta pagamentos, validações fiscais, endereços e idioma.
+          </p>
+        </div>
+
+        <div class="compare-table-wrap gs-reveal">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Configuração</th>
+                <th>Brasil <span class="th-code">BR</span></th>
+                <th>Portugal <span class="th-code pt">PT</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Pagamentos no checkout</td>
+                <td>PIX instantâneo, Cartão e Dinheiro</td>
+                <td>MB WAY, Multibanco, Cartão e Dinheiro</td>
+              </tr>
+              <tr>
+                <td>Recebimentos locais</td>
+                <td>Chave PIX (CPF, CNPJ, Celular ou E-mail)</td>
+                <td>IBAN (PT50...) e MB WAY (+351)</td>
+              </tr>
+              <tr>
+                <td>Configuração fiscal da loja</td>
+                <td>CNPJ, Razão Social e Inscrição Estadual</td>
+                <td>Nº de Contribuinte (NIF/NIPC), Firma e Regime IVA</td>
+              </tr>
+              <tr>
+                <td>Documentação de entregadores</td>
+                <td>CPF, CNH válida, RG e CRLV</td>
+                <td>NIF, Carta de Condução, Cartão de Cidadão e DUA</td>
+              </tr>
+              <tr>
+                <td>Veículo e endereço</td>
+                <td>Placa Mercosul (ABC-1D23) • CEP • +55</td>
+                <td>Matrícula PT (AA-00-AA) • Código Postal • +351</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         7. CLEAN CLOSING CTA
+         ============================================================ -->
+    <section class="section section-cta">
+      <div class="container cta-inner gs-reveal">
+        <div>
+          <h2>Pronto para pedir, vender ou entregar com o TrazAi?</h2>
+          <p>
+            Acesse o aplicativo agora mesmo pelo navegador ou celular e aproveite entregas
+            rápidas, rastreio ao vivo e segurança em cada pedido no Brasil e em Portugal.
+          </p>
+        </div>
+        <div class="cta-buttons">
+          <a href="http://localhost:5174" target="_blank" rel="noopener" class="btn btn-primary btn-lg">
+            Abrir aplicativo
+            <span class="material-symbols-rounded">arrow_forward</span>
+          </a>
+          <a href="#logistica" class="btn btn-secondary btn-lg">
+            Como funciona
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/TrazAi-icone.png" alt="TrazAi" class="brand-icon-img small" />
+        <div>
+          <strong>TrazAi</strong>
+          <span>Plataforma de delivery • Brasil e Portugal</span>
+        </div>
+      </div>
+      <div class="footer-links">
+        <a href="#plataforma">Plataforma</a>
+        <a href="#monitor">Monitor de Balcão</a>
+        <a href="#logistica">Logística</a>
+        <a href="#paises">Brasil &amp; Portugal</a>
+        <a href="./termos.html">Termos de Uso</a>
+      </div>
+      <p class="footer-note">TrazAi Delivery • Brasil e Portugal</p>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

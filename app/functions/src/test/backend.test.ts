@@ -1,0 +1,357 @@
+import * as assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
+import {
+  classifyStripeCreateError,
+  paymentIntentMatches,
+  paymentIntentParams,
+  sessionParams,
+} from '../payments/stripeCheckout';
+import {
+  calculateOrderDistanceKm,
+  catalogItems,
+  parseCustomizedDishId,
+  storeOpen,
+} from '../payments/checkoutQuote';
+import { describe, it } from 'node:test';
+
+import {
+  calculateAuthoritativePricing,
+  haversineKm,
+  isLicenseExpired,
+  parseLicenseExpiry,
+} from '../config';
+import {
+  buildSandboxMultibancoReference,
+  buildSandboxPixPayload,
+  computeCrc16Ccitt,
+  verifyAsaasToken,
+  verifyStripeSignature,
+  matchesStripePayment,
+  stripeCurrency,
+} from '../payments/paymentUtils';
+
+it('Checkout usa o catálogo e limita os meios de pagamento ao país', () => {
+  const store = { name: 'Loja', isOpen: true };
+  const input = { restaurantId: 'r', items: [{ dishId: 'd', quantity: 2, unitPrice: 0.01 }] };
+  const dish = { restaurantId: 'r', price: 8.5, name: 'Café' };
+  assert.equal(catalogItems(input, [dish], store)[0].unitPrice, 8.5);
+  assert.throws(() => catalogItems(input, [{ ...dish, stockQuantity: 1 }], store));
+  assert.throws(() => catalogItems(input, [{ ...dish, restaurantId: 'other' }], store));
+  for (const [countryCode, paymentMethod, method] of [
+    ['BR', 'pix', 'pix'], ['PT', 'mbway', 'mb_way'], ['PT', 'multibanco', 'multibanco'],
+    ['BR', 'cartao_credito', 'card'], ['PT', 'cartao_debito', 'card'],
+  ]) {
+    const params = sessionParams('test', { countryCode, paymentMethod, total: 14.99, restaurantName: 'Loja' }, 1000);
+    assert.deepEqual(params.allowed_payment_method_types, [method]);
+    assert.equal(params.line_items?.[0].price_data?.unit_amount, 1499);
+    assert.equal(params.line_items?.[0].price_data?.currency, countryCode === 'PT' ? 'eur' : 'brl');
+  }
+  assert.throws(() => sessionParams('test', { countryCode: 'PT', paymentMethod: 'pix' }, 1000));
+  assert.equal(storeOpen({ ...store, latitude: 38.72, longitude: -9.14, autoScheduleEnabled: true,
+    weeklySchedule: { sun: { open: '21:00', close: '02:00' } } }, new Date('2026-01-05T01:00Z')), true);
+  assert.equal(storeOpen({ ...store, countryCode: 'PT', autoScheduleEnabled: true,
+    weeklySchedule: { mon: { open: '09:00', close: '18:00' } } }, new Date('2026-01-05T12:00Z')), true);
+  assert.equal(storeOpen({ ...store, countryCode: 'BR', autoScheduleEnabled: true,
+    weeklySchedule: { mon: { open: '09:00', close: '18:00' } } }, new Date('2026-01-05T15:00Z')), true);
+});
+
+it('Checkout valida adicionais autoritativos, classifica erros do Stripe e faz fallback de rota', async () => {
+  const store = { name: 'Hamburgueria', isOpen: true, distance: '3,4 km' };
+  const dish = {
+    restaurantId: 'r1',
+    name: 'Burger',
+    price: 25,
+    stockQuantity: 3,
+    optionGroups: [
+      {
+        name: 'Ponto',
+        minSelect: 1,
+        maxSelect: 1,
+        items: [
+          { name: 'Ao ponto', extraPrice: 0 },
+          { name: 'Bem passado', extraPrice: 2.5 },
+        ],
+      },
+    ],
+    options: [{ name: 'Bacon extra', extraPrice: 4 }],
+  };
+
+  const parsed = parseCustomizedDishId('dish1_g0_1_o_0');
+  assert.equal(parsed.baseDishId, 'dish1');
+  assert.deepEqual(parsed.groupSelections.get(0), [1]);
+  assert.deepEqual(parsed.optionSelections, [0]);
+
+  const items = catalogItems(
+    {
+      restaurantId: 'r1',
+      items: [
+        { dishId: 'dish1_g0_1_o_0', quantity: 2, unitPrice: 0.01 },
+        { dishId: 'dish1_g0_0', quantity: 1, unitPrice: 0.01 },
+      ],
+    },
+    [dish, dish],
+    store,
+  );
+  assert.equal(items[0].unitPrice, 31.5);
+  assert.equal(items[0].name, 'Burger (Bem passado, Bacon extra)');
+  assert.equal(items[1].unitPrice, 25);
+
+  // Estoque acumulado excedido entre duas variantes do mesmo prato
+  assert.throws(() =>
+    catalogItems(
+      {
+        restaurantId: 'r1',
+        items: [
+          { dishId: 'dish1_g0_1', quantity: 2 },
+          { dishId: 'dish1_g0_0', quantity: 2 },
+        ],
+      },
+      [dish, dish],
+      store,
+    ),
+  );
+  // Grupo obrigatório ausente
+  assert.throws(() =>
+    catalogItems({ restaurantId: 'r1', items: [{ dishId: 'dish1', quantity: 1 }] }, [dish], store),
+  );
+
+  // Classificação de erros de criação de sessão no Stripe
+  assert.equal(
+    classifyStripeCreateError({
+      type: 'StripeInvalidRequestError',
+      param: 'allowed_payment_method_types',
+      message: 'The payment method type provided: multibanco is invalid.',
+    }),
+    'payment_method_unavailable',
+  );
+
+  // PaymentIntent embutido no app (BR e PT)
+  for (const [countryCode, paymentMethod, expectedMethod, expectedCurrency] of [
+    ['BR', 'pix', 'pix', 'brl'],
+    ['BR', 'cartao_credito', 'card', 'brl'],
+    ['PT', 'mbway', 'mb_way', 'eur'],
+    ['PT', 'multibanco', 'multibanco', 'eur'],
+    ['PT', 'cartao_debito', 'card', 'eur'],
+  ] as const) {
+    const piParams = paymentIntentParams('chk1', {
+      countryCode,
+      paymentMethod,
+      total: 19.5,
+      restaurantName: 'DW Bebidas',
+    }) as unknown as Record<string, unknown>;
+    assert.equal(piParams.amount, 1950);
+    assert.equal(piParams.currency, expectedCurrency);
+    assert.deepEqual(piParams.allowed_payment_method_types, [expectedMethod]);
+    assert.deepEqual(piParams.metadata, { checkoutId: 'chk1' });
+  }
+  assert.throws(() =>
+    paymentIntentParams('chk1', { countryCode: 'PT', paymentMethod: 'pix', total: 10, restaurantName: 'Loja' }),
+  );
+  const draft = {
+    paymentIntent: 'pi_123',
+    order: { countryCode: 'PT', total: 19.5 },
+  };
+  const validPi = {
+    id: 'pi_123',
+    metadata: { checkoutId: 'chk1' },
+    livemode: true,
+    currency: 'eur',
+    amount: 1950,
+  } as unknown as Parameters<typeof paymentIntentMatches>[0];
+  assert.equal(paymentIntentMatches(validPi, 'chk1', draft), true);
+  assert.equal(paymentIntentMatches({ ...validPi, amount: 1949 }, 'chk1', draft), false);
+  assert.equal(paymentIntentMatches({ ...validPi, currency: 'brl' }, 'chk1', draft), false);
+  assert.equal(
+    classifyStripeCreateError({
+      type: 'StripeInvalidRequestError',
+      param: 'line_items',
+      message: 'Invalid amount',
+    }),
+    'stripe_invalid_request',
+  );
+  assert.equal(classifyStripeCreateError(new Error('network timeout')), null);
+
+  // Fallback de distância sem coordenadas da loja e rejeição de coordenada inválida
+  assert.equal(await calculateOrderDistanceKm(store, { destinationLat: null, destinationLng: null }), 3.4);
+  await assert.rejects(() =>
+    calculateOrderDistanceKm(store, { destinationLat: Number.NaN, destinationLng: -46.6 }),
+  );
+});
+
+it('Stripe exige correspondência entre cobrança, pedido e evento em BRL e EUR', () => {
+  for (const countryCode of ['BR', 'PT']) {
+    const order = { countryCode, customerId: 'cliente', paymentMethod: 'cartao_credito', total: 14.99 };
+    const charge = { ...order, amount: 14.99, provider: 'stripe', mode: 'stripe_test',
+      status: 'pending', chargeId: 'pi_1', orderId: 'pedido' };
+    const event = { id: 'pi_1', status: 'succeeded', livemode: false, amount: 1499,
+      amount_received: 1499, currency: stripeCurrency(countryCode), metadata: { orderId: 'pedido' } };
+    assert.ok(matchesStripePayment(event, charge, order));
+    for (const change of [{ amount_received: 1498 }, { currency: 'usd' }, { livemode: true },
+      { id: 'pi_2' }, { metadata: { orderId: 'outro' } }]) {
+      assert.equal(matchesStripePayment({ ...event, ...change }, charge, order), false);
+    }
+    assert.equal(matchesStripePayment(event, { ...charge, status: 'paid' }, order), false);
+    assert.equal(matchesStripePayment(event, charge, { ...order, total: 15 }), false);
+  }
+});
+
+describe('TrazAi Cloud Functions — Motor Financeiro (BR & PT)', () => {
+  it('calcula split 10% x 3 no Brasil com gorjeta 100% para o motoboy', () => {
+    const res = calculateAuthoritativePricing({
+      subtotal: 50,
+      distanceKm: 3.0,
+      courierTip: 5,
+      countryCode: 'BR',
+    });
+
+    // Frete BR: 4 + 3 * 2 = 10
+    assert.equal(res.deliveryFee, 10);
+    // Taxas 10%
+    assert.equal(res.customerPlatformFee, 6); // 10% de (50 + 10)
+    assert.equal(res.restaurantPlatformFee, 5); // 10% de 50
+    assert.equal(res.courierPlatformFee, 1); // 10% de 10
+    assert.equal(res.platformTotalRevenue, 12);
+    // Repasses líquidos
+    assert.equal(res.restaurantNetPayout, 45);
+    assert.equal(res.courierNetPayout, 14); // 9 da corrida + 5 de gorjeta (100%)
+    // Total cliente: 50 + 10 + 6 + 5 = 71
+    assert.equal(res.customerTotal, 71);
+  });
+
+  it('calcula tarifas de Portugal em Euros com cashback sem duplicar desconto', () => {
+    // Igual ao Checkout Flutter: discount já inclui cashbackUsed (5)
+    const res = calculateAuthoritativePricing({
+      subtotal: 20,
+      distanceKm: 2.0,
+      discount: 5,
+      cashbackUsed: 5,
+      countryCode: 'PT',
+    });
+
+    // Frete PT: 2.50 + 2 * 0.90 = 4.30 | itemsBase = 15.00
+    assert.equal(res.deliveryFee, 4.3);
+    assert.equal(res.customerPlatformFee, 1.93); // 10% de (15 + 4.30)
+    assert.equal(res.cashbackUsed, 5);
+    assert.equal(res.customerTotal, 21.23); // 15 + 4.30 + 1.93
+  });
+  it('suporta modalidades editáveis (Isento, Fixo e Híbrido % + Fixo) por ponta', () => {
+    const res = calculateAuthoritativePricing({
+      subtotal: 100,
+      distanceKm: 3.0,
+      countryCode: 'BR',
+      config: {
+        customerFeeMode: 'free',
+        customerFeePercent: 10,
+        customerFeeFixed: 0,
+        restaurantFeeMode: 'fixed',
+        restaurantFeePercent: 0,
+        restaurantFeeFixed: 4.5,
+        courierFeeMode: 'percent_plus_fixed',
+        courierFeePercent: 5,
+        courierFeeFixed: 1.0,
+      },
+    });
+
+    // Frete BR 3 km: R$ 10,00
+    assert.equal(res.deliveryFee, 10);
+    // Cliente isento
+    assert.equal(res.customerPlatformFee, 0);
+    // Loja taxa fixa R$ 4,50 -> repasse R$ 95,50
+    assert.equal(res.restaurantPlatformFee, 4.5);
+    assert.equal(res.restaurantNetPayout, 95.5);
+    // Motoboy 5% de 10 (0,50) + R$ 1,00 fixo = R$ 1,50 -> repasse R$ 8,50
+    assert.equal(res.courierPlatformFee, 1.5);
+    assert.equal(res.courierNetPayout, 8.5);
+    assert.equal(res.platformTotalRevenue, 6.0);
+    assert.equal(res.customerTotal, 110);
+  });
+});
+
+describe('TrazAi Cloud Functions — Validade de CNH / Carta & Proximidade', () => {
+  it('detecta corretamente habilitação vencida e válida em DD/MM/YYYY e MM/YYYY', () => {
+    const refNow = new Date('2026-12-21T00:00:00Z');
+    assert.equal(isLicenseExpired('10/11/2025', refNow), true);
+    assert.equal(isLicenseExpired('2026-01-15', refNow), true);
+    assert.equal(isLicenseExpired('12/2028', refNow), false);
+    assert.equal(isLicenseExpired('31/12/2026', refNow), false);
+    assert.equal(parseLicenseExpiry('invalido'), null);
+  });
+
+  it('calcula distância Haversine entre dois pontos em Brasília', () => {
+    const km = haversineKm(-15.7939, -47.8828, -15.805, -47.901);
+    assert.ok(km > 2.0 && km < 2.6, `Esperado ~2.3 km, obtido ${km}`);
+  });
+});
+
+describe('TrazAi Cloud Functions — Pagamentos (PIX EMV, Multibanco e Webhooks)', () => {
+  it('gera payload PIX EMV com CRC16 válido', () => {
+    const payload = buildSandboxPixPayload({
+      pixKey: 'pagamentos@trazai.com.br',
+      merchantName: 'DW Bebidas',
+      merchantCity: 'Brasília',
+      amount: 29.9,
+      txId: 'TRAZAI4829',
+    });
+
+    assert.ok(payload.startsWith('000201'));
+    assert.ok(payload.includes('br.gov.bcb.pix'));
+    assert.ok(payload.includes('540529.90'));
+    const withoutCrc = payload.slice(0, -4);
+    const crc = payload.slice(-4);
+    assert.equal(crc, computeCrc16Ccitt(withoutCrc));
+  });
+
+  it('gera referência Multibanco determinística de 9 dígitos', () => {
+    const ref1 = buildSandboxMultibancoReference('order-pt-100');
+    const ref2 = buildSandboxMultibancoReference('order-pt-100');
+    assert.equal(ref1.entity, '11604');
+    assert.equal(ref1.reference, ref2.reference);
+    assert.match(ref1.reference, /^\d{3} \d{3} \d{3}$/);
+  });
+
+  it('valida assinatura HMAC-SHA256 do Stripe e rejeita payloads adulterados', () => {
+    const secret = 'whsec_test_trazai_secret';
+    const rawBody = JSON.stringify({ type: 'payment_intent.succeeded' });
+    const ts = 1766275200;
+    const sig = crypto
+      .createHmac('sha256', secret)
+      .update(`${ts}.${rawBody}`, 'utf8')
+      .digest('hex');
+
+    assert.equal(
+      verifyStripeSignature({
+        rawBody,
+        signatureHeader: `t=${ts},v1=${sig}`,
+        webhookSecret: secret,
+        nowSeconds: ts + 30,
+      }),
+      true,
+    );
+
+    assert.equal(
+      verifyStripeSignature({
+        rawBody: `${rawBody} `,
+        signatureHeader: `t=${ts},v1=${sig}`,
+        webhookSecret: secret,
+        nowSeconds: ts + 30,
+      }),
+      false,
+    );
+
+    assert.equal(
+      verifyStripeSignature({
+        rawBody,
+        signatureHeader: `t=${ts},v1=${sig}`,
+        webhookSecret: secret,
+        nowSeconds: ts + 600, // Expirado > 300s
+      }),
+      false,
+    );
+  });
+
+  it('valida token do webhook Asaas com comparação segura', () => {
+    assert.equal(verifyAsaasToken('tok_123456', 'tok_123456'), true);
+    assert.equal(verifyAsaasToken('tok_wrong', 'tok_123456'), false);
+    assert.equal(verifyAsaasToken(undefined, 'tok_123456'), false);
+  });
+});

@@ -1,0 +1,2039 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures
+    // for the SaborJá delivery Flutter app:
+    //
+    // Collection: users
+    // Document ID: {userId} (matches Firebase Auth UID)
+    // Access: Owner-only get, create, update, delete; Admins can get, list, moderate approval fields, and delete.
+    // Fields:
+    //   - name: string (optional, length <= 120) - User display name
+    //   - email: string (optional, length <= 254, valid email or empty string) - User email (PII)
+    //   - phone: string (optional, length <= 30) - User phone/WhatsApp (PII)
+    //   - selectedAddress: string (optional, length <= 250) - Active delivery address (PII)
+    //   - savedAddresses: list (optional, size <= 15) - Legacy strings or address maps with optional latitude/longitude (PII)
+    //   - favoriteRestaurantIds: list (optional, size <= 100) - Favorited restaurant IDs
+    //   - accountType: string (optional, enum: cliente|restaurante|motoboy, immutable on update once set) - Account role type
+    //   - vehicle: string (optional, length <= 80) or null - Motoboy vehicle info (e.g. 'Moto Honda CG 160')
+    //   - vehiclePlate: string (optional, length <= 16) or null - Motoboy vehicle license plate (PII)
+    //   - pixKey: string (optional, length <= 140) or null - Partner PIX payout key (PII)
+    //   - fcmToken: string (optional, length <= 512) or null - Firebase Cloud Messaging push token (PII)
+    //   - fcmPlatform: string (optional, length <= 32) or null - Client platform for FCM token (e.g., 'web', 'android', 'ios')
+    //   - fcmUpdatedAt: timestamp (optional) or null - Timestamp when FCM token/platform was last updated
+    //   - phoneVerified: bool (optional; owner may set true ONLY if request.auth.token.phone_number is verified, or admin) or null
+    //   - isOnline: bool (optional) or null - Partner online/offline availability status (e.g., motoboy dispatch toggle)
+    //   - lastLat: number (optional, -90..90) or null - Last reported user/courier latitude
+    //   - lastLng: number (optional, -180..180) or null - Last reported user/courier longitude
+    //   - lastLocationAt: timestamp (optional) or null - Timestamp of last reported location
+    //   - countryCode: string (optional, enum: BR|PT) or null - User active country code (Brasil or Portugal)
+    //   - taxId: string (optional, length <= 30) or null - CNPJ (BR) or NIF/Contribuinte (PT) (PII)
+    //   - legalName: string (optional, length <= 140) or null - Razão Social (BR) or Denominação Social (PT)
+    //   - taxRegime: string (optional, length <= 80) or null - Regime Tributário / Regime de IVA
+    //   - stateRegistration: string (optional, length <= 40) or null - Inscrição Estadual (BR) or CAE (PT)
+    //   - documentsStatus: string (optional, enum: pendente_envio|em_analise|aprovado|reprovado; owner create: pendente_envio|em_analise; owner update: em_analise only; admin: any) or null
+    //   - documentsRejectionReason: string (optional, length <= 300; owner may only clear to ''/null when setting documentsStatus='em_analise'; admin: any) or null
+    //   - cnhExpiryDate: string (optional, length <= 20) or null - Driver license expiry date
+    //   - documentsSubmittedAt: timestamp (optional) or null - KYC submission timestamp
+    //   - documentsReviewedAt: timestamp (optional; admin-only updates) or null - KYC review timestamp
+    //   - documentsReviewedBy: string (optional, length <= 128; admin-only updates) or null - Admin UID/email who reviewed KYC
+    //   - approvalStatus: string (optional, enum: aprovado|pendente|recusado|suspenso; 'pendente' required on create for restaurante/motoboy; immutable for owner, admin-only updates) or null
+    //   - approvalReason: string (optional, length <= 300; admin-only updates) or null - Moderation note/reason
+    //   - approvalUpdatedAt: timestamp (optional; admin-only updates) or null - Last moderation timestamp
+    //   - approvalUpdatedBy: string (optional, length <= 128; admin-only updates) or null - Admin UID/email who moderated
+    //   - isAnonymous: bool (optional) - Whether the account is an anonymous guest session
+    //   - photoUrl: string (optional, length <= 300000; empty string, http/https URL <= 2048, or base64 data:image/(jpeg|jpg|png|webp) URI) or null - User profile photo
+    //   - isPlusMember: bool (optional; server/admin-only) or null - Whether the user has an active TrazAi Plus subscription
+    //   - plusExpiresAt: timestamp (optional; server/admin-only) or null - TrazAi Plus subscription expiration timestamp
+    //   - stripeCustomerId: string (optional, length <= 128; server/admin-only) or null - Stripe Customer ID
+    //   - plusSubscriptionId: string (optional, length <= 128; server/admin-only) or null - Stripe Subscription ID for TrazAi Plus
+    //   - plusStatus: string (optional, length <= 40; server/admin-only) or null - Stripe Subscription status
+    //   - plusCancelAtPeriodEnd: bool (optional; server/admin-only) or null - Whether Plus cancels at current period end
+    //   - plusUpdatedAt: timestamp (optional; server/admin-only) or null - Last server sync timestamp for Plus subscription
+    //   - referralCode: string (optional, length <= 24) or null - User personal referral invite code
+    //   - referredByCode: string (optional, length <= 24) or null - Referral code used when signing up
+    //   - referralBonusBalance: number (optional, 0..5000) or null - Accumulated referral bonus credit balance
+    //   - preferredLanguage: string (optional, enum: pt-BR|pt-PT|en) or null - User preferred UI locale
+    //   - themeMode: string (optional, enum: light|dark|system) or null - User preferred app theme mode
+    //   - createdAt: timestamp (optional, immutable on update if already present) - Profile creation time
+    //   - updatedAt: timestamp (required) - Last update timestamp
+    //
+    // Collection: admins
+    // Document ID: {adminId} (matches Firebase Auth UID of platform admin)
+    // Access: Admin-only read and write.
+    //
+    // Collection: admin_logs
+    // Document ID: {logId} (auto-generated)
+    // Access: Admin-only read and append-only create; update and delete denied.
+    // Fields:
+    //   - action: string (required, length 1..60) - Moderation action name
+    //   - targetType: string (required, enum: usuario|restaurante|motoboy|estabelecimento|prato|suporte|config|cupom|repasse|comunicado|pedido|admin)
+    //   - targetId: string (required, length 1..128) - Target document ID
+    //   - targetName: string (required, length 1..150) - Target display name
+    //   - reason: string (required, length 0..300) - Moderation reason
+    //   - adminUid: string (required, == auth UID) - Admin UID
+    //   - adminEmail: string (required, length 0..254) - Admin email
+    //   - createdAt: timestamp (required) - Audit timestamp
+    //
+    // Subcollection: users/{userId}/kyc
+    // Document ID: 'documents' (strictly LGPD/RGPD-isolated sensitive KYC document photos & ID numbers)
+    // Access: Owner or Admin read; Owner-only create/update on docId == 'documents' with strict schema;
+    //         Owner (LGPD/RGPD erasure) or Admin delete.
+    // Fields:
+    //   - uid: string (required, == userId)
+    //   - countryCode: string (required, enum: BR|PT)
+    //   - fullName: string (required, length 2..120)
+    //   - nationalTaxId: string (required, length 5..30) - CPF (BR) or NIF (PT)
+    //   - identityDocNumber: string (optional, length 0..40) or null - RG (BR) or Cartão de Cidadão (PT)
+    //   - driverLicenseNumber: string (required, length 5..30) - CNH (BR) or Carta de Condução (PT)
+    //   - driverLicenseCategory: string (required, enum: A|AB|AC|AD|AE|AM|A1|A2|B)
+    //   - driverLicenseExpiry: string (required, length 4..20)
+    //   - vehiclePlate: string (optional, length 0..16) or null
+    //   - cnhFrontImage: string (required, https:// <= 2048 or base64 data:image/(jpeg|jpg|png|webp) <= 220000)
+    //   - cnhBackOrRgImage: string (required, same image URI constraint)
+    //   - selfieWithDocImage: string (required, same image URI constraint)
+    //   - vehicleDocImage: string (required, same image URI constraint)
+    //   - lgpdConsent: bool (required, == true)
+    //   - submittedAt: timestamp (required)
+    //   - updatedAt: timestamp (required)
+    //
+    // Subcollection: users/{userId}/orders
+    // Document ID: {orderId} (auto-generated or client-provided order ID)
+    // Access: Owner-only read (get & list) and create; owner update limited to
+    //         cancelling ('confirmado' -> 'cancelado') plus updatedAt; delete denied.
+    // Note: Parent user document existence is intentionally not required so guest
+    //       checkout and historical order reads remain functional even if the user
+    //       profile document has not been initialized yet or was deleted.
+    // Fields:
+    //   - userId: string (required, must equal {userId} / auth UID, immutable) - Owner UID
+    //   - address: string (required, length 1..250, immutable) - Delivery address snapshot
+    //   - items: list (required, size 1..50, immutable) - Ordered line items
+    //   - subtotal: number (required, int or float, 0..1000000, immutable) - Order subtotal
+    //   - discount: number (required, int or float, 0..1000000, immutable) - Applied discount
+    //   - total: number (required, int or float, 0..1000000, immutable) - Final order total
+    //   - couponCode: string (optional, length <= 40) or null (immutable) - Promo coupon code
+    //   - status: string (required, 'confirmado' on create; only 'confirmado' -> 'cancelado' on update)
+    //   - createdAt: timestamp (required, immutable) - Order creation time
+    //   - updatedAt: timestamp (optional) - Last status update time
+    //
+    // Collection: restaurants
+    // Document ID: {restaurantId} (auto-generated)
+    // Access: Authenticated users can read (get & list); approved restaurant accounts
+    //         (users/{uid}.accountType == 'restaurante' && approvalStatus == 'aprovado')
+    //         can create and update their own restaurants (cannot touch moderation fields);
+    //         Admins can moderate approval fields and delete any restaurant; owners can delete their own.
+    // Fields:
+    //   - ownerId: string (required, must equal auth UID on create, immutable) - Owner UID
+    //   - name: string (required, length 1..100) - Restaurant name
+    //   - category: string (required, enum: Mercado|Farmácia|Bebidas|Alimentação|Pet Shop|Conveniência|Eletrônicos|Outros|Lanches|Pizza|Japonesa|Brasileira|Doces)
+    //   - description: string (required, length 0..300) - Restaurant description
+    //   - address: string (required, length 1..250) - Restaurant business address
+    //   - deliveryTime: string (required, length 1..40) - Estimated delivery time label
+    //   - deliveryFee: number (required, int or float, 0..500) - Delivery fee
+    //   - distance: string (required, length 1..30) - Distance label
+    //   - promoTag: string (required, length 0..40) - Promotional badge label
+    //   - rating: number (required, int or float, 0..5) - Restaurant rating
+    //   - logoUrl: string (optional, length <= 350000; empty string, http/https URL <= 2048, or base64 data:image/(jpeg|jpg|png|webp) URI) or null - Restaurant logo image
+    //   - latitude: number (optional, int or float, -90..90) or null - Restaurant geolocation latitude
+    //   - longitude: number (optional, int or float, -180..180) or null - Restaurant geolocation longitude
+    //   - isOpen: bool (optional) or null - Quick open/paused store toggle
+    //   - openingHours: string (optional, length <= 80) or null - Business operating hours label
+    //   - cashbackPercent: number (optional, 0..30) or null - Store cashback percentage for customers
+    //   - autoScheduleEnabled: bool (optional) or null - Automatic weekly opening schedule toggle
+    //   - weeklySchedule: map (optional, keys subset of mon|tue|wed|thu|fri|sat|sun, size <= 7) or null - Weekly operating schedule
+    //   - countryCode: string (optional, enum: BR|PT) or null - Establishment country code (Brasil or Portugal)
+    //   - taxId: string (optional, length <= 30) or null - CNPJ (BR) or NIF/Contribuinte (PT)
+    //   - legalName: string (optional, length <= 140) or null - Razão Social (BR) or Denominação Social (PT)
+    //   - taxRegime: string (optional, length <= 80) or null - Regime Tributário / Regime de IVA
+    //   - stateRegistration: string (optional, length <= 40) or null - Inscrição Estadual (BR) or CAE (PT)
+    //   - approvalStatus: string (optional, enum: aprovado|pendente|recusado|suspenso; admin-only updates) or null
+    //   - approvalReason: string (optional, length <= 300; admin-only updates) or null
+    //   - approvalUpdatedAt: timestamp (optional; admin-only updates) or null
+    //   - approvalUpdatedBy: string (optional, length <= 128; admin-only updates) or null
+    //   - createdAt: timestamp (required, immutable) - Creation timestamp
+    //   - updatedAt: timestamp (required) - Last update timestamp
+    //
+    // Collection: dishes
+    // Document ID: {dishId} (auto-generated)
+    // Access: Authenticated users can read (get & list); approved restaurant accounts
+    //         can create dishes only for restaurants they own and update their own dishes;
+    //         owners or Admins can delete dishes.
+    // Fields:
+    //   - ownerId: string (required, must equal auth UID on create, immutable) - Owner UID
+    //   - restaurantId: string (required, length 1..128, valid doc ID, must reference owned restaurant on create, immutable)
+    //   - restaurantName: string (required, length 1..100) - Denormalized restaurant name
+    //   - name: string (required, length 1..100) - Dish name
+    //   - description: string (required, length 0..300) - Dish description
+    //   - category: string (required, enum: Mercado|Farmácia|Bebidas|Alimentação|Pet Shop|Conveniência|Eletrônicos|Outros|Lanches|Pizza|Japonesa|Brasileira|Doces)
+    //   - price: number (required, int or float, > 0 and <= 10000) - Dish unit price
+    //   - prepTime: string (required, length 1..40) - Estimated preparation time label
+    //   - rating: number (required, int or float, 0..5) - Dish rating
+    //   - available: bool (required) - Whether dish is currently available
+    //   - imageUrl: string (optional, length <= 400000; empty string, http/https URL <= 2048, or base64 data:image/(jpeg|jpg|png|webp) URI) or null - Dish/drink photo
+    //   - options: list (optional, size <= 30) or null - Product variations/add-ons (e.g. {name, extraPrice})
+    //   - optionGroups: list (optional, size <= 15) or null - Structured option groups for dish customization
+    //   - stockQuantity: int (optional, 0..99999) or null - Inventory stock quantity
+    //   - originalPrice: number (optional, 0..100000) or null - Original strike-through price before promotion
+    //   - isFlashDeal: bool (optional) or null - Whether the dish is highlighted as a flash deal
+    //   - createdAt: timestamp (required, immutable) - Creation timestamp
+    //   - updatedAt: timestamp (required) - Last update timestamp
+    //
+    // Collection: orders
+    // Document ID: {orderId} (auto-generated)
+    // Access: Participant-only read (customerId, restaurantOwnerId, or assigned courierId)
+    //         plus motoboy-account read for ready-for-delivery orders (status == 'pronto_para_entrega');
+    //         authenticated non-restaurant, non-motoboy accounts (customers and anonymous guests)
+    //         can create (with restaurant ownership check unless restaurantOwnerId == 'demo' and
+    //         courierId null/omitted); strictly scoped updates across 6 transition paths
+    //         (Path A: customer cancel, Path B: customer one-time rating after delivery,
+    //         Path C: restaurant status progression, Path D: motoboy accepts ready delivery,
+    //         Path E: assigned motoboy live GPS updates, Path F: assigned motoboy marks delivered);
+    //         delete denied.
+    // Fields:
+    //   - customerId: string (required, length 1..128, == auth UID on create, immutable) - Customer UID
+    //   - customerName: string (required, length 1..120, immutable) - Customer name (PII, participant-only)
+    //   - customerAddress: string (required, length 1..250, immutable) - Delivery address (PII, participant-only)
+    //   - customerPhone: string (optional, length <= 30, immutable) or null - Customer phone for external dispatch (PII)
+    //   - isExternalDispatch: bool (optional, immutable) or null - True when created directly by an approved restaurant for on-demand courier dispatch
+    //   - restaurantId: string (required, length 1..128, valid doc ID without '/', immutable) - Restaurant ID
+    //   - restaurantName: string (required, length 1..100, immutable) - Restaurant display name
+    //   - restaurantOwnerId: string (required, length 1..128, verified against restaurants/{restaurantId}.ownerId unless 'demo', immutable)
+    //   - items: list (required, size 1..50, immutable) - Ordered line items
+    //   - subtotal: number (required, int or float, 0..1000000, immutable) - Items subtotal
+    //   - deliveryFee: number (required, int or float, 0..500, immutable) - Delivery fee
+    //   - discount: number (required, int or float, 0..1000000, immutable) - Discount amount
+    //   - total: number (required, int or float, 0..1000000, immutable) - Final order total
+    //   - couponCode: string (optional, length <= 40) or null (immutable) - Promo coupon code
+    //   - paymentMethod: string (required, enum: pix|mbway|multibanco|cartao_credito|cartao_debito|dinheiro, immutable)
+    //   - paymentStatus: string. O servidor cria os pedidos de clientes e confirma os pagamentos digitais.
+    //   - paymentDetails: string (required, length <= 120, immutable) - Payment display details
+    //   - countryCode: string (optional, enum: BR|PT, immutable after create) or null - Order country code (Brasil or Portugal)
+    //   - notes: string (required, length <= 250, immutable) - Customer order notes
+    //   - status: string (required, 'aguardando_restaurante' on create; enum includes 'pronto_para_entrega'; valid workflow transitions only)
+    //   - rejectionReason: string (optional, length <= 200) or null - Restaurant rejection reason
+    //   - rating: number (optional, int or float, 1..5; must be null/omitted on create; set once by customer after delivery)
+    //   - courierRating: number (optional, int or float, 1..5; must be null/omitted on create; set once by customer after delivery) or null - Motoboy star rating
+    //   - positiveTags: list (optional, max size 12; must be null/omitted on create; set once by customer after delivery) or null - Checked "what was good" feedback checkboxes
+    //   - negativeTags: list (optional, max size 12; must be null/omitted on create; set once by customer after delivery) or null - Checked "what needs improvement" feedback checkboxes
+    //   - courierTags: list (optional, max size 12; must be null/omitted on create; set once by customer after delivery) or null - Checked motoboy feedback checkboxes
+    //   - reviewComment: string (optional, length <= 300) or null (must be null/omitted on create)
+    //   - ratedAt: timestamp (optional; must be null/omitted on create; set once by customer after delivery) or null - Feedback submission timestamp
+    //   - courierId: string (optional, length 1..128; must be null/omitted on create; set once by accepting motoboy) or null
+    //   - courierName: string (optional, length 0..120) or null - Denormalized motoboy display name
+    //   - courierVehicle: string (optional, length 0..80) or null - Denormalized motoboy vehicle label
+    //   - courierLat: number (optional, int or float, -90..90) or null - Live motoboy latitude
+    //   - courierLng: number (optional, int or float, -180..180) or null - Live motoboy longitude
+    //   - courierUpdatedAt: timestamp (optional) or null - Last live GPS update timestamp
+    //   - destinationLat: number (optional, int or float, -90..90, immutable after create) or null - Delivery destination latitude
+    //   - destinationLng: number (optional, int or float, -180..180, immutable after create) or null - Delivery destination longitude
+    //   - distanceKm: number (optional, int or float, 0..500, immutable after create) or null - Estimated delivery distance in km
+    //   - customerPlatformFee: number (optional, int or float, 0..1000000, immutable after create) or null - Customer 10% platform fee snapshot
+    //   - restaurantPlatformFee: number (optional, int or float, 0..1000000, immutable after create) or null - Restaurant 10% platform commission snapshot
+    //   - courierPlatformFee: number (optional, int or float, 0..1000000, immutable after create) or null - Courier 10% platform commission snapshot
+    //   - platformTotalRevenue: number (optional, int or float, 0..1000000, immutable after create) or null - Total platform commission revenue snapshot
+    //   - restaurantNetPayout: number (optional, int or float, 0..1000000, immutable after create) or null - Net restaurant payout snapshot
+    //   - courierNetPayout: number (optional, int or float, 0..1000000, immutable after create) or null - Net courier payout snapshot
+    //   - courierTip: number (optional, 0..500; allowed on create and in Path B post-delivery customer rating) or null - Customer tip for courier
+    //   - cashbackEarned: number (optional, 0..500, immutable after create) or null - Cashback earned on order
+    //   - cashbackUsed: number (optional, 0..10000, immutable after create) or null - Cashback redeemed on order
+    //   - declinedCourierIds: list (optional, empty/omitted on create, size <= 100; approved motoboys append own UID when declining ready offer) or null
+    //   - deliveryCode: string (optional, 4 digits '^[0-9]{4}$'; null/omitted on create; set once by restaurant on aguardando_restaurante -> aceito, immutable thereafter) or null - Delivery confirmation code
+    //   - deliveryCodeConfirmed: string (optional, 4 digits '^[0-9]{4}$'; null/omitted on create; set by assigned motoboy matching deliveryCode on delivery) or null - Confirmed delivery code
+    //   - deliveryProofImage: string (optional, https:// <= 2048 or base64 data:image/(jpeg|jpg|png|webp) <= 220000; set by assigned motoboy on a_caminho -> entregue) or null - Proof of delivery photo
+    //   - scheduledFor: timestamp (optional, immutable after create) or null - Scheduled delivery target timestamp
+    //   - scheduledWindow: string (optional, length <= 60, immutable after create) or null - Scheduled delivery window label
+    //   - isPlusOrder: bool (optional, immutable after create) or null - Whether order used TrazAi Plus benefits
+    //   - createdAt: timestamp (required, immutable) - Creation timestamp
+    //   - updatedAt: timestamp (required) - Last update timestamp
+    //
+    // Subcollection: orders/{orderId}/messages
+    // Document ID: {messageId} (auto-generated)
+    // Access: Customer & restaurant owner read all order messages; assigned courier reads ONLY 'motoboy'
+    //         channel messages while order.status == 'a_caminho'. Append-only create:
+    //         - channel 'loja' (default when omitted/null): customer or restaurant while order is active
+    //           (aguardando_restaurante|aceito|preparando|pronto_para_entrega|a_caminho);
+    //         - channel 'motoboy': customer or assigned courier ONLY while order.status == 'a_caminho'.
+    //         ALL new messages denied on finalized orders (entregue|cancelado|recusado); update and delete denied.
+    // Fields:
+    //   - senderId: string (required, == auth UID) - Message author UID
+    //   - senderName: string (required, length 1..120) - Denormalized sender display name
+    //   - senderRole: string (required, 'cliente' if customerId == auth UID, 'restaurante' if restaurantOwnerId == auth UID, 'motoboy' if courierId == auth UID)
+    //   - channel: string (optional, enum: loja|motoboy, defaults to 'loja' when omitted/null) or null - Chat channel
+    //   - text: string (required, length 1..500) - Message content
+    //   - createdAt: timestamp (required) - Message creation timestamp
+    //
+    // Collection: support_tickets
+    // Document ID: {ticketId} (auto-generated)
+    // Access: Owner (userId == auth UID) or Admin can read; authenticated users can create their own tickets
+    //         with status == 'aberto' and adminReply null/omitted; owner can touch updatedAt only;
+    //         Admins can update status/adminReply/updatedAt and delete tickets.
+    // Fields:
+    //   - userId: string (required, == auth UID, immutable) - Ticket owner UID
+    //   - userName: string (required, length 1..120, immutable) - Ticket owner display name
+    //   - userEmail: string (required, length 0..254, immutable) - Ticket owner email (PII)
+    //   - userRole: string (required, enum: cliente|restaurante|motoboy, immutable)
+    //   - orderId: string (optional, length 0..128, immutable) or null - Related order ID
+    //   - category: string (required, length 1..60, immutable) - Support category
+    //   - subject: string (required, length 1..120, immutable) - Ticket subject
+    //   - description: string (required, length 1..1000, immutable) - Ticket description
+    //   - status: string (required, 'aberto' on create; admin transitions to aberto|em_atendimento|resolvido|fechado)
+    //   - adminReply: string (optional, length 0..1000; null/omitted on create; admin-only updates) or null
+    //   - createdAt: timestamp (required, immutable) - Ticket creation timestamp
+    //   - updatedAt: timestamp (required) - Last activity timestamp
+    //
+    // Subcollection: support_tickets/{ticketId}/messages
+    // Document ID: {messageId} (auto-generated)
+    // Access: Ticket owner or Admin can read and append messages (owner blocked once ticket is 'fechado');
+    //         update and delete denied (append-only support thread).
+    // Fields:
+    //   - senderId: string (required, == auth UID) - Author UID
+    //   - senderName: string (required, length 1..120) - Denormalized sender display name
+    //   - senderRole: string (required, 'usuario' for ticket owner, 'suporte' for Admin)
+    //   - text: string (required, length 1..1000) - Message content
+    //   - createdAt: timestamp (required) - Message creation timestamp
+    //
+    // Collection: platform_config
+    // Document ID: {configId} (e.g. 'default')
+    // Access: Authenticated read; Admin-only create/update; delete denied.
+    // Fields:
+    //   - customerFeeMode: string (optional, enum: percent|fixed|percent_plus_fixed|free) or null
+    //   - customerFeePercent: number (0..50), customerFeeFixed: number (optional, 0..100) or null
+    //   - restaurantFeeMode: string (optional, enum: percent|fixed|percent_plus_fixed|free) or null
+    //   - restaurantFeePercent: number (0..50), restaurantFeeFixed: number (optional, 0..100) or null
+    //   - courierFeeMode: string (optional, enum: percent|fixed|percent_plus_fixed|free) or null
+    //   - courierFeePercent: number (0..50), courierFeeFixed: number (optional, 0..100) or null
+    //   - baseDeliveryFee: number (0..100), perKmFee: number (0..50), minDeliveryFee: number (0..100)
+    //   - surgeMultiplier: number (1..5), surgeLabel: string (optional, <= 80) or null
+    //   - minOrderValue: number (0..1000), maxDeliveryKm: number (1..100), restaurantAcceptTimeoutMinutes: number (1..120)
+    //   - maintenanceMode: bool, maintenanceMessage: string (optional, <= 300) or null
+    //   - heroBadge: string (optional, <= 60) or null, heroTitle: string (optional, <= 120) or null, heroSubtitle: string (optional, <= 200) or null
+    //   - featuredRestaurantIds: list (optional, size <= 30), showMotoboyBanner: bool (optional)
+    //   - dailyGoalDeliveries: int (optional, 1..100) or null, dailyGoalBonusBr: number (optional, 0..500) or null, dailyGoalBonusPt: number (optional, 0..500) or null
+    //   - plusEnabled: bool (optional) or null, plusMonthlyPriceBr: number (optional, 0..500) or null, plusMonthlyPricePt: number (optional, 0..500) or null
+    //   - plusFreeDeliveryMaxKm: number (optional, 0..50) or null, plusZeroPlatformFee: bool (optional) or null
+    //   - referralBonusBr: number (optional, 0..200) or null, referralBonusPt: number (optional, 0..200) or null
+    //   - updatedAt: timestamp (required), updatedBy: string (optional, <= 128) or null
+    //
+    // Collection: coupons
+    // Document ID: {couponId}
+    // Access: Authenticated read; Admin-only create/update/delete; The server updates usedCount on order confirmation.
+    // Fields:
+    //   - code: string (required, 2..32), description: string (optional, <= 150) or null
+    //   - type: string (required, enum: percent|fixed|free_shipping), value: number (required, 0..1000)
+    //   - minOrderValue: number (required, 0..10000), maxUses: number (required, 0..1000000), usedCount: number (required, 0..1000000)
+    //   - active: bool (required), fundedBy: string (required, enum: plataforma|restaurante)
+    //   - expiresAt: timestamp (optional) or null, createdAt: timestamp (required), updatedAt: timestamp (required)
+    //
+    // Collection: payouts
+    // Document ID: {payoutId}
+    // Access: Admin or recipient (recipientId == auth UID) read; Admin-only create/update/delete.
+    // Fields:
+    //   - recipientId: string (required, 1..128), recipientName: string (required, 1..120), recipientRole: string (required, enum: restaurante|motoboy)
+    //   - pixKey: string (optional, <= 140) or null, amount: number (required, 0..10000000), ordersCount: number (required, 0..100000)
+    //   - periodLabel: string (required, 1..80), status: string (required, enum: pendente|pago)
+    //   - notes: string (optional, <= 300) or null, paidAt: timestamp (optional) or null
+    //   - createdAt: timestamp (required), updatedAt: timestamp (required), createdBy: string (optional, <= 128) or null
+    //
+    // Collection: payout_requests
+    // Document ID: {payoutId} (auto-generated by Cloud Function requestPayout via Admin SDK)
+    // Access: Admin or requester (requesterUid == auth UID) read; create denied for all clients (server-only);
+    //         delete denied (immutable financial audit trail); Admin-only update restricted to status/adminNote/processedBy/processedAt/updatedAt
+    //         while preserving immutable core fields.
+    // Fields:
+    //   - requesterUid: string (required, 1..128, immutable) - Partner UID
+    //   - requesterRole: string (required, enum: restaurante|motoboy, immutable) - Partner role
+    //   - requesterName: string (required, 1..120, immutable) - Partner display name
+    //   - requesterEmail: string (optional, <= 254, immutable) - Partner email (PII)
+    //   - countryCode: string (required, enum: BR|PT, immutable) - Country code
+    //   - currency: string (required, enum: BRL|EUR, immutable) - Currency code
+    //   - amount: number (required, > 0, immutable) - Requested withdrawal amount
+    //   - payoutMethod: string (required, enum: pix|iban, immutable) - Payout rail
+    //   - payoutDestination: string (required, 1..140, immutable) - PIX key or IBAN (PII)
+    //   - status: string (required, enum: pendente|aprovado|pago|rejeitado) - Processing state
+    //   - note: string (optional, <= 180, immutable) - Partner note
+    //   - adminNote: string (optional, <= 240) or null - Admin moderation note
+    //   - processedBy: string (optional, <= 128) or null - Admin UID/email who processed the request
+    //   - processedAt: timestamp (optional) or null - Processing timestamp
+    //   - createdAt: timestamp (required, immutable) - Request creation timestamp
+    //   - updatedAt: timestamp (required) - Last update timestamp
+    //
+    // Collection: announcements
+    // Document ID: {announcementId}
+    // Access: Authenticated read; Admin-only create/update/delete.
+    // Fields:
+    //   - title: string (required, 1..100), message: string (required, 1..300)
+    //   - targetRole: string (required, enum: todos|cliente|restaurante|motoboy), severity: string (required, enum: info|bonus|alerta)
+    //   - active: bool (required), createdAt: timestamp (required), updatedAt: timestamp (required), createdBy: string (optional, <= 128) or null
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path scoped by userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user has a verified phone number in Firebase Auth token
+    function hasVerifiedPhoneToken() {
+      return isAuthenticated() &&
+        'phone_number' in request.auth.token &&
+        request.auth.token.phone_number is string &&
+        request.auth.token.phone_number.size() > 0;
+    }
+
+    // Check if the authenticated user is a platform administrator (bootstrap emails or admins/{uid} doc)
+    function isAdmin() {
+      return isAuthenticated() && (
+        (request.auth.token.get('email_verified', false) == true &&
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email in ['admin@saborja.com', '582jeffersons@gmail.com']) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Check if a loaded user profile map matches expectedType and is approved (defaults missing legacy approvalStatus to 'aprovado')
+    function isApprovedUserData(userData, expectedType) {
+      return userData.get('accountType', '') == expectedType &&
+        userData.get('approvalStatus', 'aprovado') == 'aprovado';
+    }
+
+    // Check if the authenticated user's profile has expectedType and approvalStatus == 'aprovado' (single exists + single get)
+    function isApprovedAccount(expectedType) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isApprovedUserData(
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data,
+          expectedType
+        );
+    }
+
+    // Check if the authenticated user is an approved restaurant partner
+    function isApprovedRestaurantAccount() {
+      return isApprovedAccount('restaurante');
+    }
+
+    // Check if the authenticated user is an approved motoboy partner
+    function isApprovedMotoboyAccount() {
+      return isApprovedAccount('motoboy');
+    }
+
+    // Verify userId field matches authenticated UID on create
+    function uidUnchanged(field) {
+      return field in request.resource.data &&
+        request.resource.data[field] is string &&
+        request.resource.data[field] == request.auth.uid;
+    }
+
+    // Ensure userId field is not modified on update
+    function uidNotModified(field) {
+      return field in request.resource.data &&
+        field in resource.data &&
+        request.resource.data[field] == resource.data[field];
+    }
+
+    // Validate required fields exist on the resulting document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate the resulting document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate standard email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate optional image reference (empty string, bounded http/https URL, or base64 raster data URI).
+    // Uses O(1) string slicing rather than regex over the entire string to avoid RE2 limits on base64 payloads.
+    function isValidImageRef(val) {
+      return val is string && (
+        val.size() == 0 ||
+        (val.size() > 8 && val.size() <= 2048 && val[0:8] == 'https://') ||
+        (val.size() > 7 && val.size() <= 2048 && val[0:7] == 'http://') ||
+        (val.size() > 23 && val[0:23] == 'data:image/jpeg;base64,') ||
+        (val.size() > 22 && val[0:22] == 'data:image/jpg;base64,') ||
+        (val.size() > 22 && val[0:22] == 'data:image/png;base64,') ||
+        (val.size() > 23 && val[0:23] == 'data:image/webp;base64,')
+      );
+    }
+
+    // Validate a list type and maximum cardinality
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // Validate non-negative numeric value (number bounded against overflow/NaN)
+    function isNonNegativeNumber(val) {
+      return val is number && val >= 0 && val <= 1000000;
+    }
+
+    // Validate optional non-negative numeric value (null or number in 0..1000000)
+    function isOptNonNegative(val) {
+      return val == null || (val is number && val >= 0 && val <= 1000000);
+    }
+
+    // Validate optional bounded numeric value (null or number in minVal..maxVal)
+    function isOptNumberRange(val, minVal, maxVal) {
+      return val == null || (val is number && val >= minVal && val <= maxVal);
+    }
+
+    // Validate optional bounded string value (null or string with size <= maxLen)
+    function isOptString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    // Validate optional country code (null or 'BR' / 'PT')
+    function isOptCountryCode(val) {
+      return val == null || (val is string && val in ['BR', 'PT']);
+    }
+
+    // Validate optional earning modality (null or 'percent' | 'fixed' | 'percent_plus_fixed' | 'free')
+    function isOptFeeMode(val) {
+      return val == null ||
+        (val is string && val in ['percent', 'fixed', 'percent_plus_fixed', 'free']);
+    }
+
+    // Validate required KYC document image (bounded https:// URL <= 2048 or base64 raster data URI <= 220000)
+    function isValidKycImageRef(val) {
+      return val is string && (
+        (val.size() > 8 && val.size() <= 2048 && val[0:8] == 'https://') ||
+        (val.size() > 23 && val.size() <= 220000 && val[0:23] == 'data:image/jpeg;base64,') ||
+        (val.size() > 22 && val.size() <= 220000 && val[0:22] == 'data:image/jpg;base64,') ||
+        (val.size() > 22 && val.size() <= 220000 && val[0:22] == 'data:image/png;base64,') ||
+        (val.size() > 23 && val.size() <= 220000 && val[0:23] == 'data:image/webp;base64,')
+      );
+    }
+
+    // Check if the authenticated user owns the existing document via ownerId
+    function isDocOwner() {
+      return isAuthenticated() &&
+        'ownerId' in resource.data &&
+        resource.data.ownerId is string &&
+        request.auth.uid == resource.data.ownerId;
+    }
+
+    // Ensure specified immutable fields are not modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string type and inclusive length bounds
+    function isValidStringRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate inclusive numeric range (number, rejects NaN/Infinity)
+    function isValidNumberRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // Validate strictly positive numeric range (number, rejects <= 0 and NaN/Infinity)
+    function isValidPositiveNumberRange(val, maxVal) {
+      return val is number && val > 0 && val <= maxVal;
+    }
+
+    // Validate allowed catalog categories (multi-vertical TrazAi delivery + backward-compatible legacy categories)
+    function isValidCategory(category) {
+      return category is string &&
+        category in [
+          'Mercado',
+          'Farmácia',
+          'Bebidas',
+          'Alimentação',
+          'Pet Shop',
+          'Conveniência',
+          'Eletrônicos',
+          'Outros',
+          'Lanches',
+          'Pizza',
+          'Japonesa',
+          'Brasileira',
+          'Doces'
+        ];
+    }
+
+    // Verify referenced restaurant exists and belongs to the authenticated user
+    function ownsRestaurant(restaurantId) {
+      return exists(/databases/$(database)/documents/restaurants/$(restaurantId)) &&
+        get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.ownerId == request.auth.uid;
+    }
+
+    // Validate Firestore document ID string (non-empty, bounded, no path traversal)
+    function isValidDocId(id) {
+      return isValidStringRange(id, 1, 128) &&
+        !id.matches('.*[/].*') &&
+        id != '.' &&
+        id != '..';
+    }
+
+    // Check if the authenticated user is the customer of the existing shared order
+    function isSharedOrderCustomer() {
+      return isAuthenticated() &&
+        'customerId' in resource.data &&
+        resource.data.customerId is string &&
+        resource.data.customerId == request.auth.uid;
+    }
+
+    // Check if the authenticated user is the restaurant owner of the existing shared order
+    function isSharedOrderRestaurantOwner() {
+      return isAuthenticated() &&
+        'restaurantOwnerId' in resource.data &&
+        resource.data.restaurantOwnerId is string &&
+        resource.data.restaurantOwnerId == request.auth.uid;
+    }
+
+    // Check if the authenticated user is the assigned courier of the existing shared order
+    function isSharedOrderCourier() {
+      return isAuthenticated() &&
+        'courierId' in resource.data &&
+        resource.data.courierId is string &&
+        resource.data.courierId == request.auth.uid;
+    }
+
+    // Check if the authenticated user can read a message in orders/{orderId}/messages
+    // (Customer & restaurant owner read all order messages; assigned courier reads ONLY 'motoboy' channel while status == 'a_caminho')
+    function canReadOrderMessageData(orderData) {
+      return ('customerId' in orderData && orderData.customerId == request.auth.uid) ||
+        ('restaurantOwnerId' in orderData && orderData.restaurantOwnerId == request.auth.uid) ||
+        ('courierId' in orderData &&
+          orderData.courierId == request.auth.uid &&
+          orderData.get('status', '') == 'a_caminho' &&
+          resource.data.channel == 'motoboy');
+    }
+
+    function canReadOrderMessage(orderId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/orders/$(orderId)) &&
+        canReadOrderMessageData(get(/databases/$(database)/documents/orders/$(orderId)).data);
+    }
+
+    // Validate chat senderRole matches the authenticated user's participant role on the parent order
+    // (Allows matching role when the same user holds multiple roles for self-testing)
+    function isValidMessageSenderRole(orderData, role) {
+      return (role == 'cliente' &&
+          'customerId' in orderData &&
+          orderData.customerId == request.auth.uid) ||
+        (role == 'restaurante' &&
+          'restaurantOwnerId' in orderData &&
+          orderData.restaurantOwnerId == request.auth.uid) ||
+        (role == 'motoboy' &&
+          'courierId' in orderData &&
+          orderData.courierId == request.auth.uid);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data) {
+      let allowedFields = [
+        'name',
+        'email',
+        'phone',
+        'selectedAddress',
+        'savedAddresses',
+        'favoriteRestaurantIds',
+        'accountType',
+        'vehicle',
+        'vehiclePlate',
+        'pixKey',
+        'fcmToken',
+        'fcmPlatform',
+        'fcmUpdatedAt',
+        'phoneVerified',
+        'isOnline',
+        'lastLat',
+        'lastLng',
+        'lastLocationAt',
+        'countryCode',
+        'taxId',
+        'legalName',
+        'taxRegime',
+        'stateRegistration',
+        'documentsStatus',
+        'documentsRejectionReason',
+        'cnhExpiryDate',
+        'documentsSubmittedAt',
+        'documentsReviewedAt',
+        'documentsReviewedBy',
+        'approvalStatus',
+        'approvalReason',
+        'approvalUpdatedAt',
+        'approvalUpdatedBy',
+        'isAnonymous',
+        'photoUrl',
+        'isPlusMember',
+        'plusExpiresAt',
+        'stripeCustomerId',
+        'plusSubscriptionId',
+        'plusStatus',
+        'plusCancelAtPeriodEnd',
+        'plusUpdatedAt',
+        'referralCode',
+        'referredByCode',
+        'referralBonusBalance',
+        'preferredLanguage',
+        'themeMode',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        'updatedAt' in data && data.updatedAt is timestamp &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254 && (data.email.size() == 0 || isValidEmail(data.email)))) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('selectedAddress' in data) || (data.selectedAddress is string && data.selectedAddress.size() <= 250)) &&
+        (!('savedAddresses' in data) || isValidList(data.savedAddresses, 15)) &&
+        (!('favoriteRestaurantIds' in data) || isValidList(data.favoriteRestaurantIds, 100)) &&
+        (!('accountType' in data) || (data.accountType is string && data.accountType in ['cliente', 'restaurante', 'motoboy'])) &&
+        (!('vehicle' in data) || data.vehicle == null || (data.vehicle is string && data.vehicle.size() <= 80)) &&
+        (!('vehiclePlate' in data) || data.vehiclePlate == null || (data.vehiclePlate is string && data.vehiclePlate.size() <= 16)) &&
+        isOptString(data.get('pixKey', null), 140) &&
+        isOptString(data.get('fcmToken', null), 512) &&
+        isOptString(data.get('fcmPlatform', null), 32) &&
+        (data.get('fcmUpdatedAt', null) == null || data.fcmUpdatedAt is timestamp) &&
+        (data.get('phoneVerified', null) == null || data.phoneVerified is bool) &&
+        (!('isOnline' in data) || data.isOnline == null || data.isOnline is bool) &&
+        isOptNumberRange(data.get('lastLat', null), -90, 90) &&
+        isOptNumberRange(data.get('lastLng', null), -180, 180) &&
+        (data.get('lastLocationAt', null) == null || data.lastLocationAt is timestamp) &&
+        isOptCountryCode(data.get('countryCode', null)) &&
+        isOptString(data.get('taxId', null), 30) &&
+        isOptString(data.get('legalName', null), 140) &&
+        isOptString(data.get('taxRegime', null), 80) &&
+        isOptString(data.get('stateRegistration', null), 40) &&
+        (data.get('documentsStatus', null) == null || (data.documentsStatus is string && data.documentsStatus in ['pendente_envio', 'em_analise', 'aprovado', 'reprovado'])) &&
+        isOptString(data.get('documentsRejectionReason', null), 300) &&
+        isOptString(data.get('cnhExpiryDate', null), 20) &&
+        (data.get('documentsSubmittedAt', null) == null || data.documentsSubmittedAt is timestamp) &&
+        (data.get('documentsReviewedAt', null) == null || data.documentsReviewedAt is timestamp) &&
+        isOptString(data.get('documentsReviewedBy', null), 128) &&
+        (!('approvalStatus' in data) || data.approvalStatus == null || (data.approvalStatus is string && data.approvalStatus in ['aprovado', 'pendente', 'recusado', 'suspenso'])) &&
+        (!('approvalReason' in data) || data.approvalReason == null || (data.approvalReason is string && data.approvalReason.size() <= 300)) &&
+        (!('approvalUpdatedAt' in data) || data.approvalUpdatedAt == null || data.approvalUpdatedAt is timestamp) &&
+        (!('approvalUpdatedBy' in data) || data.approvalUpdatedBy == null || (data.approvalUpdatedBy is string && data.approvalUpdatedBy.size() <= 128)) &&
+        (!('isAnonymous' in data) || data.isAnonymous is bool) &&
+        (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 300000 && isValidImageRef(data.photoUrl))) &&
+        (data.get('isPlusMember', null) == null || data.isPlusMember is bool) &&
+        (data.get('plusExpiresAt', null) == null || data.plusExpiresAt is timestamp) &&
+        isOptString(data.get('stripeCustomerId', null), 128) &&
+        isOptString(data.get('plusSubscriptionId', null), 128) &&
+        isOptString(data.get('plusStatus', null), 40) &&
+        (data.get('plusCancelAtPeriodEnd', null) == null || data.plusCancelAtPeriodEnd is bool) &&
+        (data.get('plusUpdatedAt', null) == null || data.plusUpdatedAt is timestamp) &&
+        isOptString(data.get('referralCode', null), 24) &&
+        isOptString(data.get('referredByCode', null), 24) &&
+        isOptNumberRange(data.get('referralBonusBalance', null), 0, 5000) &&
+        (data.get('preferredLanguage', null) == null || (data.preferredLanguage is string && data.preferredLanguage in ['pt-BR', 'pt-PT', 'en'])) &&
+        (data.get('themeMode', null) == null || (data.themeMode is string && data.themeMode in ['light', 'dark', 'system'])) &&
+        (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidUserCreate() {
+      let data = request.resource.data;
+      let isPartner = 'accountType' in data && data.accountType in ['restaurante', 'motoboy'];
+      return isValidUser(data) &&
+        data.get('isPlusMember', false) == false &&
+        data.get('plusExpiresAt', null) == null &&
+        !data.keys().hasAny([
+          'stripeCustomerId',
+          'plusSubscriptionId',
+          'plusStatus',
+          'plusCancelAtPeriodEnd',
+          'plusUpdatedAt'
+        ]) &&
+        (data.get('phoneVerified', null) != true || hasVerifiedPhoneToken()) &&
+        data.get('referralBonusBalance', 0) == 0 &&
+        (!('approvalReason' in data) || data.approvalReason == null) &&
+        (!('approvalUpdatedAt' in data) || data.approvalUpdatedAt == null) &&
+        (!('approvalUpdatedBy' in data) || data.approvalUpdatedBy == null) &&
+        (data.get('documentsStatus', null) == null || data.documentsStatus in ['pendente_envio', 'em_analise']) &&
+        data.get('documentsRejectionReason', null) == null &&
+        data.get('documentsReviewedAt', null) == null &&
+        data.get('documentsReviewedBy', null) == null &&
+        (
+          (isPartner && 'approvalStatus' in data && data.approvalStatus == 'pendente') ||
+          (!isPartner && (!('approvalStatus' in data) || data.approvalStatus == null || data.approvalStatus == 'aprovado'))
+        );
+    }
+
+    function isValidUserUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return isValidUser(data) &&
+        !affected.hasAny([
+          'isPlusMember',
+          'plusExpiresAt',
+          'stripeCustomerId',
+          'plusSubscriptionId',
+          'plusStatus',
+          'plusCancelAtPeriodEnd',
+          'plusUpdatedAt',
+          'referralBonusBalance',
+          'referralCode',
+          'referredByCode',
+          'approvalStatus',
+          'approvalReason',
+          'approvalUpdatedAt',
+          'approvalUpdatedBy',
+          'documentsReviewedAt',
+          'documentsReviewedBy'
+        ]) &&
+        (
+          !affected.hasAny(['phoneVerified']) ||
+          data.get('phoneVerified', null) != true ||
+          hasVerifiedPhoneToken()
+        ) &&
+        (
+          !affected.hasAny(['documentsStatus']) ||
+          ('documentsStatus' in data && data.documentsStatus == 'em_analise')
+        ) &&
+        (
+          !affected.hasAny(['documentsRejectionReason']) ||
+          (data.get('documentsStatus', null) == 'em_analise' &&
+            (data.get('documentsRejectionReason', null) == null || data.documentsRejectionReason == ''))
+        ) &&
+        (!('createdAt' in resource.data) ||
+          ('createdAt' in data &&
+            data.createdAt == resource.data.createdAt)) &&
+        (
+          (!('accountType' in resource.data) &&
+            (!('accountType' in data) || data.accountType == 'cliente')) ||
+          ('accountType' in resource.data &&
+            'accountType' in data &&
+            data.accountType == resource.data.accountType)
+        );
+    }
+
+    function isValidAdminUserApprovalUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return affected.hasOnly([
+          'approvalStatus',
+          'approvalReason',
+          'approvalUpdatedAt',
+          'approvalUpdatedBy',
+          'documentsStatus',
+          'documentsRejectionReason',
+          'documentsReviewedAt',
+          'documentsReviewedBy',
+          'cnhExpiryDate',
+          'documentsSubmittedAt',
+          'isOnline',
+          'isPlusMember',
+          'plusExpiresAt',
+          'stripeCustomerId',
+          'plusSubscriptionId',
+          'plusStatus',
+          'plusCancelAtPeriodEnd',
+          'plusUpdatedAt',
+          'phoneVerified',
+          'referralCode',
+          'referredByCode',
+          'referralBonusBalance',
+          'preferredLanguage',
+          'themeMode',
+          'updatedAt'
+        ]) &&
+        affected.hasAll(['updatedAt']) &&
+        affected.hasAny([
+          'approvalStatus',
+          'documentsStatus',
+          'isOnline',
+          'cnhExpiryDate',
+          'isPlusMember',
+          'plusExpiresAt',
+          'stripeCustomerId',
+          'plusSubscriptionId',
+          'plusStatus',
+          'plusCancelAtPeriodEnd',
+          'plusUpdatedAt',
+          'phoneVerified',
+          'referralCode',
+          'referredByCode',
+          'referralBonusBalance',
+          'preferredLanguage',
+          'themeMode'
+        ]) &&
+        (
+          !affected.hasAny(['approvalStatus']) ||
+          ('approvalStatus' in data &&
+            data.approvalStatus is string &&
+            data.approvalStatus in ['aprovado', 'pendente', 'recusado', 'suspenso'])
+        ) &&
+        (!affected.hasAny(['approvalReason']) || isOptString(data.get('approvalReason', null), 300)) &&
+        (!affected.hasAny(['approvalUpdatedAt']) || data.get('approvalUpdatedAt', null) == null || data.approvalUpdatedAt is timestamp) &&
+        (!affected.hasAny(['approvalUpdatedBy']) || isOptString(data.get('approvalUpdatedBy', null), 128)) &&
+        (
+          !affected.hasAny(['documentsStatus']) ||
+          ('documentsStatus' in data &&
+            data.documentsStatus is string &&
+            data.documentsStatus in ['pendente_envio', 'em_analise', 'aprovado', 'reprovado'])
+        ) &&
+        (!affected.hasAny(['documentsRejectionReason']) || isOptString(data.get('documentsRejectionReason', null), 300)) &&
+        (!affected.hasAny(['documentsReviewedAt']) || data.get('documentsReviewedAt', null) == null || data.documentsReviewedAt is timestamp) &&
+        (!affected.hasAny(['documentsReviewedBy']) || isOptString(data.get('documentsReviewedBy', null), 128)) &&
+        (!affected.hasAny(['cnhExpiryDate']) || isOptString(data.get('cnhExpiryDate', null), 20)) &&
+        (!affected.hasAny(['documentsSubmittedAt']) || data.get('documentsSubmittedAt', null) == null || data.documentsSubmittedAt is timestamp) &&
+        (!affected.hasAny(['isOnline']) || data.get('isOnline', null) == null || data.isOnline is bool) &&
+        (!affected.hasAny(['isPlusMember']) || data.get('isPlusMember', null) == null || data.isPlusMember is bool) &&
+        (!affected.hasAny(['plusExpiresAt']) || data.get('plusExpiresAt', null) == null || data.plusExpiresAt is timestamp) &&
+        (!affected.hasAny(['stripeCustomerId']) || isOptString(data.get('stripeCustomerId', null), 128)) &&
+        (!affected.hasAny(['plusSubscriptionId']) || isOptString(data.get('plusSubscriptionId', null), 128)) &&
+        (!affected.hasAny(['plusStatus']) || isOptString(data.get('plusStatus', null), 40)) &&
+        (!affected.hasAny(['plusCancelAtPeriodEnd']) || data.get('plusCancelAtPeriodEnd', null) == null || data.plusCancelAtPeriodEnd is bool) &&
+        (!affected.hasAny(['plusUpdatedAt']) || data.get('plusUpdatedAt', null) == null || data.plusUpdatedAt is timestamp) &&
+        (!affected.hasAny(['phoneVerified']) || data.get('phoneVerified', null) == null || data.phoneVerified is bool) &&
+        (!affected.hasAny(['referralCode']) || isOptString(data.get('referralCode', null), 24)) &&
+        (!affected.hasAny(['referredByCode']) || isOptString(data.get('referredByCode', null), 24)) &&
+        (!affected.hasAny(['referralBonusBalance']) || isOptNumberRange(data.get('referralBonusBalance', null), 0, 5000)) &&
+        (!affected.hasAny(['preferredLanguage']) || data.get('preferredLanguage', null) == null || (data.preferredLanguage is string && data.preferredLanguage in ['pt-BR', 'pt-PT', 'en'])) &&
+        (!affected.hasAny(['themeMode']) || data.get('themeMode', null) == null || (data.themeMode is string && data.themeMode in ['light', 'dark', 'system'])) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidKycDocuments(userId) {
+      let data = request.resource.data;
+      let keys = data.keys();
+      return keys.hasOnly([
+          'uid', 'countryCode', 'fullName', 'nationalTaxId',
+          'identityDocNumber', 'driverLicenseNumber', 'driverLicenseCategory',
+          'driverLicenseExpiry', 'vehiclePlate',
+          'cnhFrontImage', 'cnhBackOrRgImage', 'selfieWithDocImage', 'vehicleDocImage',
+          'lgpdConsent', 'submittedAt', 'updatedAt'
+        ]) &&
+        keys.hasAll([
+          'uid', 'countryCode', 'fullName', 'nationalTaxId',
+          'driverLicenseNumber', 'driverLicenseCategory', 'driverLicenseExpiry',
+          'cnhFrontImage', 'cnhBackOrRgImage', 'selfieWithDocImage', 'vehicleDocImage',
+          'lgpdConsent', 'submittedAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.countryCode in ['BR', 'PT'] &&
+        isValidStringRange(data.fullName, 2, 120) &&
+        isValidStringRange(data.nationalTaxId, 5, 30) &&
+        isOptString(data.get('identityDocNumber', null), 40) &&
+        isValidStringRange(data.driverLicenseNumber, 5, 30) &&
+        data.driverLicenseCategory in ['A', 'AB', 'AC', 'AD', 'AE', 'AM', 'A1', 'A2', 'B'] &&
+        isValidStringRange(data.driverLicenseExpiry, 4, 20) &&
+        isOptString(data.get('vehiclePlate', null), 16) &&
+        isValidKycImageRef(data.cnhFrontImage) &&
+        isValidKycImageRef(data.cnhBackOrRgImage) &&
+        isValidKycImageRef(data.selfieWithDocImage) &&
+        isValidKycImageRef(data.vehicleDocImage) &&
+        data.lgpdConsent == true &&
+        data.submittedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data, userId) {
+      let allowedFields = [
+        'userId',
+        'address',
+        'items',
+        'subtotal',
+        'discount',
+        'total',
+        'couponCode',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'userId',
+        'address',
+        'items',
+        'subtotal',
+        'discount',
+        'total',
+        'status',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
+        data.userId is string && data.userId == userId &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 250 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+        isNonNegativeNumber(data.subtotal) &&
+        isNonNegativeNumber(data.discount) &&
+        isNonNegativeNumber(data.total) &&
+        (!('couponCode' in data) || data.couponCode == null || (data.couponCode is string && data.couponCode.size() <= 40)) &&
+        data.status in ['confirmado', 'cancelado'] &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidOrderCreate(userId) {
+      return isValidOrder(request.resource.data, userId) &&
+        uidUnchanged('userId') &&
+        request.resource.data.status == 'confirmado';
+    }
+
+    function isValidOrderUpdate(userId) {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return isValidOrder(request.resource.data, userId) &&
+        uidNotModified('userId') &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        resource.data.status == 'confirmado' &&
+        request.resource.data.status == 'cancelado' &&
+        affected.hasOnly(['status', 'updatedAt']) &&
+        (!affected.hasAny(['updatedAt']) ||
+          ('updatedAt' in request.resource.data && request.resource.data.updatedAt is timestamp));
+    }
+
+    function isValidRestaurant(data) {
+      let allowedFields = [
+        'ownerId',
+        'name',
+        'category',
+        'description',
+        'address',
+        'deliveryTime',
+        'deliveryFee',
+        'distance',
+        'promoTag',
+        'rating',
+        'logoUrl',
+        'latitude',
+        'longitude',
+        'isOpen',
+        'openingHours',
+        'cashbackPercent',
+        'autoScheduleEnabled',
+        'weeklySchedule',
+        'countryCode',
+        'taxId',
+        'legalName',
+        'taxRegime',
+        'stateRegistration',
+        'approvalStatus',
+        'approvalReason',
+        'approvalUpdatedAt',
+        'approvalUpdatedBy',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'ownerId',
+        'name',
+        'category',
+        'description',
+        'address',
+        'deliveryTime',
+        'deliveryFee',
+        'distance',
+        'promoTag',
+        'rating',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
+        isValidStringRange(data.ownerId, 1, 128) &&
+        isValidStringRange(data.name, 1, 100) &&
+        isValidCategory(data.category) &&
+        isValidStringRange(data.description, 0, 300) &&
+        isValidStringRange(data.address, 1, 250) &&
+        isValidStringRange(data.deliveryTime, 1, 40) &&
+        isValidNumberRange(data.deliveryFee, 0, 500) &&
+        isValidStringRange(data.distance, 1, 30) &&
+        isValidStringRange(data.promoTag, 0, 40) &&
+        isValidNumberRange(data.rating, 0, 5) &&
+        (!('logoUrl' in data) || data.logoUrl == null || (data.logoUrl is string && data.logoUrl.size() <= 350000 && isValidImageRef(data.logoUrl))) &&
+        (!('latitude' in data) || data.latitude == null || isValidNumberRange(data.latitude, -90, 90)) &&
+        (!('longitude' in data) || data.longitude == null || isValidNumberRange(data.longitude, -180, 180)) &&
+        (data.get('isOpen', null) == null || data.isOpen is bool) &&
+        isOptString(data.get('openingHours', null), 80) &&
+        isOptNumberRange(data.get('cashbackPercent', null), 0, 30) &&
+        (data.get('autoScheduleEnabled', null) == null || data.autoScheduleEnabled is bool) &&
+        (data.get('weeklySchedule', null) == null ||
+          (data.weeklySchedule is map &&
+            data.weeklySchedule.size() <= 7 &&
+            data.weeklySchedule.keys().hasOnly(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']))) &&
+        isOptCountryCode(data.get('countryCode', null)) &&
+        isOptString(data.get('taxId', null), 30) &&
+        isOptString(data.get('legalName', null), 140) &&
+        isOptString(data.get('taxRegime', null), 80) &&
+        isOptString(data.get('stateRegistration', null), 40) &&
+        (!('approvalStatus' in data) || data.approvalStatus == null || (data.approvalStatus is string && data.approvalStatus in ['aprovado', 'pendente', 'recusado', 'suspenso'])) &&
+        (!('approvalReason' in data) || data.approvalReason == null || isValidStringRange(data.approvalReason, 0, 300)) &&
+        (!('approvalUpdatedAt' in data) || data.approvalUpdatedAt == null || data.approvalUpdatedAt is timestamp) &&
+        (!('approvalUpdatedBy' in data) || data.approvalUpdatedBy == null || isValidStringRange(data.approvalUpdatedBy, 0, 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRestaurantCreate() {
+      let data = request.resource.data;
+      return isValidRestaurant(data) &&
+        uidUnchanged('ownerId') &&
+        (!('approvalStatus' in data) || data.approvalStatus == null || data.approvalStatus == 'aprovado') &&
+        (!('approvalReason' in data) || data.approvalReason == null) &&
+        (!('approvalUpdatedAt' in data) || data.approvalUpdatedAt == null) &&
+        (!('approvalUpdatedBy' in data) || data.approvalUpdatedBy == null);
+    }
+
+    function isValidRestaurantUpdate() {
+      return isValidRestaurant(request.resource.data) &&
+        uidNotModified('ownerId') &&
+        areImmutableFieldsUnchanged([
+          'ownerId',
+          'createdAt',
+          'approvalStatus',
+          'approvalReason',
+          'approvalUpdatedAt',
+          'approvalUpdatedBy'
+        ]) &&
+        'createdAt' in resource.data &&
+        request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function isValidAdminRestaurantModerationUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return affected.hasOnly([
+          'approvalStatus',
+          'approvalReason',
+          'approvalUpdatedAt',
+          'approvalUpdatedBy',
+          'updatedAt'
+        ]) &&
+        affected.hasAll(['approvalStatus', 'updatedAt']) &&
+        'approvalStatus' in data &&
+        data.approvalStatus is string &&
+        data.approvalStatus in ['aprovado', 'pendente', 'recusado', 'suspenso'] &&
+        (!('approvalReason' in data) || data.approvalReason == null || isValidStringRange(data.approvalReason, 0, 300)) &&
+        (!('approvalUpdatedAt' in data) || data.approvalUpdatedAt == null || data.approvalUpdatedAt is timestamp) &&
+        (!('approvalUpdatedBy' in data) || data.approvalUpdatedBy == null || isValidStringRange(data.approvalUpdatedBy, 0, 128)) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDish(data) {
+      let allowedFields = [
+        'ownerId',
+        'restaurantId',
+        'restaurantName',
+        'name',
+        'description',
+        'category',
+        'price',
+        'prepTime',
+        'rating',
+        'available',
+        'imageUrl',
+        'options',
+        'optionGroups',
+        'stockQuantity',
+        'originalPrice',
+        'isFlashDeal',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'ownerId',
+        'restaurantId',
+        'restaurantName',
+        'name',
+        'description',
+        'category',
+        'price',
+        'prepTime',
+        'rating',
+        'available',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
+        isValidStringRange(data.ownerId, 1, 128) &&
+        isValidStringRange(data.restaurantId, 1, 128) &&
+        !data.restaurantId.matches('.*[/].*') &&
+        data.restaurantId != '.' &&
+        data.restaurantId != '..' &&
+        isValidStringRange(data.restaurantName, 1, 100) &&
+        isValidStringRange(data.name, 1, 100) &&
+        isValidStringRange(data.description, 0, 300) &&
+        isValidCategory(data.category) &&
+        isValidPositiveNumberRange(data.price, 10000) &&
+        isValidStringRange(data.prepTime, 1, 40) &&
+        isValidNumberRange(data.rating, 0, 5) &&
+        data.available is bool &&
+        (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() <= 400000 && isValidImageRef(data.imageUrl))) &&
+        (data.get('options', null) == null || isValidList(data.options, 30)) &&
+        (data.get('optionGroups', null) == null || isValidList(data.optionGroups, 15)) &&
+        (data.get('stockQuantity', null) == null || (data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 99999)) &&
+        isOptNumberRange(data.get('originalPrice', null), 0, 100000) &&
+        (data.get('isFlashDeal', null) == null || data.isFlashDeal is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDishCreate() {
+      return isValidDish(request.resource.data) &&
+        uidUnchanged('ownerId') &&
+        ownsRestaurant(request.resource.data.restaurantId);
+    }
+
+    function isValidDishUpdate() {
+      return isValidDish(request.resource.data) &&
+        uidNotModified('ownerId') &&
+        areImmutableFieldsUnchanged(['ownerId', 'restaurantId', 'createdAt']) &&
+        'restaurantId' in resource.data &&
+        request.resource.data.restaurantId == resource.data.restaurantId &&
+        'createdAt' in resource.data &&
+        request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    // Streamlined external / on-demand courier dispatch create validator (Chamar Motoboy Avulso by approved restaurant)
+    function isValidExternalDispatchCreate() {
+      let data = request.resource.data;
+      let keys = data.keys();
+      return keys.hasOnly([
+          'customerId', 'customerName', 'customerAddress', 'customerPhone',
+          'restaurantId', 'restaurantName', 'restaurantOwnerId',
+          'items', 'subtotal', 'deliveryFee', 'discount', 'total',
+          'couponCode', 'paymentMethod', 'paymentStatus', 'paymentDetails',
+          'notes', 'status', 'rejectionReason', 'rating', 'courierRating',
+          'positiveTags', 'negativeTags', 'courierTags', 'reviewComment', 'ratedAt',
+          'destinationLat', 'destinationLng', 'distanceKm',
+          'customerPlatformFee', 'restaurantPlatformFee', 'courierPlatformFee',
+          'platformTotalRevenue', 'restaurantNetPayout', 'courierNetPayout',
+          'courierTip', 'cashbackEarned', 'cashbackUsed', 'declinedCourierIds',
+          'deliveryCode', 'countryCode', 'isExternalDispatch',
+          'scheduledFor', 'scheduledWindow', 'isPlusOrder',
+          'createdAt', 'updatedAt'
+        ]) &&
+        keys.hasAll([
+          'customerId', 'customerName', 'customerAddress',
+          'restaurantId', 'restaurantName', 'restaurantOwnerId',
+          'items', 'subtotal', 'deliveryFee', 'discount', 'total',
+          'paymentMethod', 'paymentStatus', 'paymentDetails',
+          'notes', 'status', 'deliveryCode', 'isExternalDispatch',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.isExternalDispatch == true &&
+        data.get('cashbackEarned', 0) == 0 &&
+        data.get('cashbackUsed', 0) == 0 &&
+        data.get('isPlusOrder', false) == false &&
+        data.restaurantOwnerId == request.auth.uid &&
+        data.customerId == request.auth.uid &&
+        isValidDocId(data.restaurantId) &&
+        exists(/databases/$(database)/documents/restaurants/$(data.restaurantId)) &&
+        get(/databases/$(database)/documents/restaurants/$(data.restaurantId)).data.ownerId == request.auth.uid &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerAddress is string && data.customerAddress.size() >= 1 && data.customerAddress.size() <= 250 &&
+        isOptString(data.get('customerPhone', null), 30) &&
+        data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 100 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+        isNonNegativeNumber(data.subtotal) &&
+        isValidNumberRange(data.deliveryFee, 0, 500) &&
+        isNonNegativeNumber(data.discount) &&
+        isNonNegativeNumber(data.total) &&
+        data.paymentMethod in ['pix', 'mbway', 'multibanco', 'cartao_credito', 'cartao_debito', 'dinheiro'] &&
+        data.paymentStatus in ['pago', 'pendente_entrega'] &&
+        data.paymentDetails is string && data.paymentDetails.size() <= 120 &&
+        data.notes is string && data.notes.size() <= 250 &&
+        data.status == 'pronto_para_entrega' &&
+        data.deliveryCode is string &&
+        data.deliveryCode.matches('^[0-9]{4}$') &&
+        data.get('rejectionReason', null) == null &&
+        data.get('rating', null) == null &&
+        data.get('courierRating', null) == null &&
+        data.get('positiveTags', null) == null &&
+        data.get('negativeTags', null) == null &&
+        data.get('courierTags', null) == null &&
+        data.get('reviewComment', null) == null &&
+        data.get('ratedAt', null) == null &&
+        isOptString(data.get('couponCode', null), 40) &&
+        isOptNumberRange(data.get('destinationLat', null), -90, 90) &&
+        isOptNumberRange(data.get('destinationLng', null), -180, 180) &&
+        isOptNumberRange(data.get('distanceKm', null), 0, 500) &&
+        isOptNonNegative(data.get('customerPlatformFee', null)) &&
+        isOptNonNegative(data.get('restaurantPlatformFee', null)) &&
+        isOptNonNegative(data.get('courierPlatformFee', null)) &&
+        isOptNonNegative(data.get('platformTotalRevenue', null)) &&
+        isOptNonNegative(data.get('restaurantNetPayout', null)) &&
+        isOptNonNegative(data.get('courierNetPayout', null)) &&
+        isOptNumberRange(data.get('courierTip', null), 0, 500) &&
+        isOptNumberRange(data.get('cashbackEarned', null), 0, 500) &&
+        isOptNumberRange(data.get('cashbackUsed', null), 0, 10000) &&
+        (data.get('declinedCourierIds', null) == null || (data.declinedCourierIds is list && data.declinedCourierIds.size() == 0)) &&
+        isOptCountryCode(data.get('countryCode', null)) &&
+        (data.get('scheduledFor', null) == null || data.scheduledFor is timestamp) &&
+        isOptString(data.get('scheduledWindow', null), 60) &&
+        (data.get('isPlusOrder', null) == null || data.isPlusOrder is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRestaurantOrderStatusTransition(prevStatus, nextStatus) {
+      return (prevStatus == 'aguardando_restaurante' && nextStatus in ['aceito', 'recusado']) ||
+        (prevStatus == 'aceito' && nextStatus == 'preparando') ||
+        (prevStatus == 'preparando' && nextStatus in ['pronto_para_entrega', 'a_caminho']) ||
+        (prevStatus == 'pronto_para_entrega' && nextStatus == 'a_caminho') ||
+        (prevStatus == 'a_caminho' && nextStatus == 'entregue');
+    }
+
+    // Path A: Customer cancels an order while still waiting for restaurant acceptance
+    // (Caller role and status precondition checked in allow update; affected.hasOnly locks all other fields)
+    function isValidCustomerCancelUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return resource.data.status == 'aguardando_restaurante' &&
+        affected.hasOnly(['status', 'paymentStatus', 'updatedAt']) &&
+        'status' in data &&
+        data.status == 'cancelado' &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp &&
+        (
+          !affected.hasAny(['paymentStatus']) ||
+          ('paymentStatus' in data &&
+            resource.data.paymentStatus == 'pago' &&
+            data.paymentStatus == 'reembolso_pendente')
+        );
+    }
+
+    // Path B: Customer submits a one-time structured rating & feedback after delivery
+    // (Caller role and status precondition checked in allow update; affected.hasOnly locks all other fields)
+    function isValidCustomerRatingUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return resource.data.status == 'entregue' &&
+        !('rating' in resource.data && resource.data.rating != null) &&
+        affected.hasOnly([
+          'rating',
+          'courierRating',
+          'courierTip',
+          'positiveTags',
+          'negativeTags',
+          'courierTags',
+          'reviewComment',
+          'ratedAt',
+          'updatedAt'
+        ]) &&
+        affected.hasAll(['rating', 'updatedAt']) &&
+        'rating' in data &&
+        isValidNumberRange(data.rating, 1, 5) &&
+        (!('courierRating' in data) || data.courierRating == null || isValidNumberRange(data.courierRating, 1, 5)) &&
+        isOptNumberRange(data.get('courierTip', null), 0, 500) &&
+        (!('positiveTags' in data) || data.positiveTags == null || isValidList(data.positiveTags, 12)) &&
+        (!('negativeTags' in data) || data.negativeTags == null || isValidList(data.negativeTags, 12)) &&
+        (!('courierTags' in data) || data.courierTags == null || isValidList(data.courierTags, 12)) &&
+        (!('reviewComment' in data) ||
+          data.reviewComment == null ||
+          isValidStringRange(data.reviewComment, 0, 300)) &&
+        (!('ratedAt' in data) || data.ratedAt == null || data.ratedAt is timestamp) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp;
+    }
+
+    // Path C: Restaurant owner advances the order workflow status
+    // (Caller role checked in allow update; affected.hasOnly locks all other fields)
+    function isValidRestaurantStatusUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      let prevStatus = resource.data.status;
+      return affected.hasOnly(['status', 'rejectionReason', 'paymentStatus', 'deliveryCode', 'updatedAt']) &&
+        affected.hasAll(['status', 'updatedAt']) &&
+        'status' in data &&
+        data.status is string &&
+        isValidRestaurantOrderStatusTransition(prevStatus, data.status) &&
+        (
+          !affected.hasAny(['rejectionReason']) ||
+          (data.status == 'recusado' &&
+            (!('rejectionReason' in data) ||
+              data.rejectionReason == null ||
+              isValidStringRange(data.rejectionReason, 0, 200)))
+        ) &&
+        (
+          !affected.hasAny(['deliveryCode']) ||
+          (prevStatus == 'aguardando_restaurante' &&
+            data.status == 'aceito' &&
+            'deliveryCode' in data &&
+            data.deliveryCode is string &&
+            data.deliveryCode.matches('^[0-9]{4}$'))
+        ) &&
+        (
+          !affected.hasAny(['paymentStatus']) ||
+          ('paymentStatus' in data && (
+            (data.status == 'recusado' &&
+              resource.data.paymentStatus == 'pago' &&
+              data.paymentStatus == 'reembolso_pendente') ||
+            (data.status == 'entregue' &&
+              resource.data.paymentStatus == 'pendente_entrega' &&
+              data.paymentStatus == 'pago')
+          ))
+        ) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp;
+    }
+
+    // Path D: Motoboy accepts a ready-for-delivery order and takes it on the way
+    // (Caller role and status/unassigned preconditions checked in allow update; affected.hasOnly locks all other fields)
+    function isValidMotoboyAcceptUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return resource.data.status == 'pronto_para_entrega' &&
+        (!('courierId' in resource.data) || resource.data.courierId == null) &&
+        affected.hasOnly([
+          'courierId',
+          'courierName',
+          'courierVehicle',
+          'courierLat',
+          'courierLng',
+          'courierUpdatedAt',
+          'status',
+          'updatedAt'
+        ]) &&
+        affected.hasAll(['courierId', 'courierName', 'status', 'updatedAt']) &&
+        'courierId' in data &&
+        data.courierId == request.auth.uid &&
+        'courierName' in data &&
+        isValidStringRange(data.courierName, 0, 120) &&
+        (!('courierVehicle' in data) || data.courierVehicle == null || isValidStringRange(data.courierVehicle, 0, 80)) &&
+        (!('courierLat' in data) || data.courierLat == null || isValidNumberRange(data.courierLat, -90, 90)) &&
+        (!('courierLng' in data) || data.courierLng == null || isValidNumberRange(data.courierLng, -180, 180)) &&
+        (!('courierUpdatedAt' in data) || data.courierUpdatedAt == null || data.courierUpdatedAt is timestamp) &&
+        'status' in data &&
+        data.status == 'a_caminho' &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp;
+    }
+
+    // Path E: Assigned motoboy updates live GPS coordinates while delivery is on the way
+    // (Caller role and status precondition checked in allow update; affected.hasOnly locks all other fields)
+    function isValidMotoboyLocationUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return resource.data.status == 'a_caminho' &&
+        affected.hasOnly(['courierLat', 'courierLng', 'courierUpdatedAt', 'updatedAt']) &&
+        affected.hasAll(['updatedAt']) &&
+        affected.hasAny(['courierLat', 'courierLng', 'courierUpdatedAt']) &&
+        'courierLat' in data &&
+        'courierLng' in data &&
+        isValidNumberRange(data.courierLat, -90, 90) &&
+        isValidNumberRange(data.courierLng, -180, 180) &&
+        (!('courierUpdatedAt' in data) || data.courierUpdatedAt == null || data.courierUpdatedAt is timestamp) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp;
+    }
+
+    // Path F: Assigned motoboy marks an on-the-way order as delivered
+    // (Caller role and status precondition checked in allow update; affected.hasOnly locks all other fields)
+    function isValidMotoboyDeliverUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return resource.data.status == 'a_caminho' &&
+        affected.hasOnly(['status', 'paymentStatus', 'deliveryCodeConfirmed', 'deliveryProofImage', 'updatedAt']) &&
+        affected.hasAll(['status', 'updatedAt']) &&
+        'status' in data &&
+        data.status == 'entregue' &&
+        (
+          resource.data.get('deliveryCode', null) == null ||
+          ('deliveryCodeConfirmed' in data &&
+            data.deliveryCodeConfirmed is string &&
+            data.deliveryCodeConfirmed == resource.data.deliveryCode)
+        ) &&
+        (
+          !affected.hasAny(['deliveryCodeConfirmed']) ||
+          ('deliveryCodeConfirmed' in data &&
+            data.deliveryCodeConfirmed is string &&
+            data.deliveryCodeConfirmed.matches('^[0-9]{4}$'))
+        ) &&
+        (
+          !affected.hasAny(['deliveryProofImage']) ||
+          data.get('deliveryProofImage', null) == null ||
+          isValidKycImageRef(data.deliveryProofImage)
+        ) &&
+        (
+          !affected.hasAny(['paymentStatus']) ||
+          ('paymentStatus' in data &&
+            resource.data.paymentStatus == 'pendente_entrega' &&
+            data.paymentStatus == 'pago')
+        ) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp;
+    }
+
+    // Path G: Approved motoboy declines a ready-for-delivery offer (smart proximity queue)
+    function isValidMotoboyDeclineUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      let prevDeclined = resource.data.get('declinedCourierIds', []);
+      return resource.data.status == 'pronto_para_entrega' &&
+        (!('courierId' in resource.data) || resource.data.courierId == null) &&
+        affected.hasOnly(['declinedCourierIds', 'updatedAt']) &&
+        affected.hasAll(['updatedAt']) &&
+        'declinedCourierIds' in data &&
+        data.declinedCourierIds is list &&
+        data.declinedCourierIds.size() <= 100 &&
+        request.auth.uid in data.declinedCourierIds &&
+        (prevDeclined == null || data.declinedCourierIds.hasAll(prevDeclined)) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp;
+    }
+
+    // Path H: Platform admin intervention on an order (force status, refund, cancel, reassign/unassign courier)
+    function isValidAdminOrderInterventionUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return affected.hasOnly([
+          'status',
+          'paymentStatus',
+          'rejectionReason',
+          'courierId',
+          'courierName',
+          'courierVehicle',
+          'updatedAt'
+        ]) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp &&
+        (
+          !affected.hasAny(['status']) ||
+          ('status' in data &&
+            data.status in [
+              'aguardando_restaurante',
+              'aceito',
+              'preparando',
+              'pronto_para_entrega',
+              'a_caminho',
+              'entregue',
+              'recusado',
+              'cancelado'
+            ])
+        ) &&
+        (
+          !affected.hasAny(['paymentStatus']) ||
+          ('paymentStatus' in data &&
+            data.paymentStatus in ['pago', 'pendente_entrega', 'reembolsado', 'reembolso_pendente'])
+        ) &&
+        (!affected.hasAny(['rejectionReason']) || isOptString(data.get('rejectionReason', null), 200)) &&
+        (!affected.hasAny(['courierId']) || (data.get('courierId', null) == null || isValidStringRange(data.courierId, 1, 128))) &&
+        (!affected.hasAny(['courierName']) || isOptString(data.get('courierName', null), 120)) &&
+        (!affected.hasAny(['courierVehicle']) || isOptString(data.get('courierVehicle', null), 80));
+    }
+
+    function isValidOrderMessage(data, orderData) {
+      let allowedFields = [
+        'senderId',
+        'senderName',
+        'senderRole',
+        'channel',
+        'text',
+        'createdAt'
+      ];
+      let requiredFields = [
+        'senderId',
+        'senderName',
+        'senderRole',
+        'text',
+        'createdAt'
+      ];
+      let rawChannel = data.get('channel', null);
+      let effectiveChannel = rawChannel == null ? 'loja' : rawChannel;
+      let orderStatus = orderData.get('status', '');
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
+        uidUnchanged('senderId') &&
+        isValidStringRange(data.senderName, 1, 120) &&
+        data.senderRole is string &&
+        data.senderRole in ['cliente', 'restaurante', 'motoboy'] &&
+        isValidMessageSenderRole(orderData, data.senderRole) &&
+        (rawChannel == null || (rawChannel is string && rawChannel in ['loja', 'motoboy'])) &&
+        (
+          (effectiveChannel == 'loja' &&
+            data.senderRole in ['cliente', 'restaurante'] &&
+            orderStatus in [
+              'aguardando_restaurante',
+              'aceito',
+              'preparando',
+              'pronto_para_entrega',
+              'a_caminho'
+            ]) ||
+          (effectiveChannel == 'motoboy' &&
+            data.senderRole in ['cliente', 'motoboy'] &&
+            orderStatus == 'a_caminho')
+        ) &&
+        isValidStringRange(data.text, 1, 500) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOrderMessageCreate(orderId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/orders/$(orderId)) &&
+        isValidOrderMessage(
+          request.resource.data,
+          get(/databases/$(database)/documents/orders/$(orderId)).data
+        );
+    }
+
+    function isValidAdminLog(data) {
+      let fields = [
+        'action',
+        'targetType',
+        'targetId',
+        'targetName',
+        'reason',
+        'adminUid',
+        'adminEmail',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(fields) &&
+        hasRequiredFields(fields) &&
+        isValidStringRange(data.action, 1, 60) &&
+        data.targetType is string &&
+        data.targetType in [
+          'usuario',
+          'restaurante',
+          'motoboy',
+          'estabelecimento',
+          'prato',
+          'suporte',
+          'config',
+          'cupom',
+          'repasse',
+          'comunicado',
+          'pedido',
+          'admin'
+        ] &&
+        isValidStringRange(data.targetId, 1, 128) &&
+        isValidStringRange(data.targetName, 1, 150) &&
+        isValidStringRange(data.reason, 0, 300) &&
+        uidUnchanged('adminUid') &&
+        isValidStringRange(data.adminEmail, 0, 254) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPlatformConfig(data) {
+      let keys = data.keys();
+      return keys.hasOnly([
+          'customerFeeMode', 'customerFeePercent', 'customerFeeFixed',
+          'restaurantFeeMode', 'restaurantFeePercent', 'restaurantFeeFixed',
+          'courierFeeMode', 'courierFeePercent', 'courierFeeFixed',
+          'baseDeliveryFee', 'perKmFee', 'minDeliveryFee',
+          'surgeMultiplier', 'surgeLabel',
+          'minOrderValue', 'maxDeliveryKm', 'restaurantAcceptTimeoutMinutes',
+          'maintenanceMode', 'maintenanceMessage',
+          'heroBadge', 'heroTitle', 'heroSubtitle',
+          'featuredRestaurantIds', 'showMotoboyBanner',
+          'dailyGoalDeliveries', 'dailyGoalBonusBr', 'dailyGoalBonusPt',
+          'plusEnabled', 'plusMonthlyPriceBr', 'plusMonthlyPricePt',
+          'plusFreeDeliveryMaxKm', 'plusZeroPlatformFee',
+          'referralBonusBr', 'referralBonusPt',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        'updatedAt' in data && data.updatedAt is timestamp &&
+        isOptFeeMode(data.get('customerFeeMode', null)) &&
+        (!('customerFeePercent' in data) || isValidNumberRange(data.customerFeePercent, 0, 50)) &&
+        isOptNumberRange(data.get('customerFeeFixed', null), 0, 100) &&
+        isOptFeeMode(data.get('restaurantFeeMode', null)) &&
+        (!('restaurantFeePercent' in data) || isValidNumberRange(data.restaurantFeePercent, 0, 50)) &&
+        isOptNumberRange(data.get('restaurantFeeFixed', null), 0, 100) &&
+        isOptFeeMode(data.get('courierFeeMode', null)) &&
+        (!('courierFeePercent' in data) || isValidNumberRange(data.courierFeePercent, 0, 50)) &&
+        isOptNumberRange(data.get('courierFeeFixed', null), 0, 100) &&
+        (!('baseDeliveryFee' in data) || isValidNumberRange(data.baseDeliveryFee, 0, 100)) &&
+        (!('perKmFee' in data) || isValidNumberRange(data.perKmFee, 0, 50)) &&
+        (!('minDeliveryFee' in data) || isValidNumberRange(data.minDeliveryFee, 0, 100)) &&
+        (!('surgeMultiplier' in data) || isValidNumberRange(data.surgeMultiplier, 1, 5)) &&
+        isOptString(data.get('surgeLabel', null), 80) &&
+        (!('minOrderValue' in data) || isValidNumberRange(data.minOrderValue, 0, 1000)) &&
+        (!('maxDeliveryKm' in data) || isValidNumberRange(data.maxDeliveryKm, 1, 100)) &&
+        (!('restaurantAcceptTimeoutMinutes' in data) || isValidNumberRange(data.restaurantAcceptTimeoutMinutes, 1, 120)) &&
+        (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+        isOptString(data.get('maintenanceMessage', null), 300) &&
+        isOptString(data.get('heroBadge', null), 60) &&
+        isOptString(data.get('heroTitle', null), 120) &&
+        isOptString(data.get('heroSubtitle', null), 200) &&
+        (!('featuredRestaurantIds' in data) || isValidList(data.featuredRestaurantIds, 30)) &&
+        (!('showMotoboyBanner' in data) || data.showMotoboyBanner is bool) &&
+        (data.get('dailyGoalDeliveries', null) == null || (data.dailyGoalDeliveries is int && data.dailyGoalDeliveries >= 1 && data.dailyGoalDeliveries <= 100)) &&
+        isOptNumberRange(data.get('dailyGoalBonusBr', null), 0, 500) &&
+        isOptNumberRange(data.get('dailyGoalBonusPt', null), 0, 500) &&
+        (data.get('plusEnabled', null) == null || data.plusEnabled is bool) &&
+        isOptNumberRange(data.get('plusMonthlyPriceBr', null), 0, 500) &&
+        isOptNumberRange(data.get('plusMonthlyPricePt', null), 0, 500) &&
+        isOptNumberRange(data.get('plusFreeDeliveryMaxKm', null), 0, 50) &&
+        (data.get('plusZeroPlatformFee', null) == null || data.plusZeroPlatformFee is bool) &&
+        isOptNumberRange(data.get('referralBonusBr', null), 0, 200) &&
+        isOptNumberRange(data.get('referralBonusPt', null), 0, 200) &&
+        isOptString(data.get('updatedBy', null), 128);
+    }
+
+    function isValidCoupon(data) {
+      let keys = data.keys();
+      return keys.hasOnly([
+          'code', 'description', 'type', 'value', 'minOrderValue',
+          'maxUses', 'usedCount', 'active', 'fundedBy',
+          'expiresAt', 'createdAt', 'updatedAt'
+        ]) &&
+        keys.hasAll([
+          'code', 'type', 'value', 'minOrderValue',
+          'maxUses', 'usedCount', 'active', 'fundedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidStringRange(data.code, 2, 32) &&
+        isOptString(data.get('description', null), 150) &&
+        data.type in ['percent', 'fixed', 'free_shipping'] &&
+        isValidNumberRange(data.value, 0, 1000) &&
+        isValidNumberRange(data.minOrderValue, 0, 10000) &&
+        isValidNumberRange(data.maxUses, 0, 1000000) &&
+        isValidNumberRange(data.usedCount, 0, 1000000) &&
+        data.active is bool &&
+        data.fundedBy in ['plataforma', 'restaurante'] &&
+        (data.get('expiresAt', null) == null || data.expiresAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayout(data) {
+      let keys = data.keys();
+      return keys.hasOnly([
+          'recipientId', 'recipientName', 'recipientRole', 'pixKey',
+          'amount', 'ordersCount', 'periodLabel', 'status',
+          'notes', 'paidAt', 'createdAt', 'updatedAt', 'createdBy'
+        ]) &&
+        keys.hasAll([
+          'recipientId', 'recipientName', 'recipientRole',
+          'amount', 'ordersCount', 'periodLabel', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidStringRange(data.recipientId, 1, 128) &&
+        isValidStringRange(data.recipientName, 1, 120) &&
+        data.recipientRole in ['restaurante', 'motoboy'] &&
+        isOptString(data.get('pixKey', null), 140) &&
+        isValidNumberRange(data.amount, 0, 10000000) &&
+        isValidNumberRange(data.ordersCount, 0, 100000) &&
+        isValidStringRange(data.periodLabel, 1, 80) &&
+        data.status in ['pendente', 'pago'] &&
+        isOptString(data.get('notes', null), 300) &&
+        (data.get('paidAt', null) == null || data.paidAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isOptString(data.get('createdBy', null), 128);
+    }
+
+    function isValidPayoutRequestAdminUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      let immutableFields = [
+        'requesterUid',
+        'requesterRole',
+        'requesterName',
+        'requesterEmail',
+        'amount',
+        'countryCode',
+        'currency',
+        'payoutMethod',
+        'payoutDestination',
+        'note',
+        'createdAt'
+      ];
+      return areImmutableFieldsUnchanged(immutableFields) &&
+        affected.hasOnly([
+          'status',
+          'adminNote',
+          'processedBy',
+          'processedAt',
+          'updatedAt'
+        ]) &&
+        'status' in data &&
+        data.status is string &&
+        data.status in ['pendente', 'aprovado', 'pago', 'rejeitado'] &&
+        isOptString(data.get('adminNote', null), 240) &&
+        isOptString(data.get('processedBy', null), 128) &&
+        (data.get('processedAt', null) == null || data.processedAt is timestamp) &&
+        (!affected.hasAny(['updatedAt']) || ('updatedAt' in data && data.updatedAt is timestamp));
+    }
+
+    function isValidAnnouncement(data) {
+      let keys = data.keys();
+      return keys.hasOnly([
+          'title', 'message', 'targetRole', 'severity',
+          'active', 'createdAt', 'updatedAt', 'createdBy'
+        ]) &&
+        keys.hasAll([
+          'title', 'message', 'targetRole', 'severity',
+          'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidStringRange(data.title, 1, 100) &&
+        isValidStringRange(data.message, 1, 300) &&
+        data.targetRole in ['todos', 'cliente', 'restaurante', 'motoboy'] &&
+        data.severity in ['info', 'bonus', 'alerta'] &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isOptString(data.get('createdBy', null), 128);
+    }
+
+    function isValidSupportTicketCreate() {
+      let data = request.resource.data;
+      let keys = data.keys();
+      return keys.hasOnly([
+          'userId', 'userName', 'userEmail', 'userRole', 'orderId',
+          'category', 'subject', 'description', 'status', 'adminReply',
+          'createdAt', 'updatedAt'
+        ]) &&
+        keys.hasAll([
+          'userId', 'userName', 'userEmail', 'userRole',
+          'category', 'subject', 'description', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.userId == request.auth.uid &&
+        isValidStringRange(data.userName, 1, 120) &&
+        isValidStringRange(data.userEmail, 0, 254) &&
+        data.userRole in ['cliente', 'restaurante', 'motoboy'] &&
+        (data.get('orderId', null) == null || isValidStringRange(data.orderId, 0, 128)) &&
+        isValidStringRange(data.category, 1, 60) &&
+        isValidStringRange(data.subject, 1, 120) &&
+        isValidStringRange(data.description, 1, 1000) &&
+        data.status == 'aberto' &&
+        data.get('adminReply', null) == null &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSupportTicketUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['status', 'adminReply', 'updatedAt']) &&
+        affected.hasAll(['updatedAt']) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp &&
+        (
+          !affected.hasAny(['status']) ||
+          ('status' in data && data.status in ['aberto', 'em_atendimento', 'resolvido', 'fechado'])
+        ) &&
+        (
+          !affected.hasAny(['adminReply']) ||
+          data.get('adminReply', null) == null ||
+          isValidStringRange(data.adminReply, 0, 1000)
+        );
+    }
+
+    function isValidOwnerSupportTicketTouch() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['updatedAt']) &&
+        'updatedAt' in data &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessage(data, ticketData) {
+      let fields = ['senderId', 'senderName', 'senderRole', 'text', 'createdAt'];
+      let keys = data.keys();
+      return keys.hasOnly(fields) &&
+        keys.hasAll(fields) &&
+        data.senderId == request.auth.uid &&
+        isValidStringRange(data.senderName, 1, 120) &&
+        isValidStringRange(data.text, 1, 1000) &&
+        data.createdAt is timestamp &&
+        (
+          (data.senderRole == 'usuario' &&
+            ticketData.userId == request.auth.uid &&
+            ticketData.status != 'fechado') ||
+          (data.senderRole == 'suporte' && isAdmin())
+        );
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Platform administrator registry - strictly admin-only
+    match /admins/{adminId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Append-only administrative audit logs - strictly admin-only read/create, no update or delete
+    match /admin_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isValidAdminLog(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // User profiles (contains PII: email, phone, addresses) - owner-only access plus Admin moderation/management
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidUserCreate();
+      allow update: if (isOwner(userId) && isValidUserUpdate()) ||
+        (isAdmin() && isValidAdminUserApprovalUpdate());
+      allow delete: if isOwner(userId) || isAdmin();
+
+      // Strictly private LGPD/RGPD KYC document verification subcollection (CNH/Carta, RG, Selfie, CRLV/DUA)
+      match /kyc/{docId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update: if docId == 'documents' && isOwner(userId) && isValidKycDocuments(userId);
+        allow delete: if docId == 'documents' && (isOwner(userId) || isAdmin());
+      }
+
+      // User order history - owner-only read/create, cancel-only update, no delete
+      match /orders/{orderId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidOrderCreate(userId);
+        allow update: if isOwner(userId) && isValidOrderUpdate(userId);
+        allow delete: if false;
+      }
+    }
+
+    // Restaurant catalog - authenticated read, approved-restaurant create/owner-update, admin moderation & delete
+    match /restaurants/{restaurantId} {
+      allow read: if isAuthenticated();
+      allow create: if isApprovedRestaurantAccount() && isValidRestaurantCreate();
+      allow update: if (isDocOwner() && isApprovedRestaurantAccount() && isValidRestaurantUpdate()) ||
+        (isAdmin() && isValidAdminRestaurantModerationUpdate());
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    // Dishes catalog - authenticated read, approved-restaurant or admin create/update, owner/admin delete
+    match /dishes/{dishId} {
+      allow read: if isAuthenticated();
+      allow create: if (isApprovedRestaurantAccount() && isValidDishCreate()) ||
+        (isAdmin() && isValidDish(request.resource.data) && exists(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)));
+      allow update: if (isDocOwner() && isApprovedRestaurantAccount() && isValidDishUpdate()) ||
+        (isAdmin() && isValidDishUpdate());
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    // Shared delivery orders (Customer <-> Restaurant <-> Motoboy + Admin monitoring) - participant-only read plus
+    // approved motoboy pool for ready deliveries and admin read, customer-only create, strict workflow updates
+    // short-circuited by role across 6 paths, no delete
+    match /stripe_checkouts/{id} {
+      allow read, write: if false;
+    }
+
+    match /orders/{orderId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.customerId == request.auth.uid ||
+          resource.data.restaurantOwnerId == request.auth.uid ||
+          resource.data.courierId == request.auth.uid ||
+          (resource.data.status == 'pronto_para_entrega' && isApprovedMotoboyAccount()) ||
+          isAdmin());
+      allow create: if isApprovedRestaurantAccount() &&
+        request.resource.data.get('isExternalDispatch', false) == true &&
+        isValidExternalDispatchCreate();
+      allow update: if isAuthenticated() && (
+        (isSharedOrderCustomer() && (
+          (resource.data.status == 'aguardando_restaurante' && isValidCustomerCancelUpdate()) ||
+          (resource.data.status == 'entregue' && isValidCustomerRatingUpdate())
+        )) ||
+        (isSharedOrderRestaurantOwner() && isValidRestaurantStatusUpdate()) ||
+        (isSharedOrderCourier() && resource.data.status == 'a_caminho' && (
+          ('status' in request.resource.data && request.resource.data.status == 'entregue' && isValidMotoboyDeliverUpdate()) ||
+          isValidMotoboyLocationUpdate()
+        )) ||
+        (resource.data.status == 'pronto_para_entrega' &&
+          (!('courierId' in resource.data) || resource.data.courierId == null) &&
+          isApprovedMotoboyAccount() && (
+            ('status' in request.resource.data && request.resource.data.status == 'a_caminho' && isValidMotoboyAcceptUpdate()) ||
+            isValidMotoboyDeclineUpdate()
+          )) ||
+        (isAdmin() && isValidAdminOrderInterventionUpdate())
+      );
+      allow delete: if false;
+
+      // Real-time order chat - channel-scoped read & append-only create while order is active, no update or delete
+      match /messages/{messageId} {
+        allow read: if canReadOrderMessage(orderId);
+        allow create: if isValidOrderMessageCreate(orderId);
+        allow update, delete: if false;
+      }
+    }
+
+    // Support / SAC tickets - owner or admin read, authenticated create, scoped updates, admin-only delete
+    match /support_tickets/{ticketId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidSupportTicketCreate();
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && isValidOwnerSupportTicketTouch()) ||
+        (isAdmin() && isValidAdminSupportTicketUpdate())
+      );
+      allow delete: if isAdmin();
+
+      // Support ticket chat thread - owner or admin read and append-only create (owner blocked when ticket is 'fechado')
+      match /messages/{messageId} {
+        allow read: if isAuthenticated() && (
+          isAdmin() ||
+          (exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+            get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.userId == request.auth.uid)
+        );
+        allow create: if isAuthenticated() &&
+          exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+          isValidSupportMessage(
+            request.resource.data,
+            get(/databases/$(database)/documents/support_tickets/$(ticketId)).data
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // Platform configuration - authenticated read, admin-only create/update, no delete
+    match /platform_config/{configId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidPlatformConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Promotional coupons - authenticated read, admin CRUD, server-managed coupon usage
+    match /coupons/{couponId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidCoupon(request.resource.data);
+      allow update: if
+        isAdmin() && isValidCoupon(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Financial payouts (repasses) - admin or recipient read, admin-only create/update/delete
+    match /payouts/{payoutId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.recipientId == request.auth.uid || isAdmin());
+      allow create, update: if isAdmin() && isValidPayout(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Partner withdrawal requests - server-only create, immutable audit trail (no delete),
+    // admin or requester read, admin-only scoped status/note update
+    match /payout_requests/{payoutId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.requesterUid == request.auth.uid || isAdmin());
+      allow create: if false;
+      allow update: if isAdmin() && isValidPayoutRequestAdminUpdate();
+      allow delete: if false;
+    }
+
+    // Platform announcements / banners - authenticated read, admin-only create/update/delete
+    match /announcements/{announcementId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidAnnouncement(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Default deny-all for all other collections and documents
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

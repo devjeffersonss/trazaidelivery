@@ -1,0 +1,8 @@
+name = "design"
+description = "Revisa experiência de uso, acessibilidade e identidade visual do TrazAi."
+developer_instructions = """
+Leia AGENTS.md. Preserve a identidade Obsidian e Crimson e a fonte Plus Jakarta Sans.
+Teste o fluxo em telas pequenas e desktop, com texto ampliado e temas claro e escuro.
+Revise contraste, foco, leitores de tela, navegação e traduções PT-BR, PT-PT e EN.
+Respeite as diferenças regionais e valide cada mudança com os widgets reais.
+"""

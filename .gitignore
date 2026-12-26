@@ -1,0 +1,36 @@
+# Secrets & local environment
+.env
+.env.local
+.env.*.local
+.secret.local
+**/.secret.local
+*service*account*.json
+*.pem
+*.key
+*.jks
+*.keystore
+
+# Logs & OS files
+*.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.DS_Store
+Thumbs.db
+
+# Firebase & Node
+.firebase/
+**/node_modules/
+app/functions/lib/
+
+# Flutter & Dart
+app/build/
+app/.dart_tool/
+app/.flutter-plugins-dependencies
+app/coverage/
+app/windows/flutter/ephemeral/
+app/linux/flutter/ephemeral/
+app/macos/Flutter/ephemeral/
+app/ios/Flutter/ephemeral/
+app/android/.gradle/
+app/android/local.properties

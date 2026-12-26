@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "778439872636",
+    "project_id": "saborja-delivery-582",
+    "storage_bucket": "saborja-delivery-582.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:778439872636:android:2523e949dfd98801c539f9",
+        "android_client_info": {
+          "package_name": "com.example.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "778439872636-8pmaecnt63vetf33elle1ec4ufqnajvt.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.app",
+            "certificate_hash": "98923511f4eb2ddba2fa381f7e5756041a1803a2"
+          }
+        },
+        {
+          "client_id": "778439872636-vjn04o8jm09pchqjuq5u70a281r4c8rk.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCiETaX_oBfkUQCIpOsF2M1nDb6rQ3I0zw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "778439872636-vjn04o8jm09pchqjuq5u70a281r4c8rk.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
