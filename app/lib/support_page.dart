@@ -4,6 +4,7 @@ import 'services/app_services.dart';
 import 'services/firestore_service.dart';
 import 'theme/app_motion.dart';
 import 'widgets/delivery_3d_card.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class SupportPage extends StatefulWidget {
   const SupportPage({
@@ -93,16 +94,16 @@ class _SupportPageState extends State<SupportPage> {
         ({String category, String subject, String description})>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AppPalette.surfaceOf(context),
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 560),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => _NewSupportTicketSheet(
-        categories: _categories,
-        initialOrderId: widget.initialOrderId,
-        initialOrderLabel: widget.initialOrderLabel,
+      builder: (_) => AppLiquidGlassSheet(
+        borderRadius: 24,
+        child: _NewSupportTicketSheet(
+          categories: _categories,
+          initialOrderId: widget.initialOrderId,
+          initialOrderLabel: widget.initialOrderLabel,
+        ),
       ),
     );
 
@@ -186,8 +187,8 @@ class _SupportPageState extends State<SupportPage> {
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(
-        title: const Text('Ajuda e SAC'),
+      appBar: const AppLiquidGlassAppBar(
+        title: Text('Ajuda e SAC'),
       ),
       body: user == null
           ? Center(
@@ -401,23 +402,9 @@ class _SupportPageState extends State<SupportPage> {
                                     );
                                   },
                                   borderRadius: BorderRadius.circular(18),
-                                  child: Container(
+                                  child: AppLiquidGlassSurface(
+                                    borderRadius: 18,
                                     padding: const EdgeInsets.all(16),
-                                    decoration: BoxDecoration(
-                                      color: AppPalette.surfaceOf(context),
-                                      borderRadius: BorderRadius.circular(18),
-                                      border: Border.all(color: borderColor),
-                                      boxShadow: isDark
-                                          ? null
-                                          : [
-                                              BoxShadow(
-                                                color: Colors.black
-                                                    .withValues(alpha: 0.04),
-                                                blurRadius: 10,
-                                                offset: const Offset(0, 3),
-                                              ),
-                                            ],
-                                    ),
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
@@ -816,7 +803,7 @@ class _SupportTicketChatPageState extends State<SupportTicketChatPage> {
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(
+      appBar: AppLiquidGlassAppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -946,12 +933,11 @@ class _SupportTicketChatPageState extends State<SupportTicketChatPage> {
               ),
             )
           else
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: AppPalette.surfaceOf(context),
-                border: Border(top: BorderSide(color: borderColor)),
-              ),
+            AppLiquidGlassSurface(
+              useBackdropBlur: true,
+              blurSigma: 20,
+              borderRadius: 0,
+              padding: EdgeInsets.zero,
               child: SafeArea(
                 top: false,
                 child: Center(

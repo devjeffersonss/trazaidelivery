@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -436,62 +437,75 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
 
     final action = await showModalBottomSheet<String>(
       context: context,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Foto do perfil',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 10),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.photo_library_outlined,
-                    color: Color(0xFFEA1D2C),
+        return AppLiquidGlassSheet(
+          borderRadius: 26,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Foto do perfil',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppPalette.inkOf(sheetContext),
+                    ),
                   ),
-                  title: const Text('Escolher da galeria'),
-                  onTap: () => Navigator.of(sheetContext).pop('gallery'),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.camera_alt_outlined,
-                    color: Color(0xFFEA1D2C),
-                  ),
-                  title: const Text('Tirar foto com a câmera'),
-                  onTap: () => Navigator.of(sheetContext).pop('camera'),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading:
-                      const Icon(Icons.link_rounded, color: Color(0xFFEA1D2C)),
-                  title: const Text('Usar link de imagem (URL)'),
-                  onTap: () => Navigator.of(sheetContext).pop('url'),
-                ),
-                if (_ownerPhotoUrl != null && _ownerPhotoUrl!.isNotEmpty)
+                  const SizedBox(height: 10),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.delete_outline_rounded,
-                      color: Colors.red.shade700,
+                    leading: const Icon(
+                      Icons.photo_library_outlined,
+                      color: Color(0xFFEA1D2C),
                     ),
-                    title: Text(
-                      'Remover foto atual',
-                      style: TextStyle(color: Colors.red.shade700),
-                    ),
-                    onTap: () => Navigator.of(sheetContext).pop('remove'),
+                    title: const Text('Escolher da galeria'),
+                    onTap: () => Navigator.of(sheetContext).pop('gallery'),
                   ),
-              ],
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.camera_alt_outlined,
+                      color: Color(0xFFEA1D2C),
+                    ),
+                    title: const Text('Tirar foto com a câmera'),
+                    onTap: () => Navigator.of(sheetContext).pop('camera'),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.link_rounded,
+                      color: Color(0xFFEA1D2C),
+                    ),
+                    title: const Text('Usar link de imagem (URL)'),
+                    onTap: () => Navigator.of(sheetContext).pop('url'),
+                  ),
+                  if (_ownerPhotoUrl != null && _ownerPhotoUrl!.isNotEmpty)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        Icons.delete_outline_rounded,
+                        color: AppPalette.isDark(sheetContext)
+                            ? const Color(0xFFFF6873)
+                            : Colors.red.shade700,
+                      ),
+                      title: Text(
+                        'Remover foto atual',
+                        style: TextStyle(
+                          color: AppPalette.isDark(sheetContext)
+                              ? const Color(0xFFFF6873)
+                              : Colors.red.shade700,
+                        ),
+                      ),
+                      onTap: () => Navigator.of(sheetContext).pop('remove'),
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -699,85 +713,96 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
       );
     }
 
-    return Container(
-      key: const Key('restaurant_desktop_sidebar'),
-      width: 248,
-      decoration: const BoxDecoration(
-        color: AppPalette.obsidian,
-        border: Border(
-          right: BorderSide(color: Color(0xFF1F2433)),
-        ),
-      ),
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-              child: Row(
-                children: [
-                  Image.asset(
-                    'assets/brand/trazai-icone.png',
-                    width: 42,
-                    height: 42,
-                    excludeFromSemantics: true,
-                  ),
-                  const SizedBox(width: 11),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'TrazAi Loja',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
-                          ),
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          key: const Key('restaurant_desktop_sidebar'),
+          width: 248,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                const Color(0xFF0F1117).withValues(alpha: 0.92),
+                const Color(0xFF171C2A).withValues(alpha: 0.90),
+              ],
+            ),
+            border: Border(
+              right: BorderSide(
+                color: Colors.white.withValues(alpha: 0.12),
+                width: 0.9,
+              ),
+            ),
+          ),
+          child: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+                  child: Row(
+                    children: [
+                      Image.asset(
+                        'assets/brand/trazai-icone.png',
+                        width: 42,
+                        height: 42,
+                        excludeFromSemantics: true,
+                      ),
+                      const SizedBox(width: 11),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'TrazAi Loja',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                              ),
+                            ),
+                            Text(
+                              'Modo Monitor • Web',
+                              style: TextStyle(
+                                color: Colors.white60,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          'Modo Monitor • Web',
-                          style: TextStyle(
-                            color: Colors.white60,
-                            fontSize: 11,
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: AppLiquidGlassPill(
+                    darkOverlay: true,
+                    borderRadius: 10,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    tintColor: const Color(0xFF16A34A).withValues(alpha: 0.20),
+                    child: const Row(
+                      children: [
+                        MotionPulseDot(color: Color(0xFF4ADE80), size: 7),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Recebendo pedidos ao vivo',
+                            style: TextStyle(
+                              color: Color(0xFF86EFAC),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF16A34A).withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: const Color(0xFF4ADE80).withValues(alpha: 0.35),
-                  ),
                 ),
-                child: const Row(
-                  children: [
-                    MotionPulseDot(color: Color(0xFF4ADE80), size: 7),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Recebendo pedidos ao vivo',
-                        style: TextStyle(
-                          color: Color(0xFF86EFAC),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
             const SizedBox(height: 16),
             navItem(
               index: 0,
@@ -863,6 +888,8 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
           ],
         ),
       ),
+      ),
+      ),
     );
   }
 
@@ -916,162 +943,182 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
     );
     return Column(
       children: [
-        Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [AppPalette.obsidian, Color(0xFF1B2030)],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-            ),
-            borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Perfil do Estabelecimento',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.4,
-                    ),
+        ClipRRect(
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    const Color(0xFF0F1117).withValues(alpha: 0.92),
+                    const Color(0xFF1B2030).withValues(alpha: 0.90),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(28),
+                ),
+                border: Border(
+                  bottom: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    width: 0.9,
                   ),
-                  const SizedBox(height: 14),
-                  MotionEntrance(
-                    offsetY: 12,
-                    child: Interactive3DTiltCard(
-                      maxTilt: 0.055,
-                      borderRadius: 22,
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(22),
-                          gradient: const LinearGradient(
-                            colors: [
-                              Color(0xFF1A1F2E),
-                              Color(0xFF33111B),
-                              AppPalette.crimson,
-                            ],
-                            stops: [0.0, 0.55, 1.0],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.12),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            GestureDetector(
-                              onTap: _changeOwnerPhoto,
-                              child: Stack(
-                                children: [
-                                  AppAvatar(
-                                    photoUrl: _ownerPhotoUrl,
-                                    fallbackIcon: Icons.storefront_rounded,
-                                    radius: 30,
-                                  ),
-                                  Positioned(
-                                    right: 0,
-                                    bottom: 0,
-                                    child: Container(
-                                      padding: const EdgeInsets.all(5),
-                                      decoration: BoxDecoration(
-                                        color: AppPalette.crimson,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.white,
-                                          width: 2,
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.camera_alt_rounded,
-                                        size: 13,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _ownerName,
-                                    style: const TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  if (_ownerEmail.isNotEmpty)
-                                    Text(
-                                      _ownerEmail,
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  const SizedBox(height: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.16),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Text(
-                                      'Conta Estabelecimento',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                ),
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Perfil do Estabelecimento',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 14),
+                      MotionEntrance(
+                        offsetY: 12,
+                        child: Interactive3DTiltCard(
+                          maxTilt: 0.055,
+                          borderRadius: 22,
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(22),
+                              gradient: const LinearGradient(
+                                colors: [
+                                  Color(0xFF1A1F2E),
+                                  Color(0xFF33111B),
+                                  AppPalette.crimson,
+                                ],
+                                stops: [0.0, 0.55, 1.0],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.18),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                GestureDetector(
+                                  onTap: _changeOwnerPhoto,
+                                  child: Stack(
+                                    children: [
+                                      AppAvatar(
+                                        photoUrl: _ownerPhotoUrl,
+                                        fallbackIcon: Icons.storefront_rounded,
+                                        radius: 30,
+                                      ),
+                                      Positioned(
+                                        right: 0,
+                                        bottom: 0,
+                                        child: Container(
+                                          padding: const EdgeInsets.all(5),
+                                          decoration: BoxDecoration(
+                                            color: AppPalette.crimson,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: 2,
+                                            ),
+                                          ),
+                                          child: const Icon(
+                                            Icons.camera_alt_rounded,
+                                            size: 13,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _ownerName,
+                                        style: const TextStyle(
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      if (_ownerEmail.isNotEmpty)
+                                        Text(
+                                          _ownerEmail,
+                                          style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      const SizedBox(height: 6),
+                                      AppLiquidGlassPill(
+                                        darkOverlay: true,
+                                        borderRadius: 10,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 3,
+                                        ),
+                                        tintColor: Colors.white.withValues(
+                                          alpha: 0.16,
+                                        ),
+                                        child: const Text(
+                                          'Conta Estabelecimento',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
           if (uid != null)
             StreamBuilder<List<RestaurantModel>>(
               stream: AppServices.firestore.streamOwnerRestaurants(uid),
               builder: (context, snapshot) {
                 final stores = snapshot.data ?? const [];
-                return Card(
-                  color: AppPalette.surfaceOf(context),
-                  elevation: 0,
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(color: border),
-                  ),
-                  child: Column(
+                return AppLiquidGlassSurface(
+                  borderRadius: 18,
+                  child: Card(
+                    color: AppPalette.surfaceOf(context),
+                    margin: EdgeInsets.zero,
+                    elevation: 0,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
                     children: [
                       ListTile(
                         leading: const Icon(Icons.storefront_outlined),
@@ -1205,6 +1252,7 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
                       ),
                     ],
                   ),
+                  ),
                 );
               },
             ),
@@ -1214,84 +1262,91 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
                 stream: AppServices.firestore.streamUserPayouts(uid),
                 builder: (context, pSnap) {
                   final payouts = pSnap.data ?? const <PayoutModel>[];
-                  return Card(
-                    color: AppPalette.surfaceOf(context),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                      side: BorderSide(color: border),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.account_balance_wallet_rounded,
-                                color: AppPalette.emerald,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                AppServices.region.current.payoutSectionTitle,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 15,
+                  final ink = AppPalette.inkOf(context);
+                  return AppLiquidGlassSurface(
+                    borderRadius: 18,
+                    child: Card(
+                      color: AppPalette.surfaceOf(context),
+                      margin: EdgeInsets.zero,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.account_balance_wallet_rounded,
+                                  color: AppPalette.emerald,
+                                  size: 20,
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          if (payouts.isEmpty)
-                            Text(
-                              'Os repasses lançados pelo TrazAi Gestor aparecerão aqui em tempo real.',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: AppPalette.mutedOf(context),
-                              ),
-                            )
-                          else
-                            ...payouts.take(6).map(
-                              (p) => ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  p.periodLabel.isNotEmpty
-                                      ? p.periodLabel
-                                      : 'Repasse TrazAi',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  p.isPaid ? 'Pago via PIX' : 'Pendente',
+                                const SizedBox(width: 8),
+                                Text(
+                                  AppServices.region.current.payoutSectionTitle,
                                   style: TextStyle(
-                                    color: p.isPaid
-                                        ? AppPalette.selectedChipOf(
-                                            context,
-                                            light: const Color(0xFF116B3A),
-                                            dark: const Color(0xFF86EFAC),
-                                          )
-                                        : AppPalette.selectedChipOf(
-                                            context,
-                                            light: const Color(0xFF92400E),
-                                            dark: const Color(0xFFFBBF24),
-                                          ),
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
+                                    color: ink,
                                   ),
                                 ),
-                                trailing: Text(
-                                  AppServices.region.formatPrice(p.amount),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14,
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            if (payouts.isEmpty)
+                              Text(
+                                'Os repasses lançados pelo TrazAi Gestor aparecerão aqui em tempo real.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppPalette.mutedOf(context),
+                                ),
+                              )
+                            else
+                              ...payouts.take(6).map(
+                                (p) => ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    p.periodLabel.isNotEmpty
+                                        ? p.periodLabel
+                                        : 'Repasse TrazAi',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    p.isPaid ? 'Pago via PIX' : 'Pendente',
+                                    style: TextStyle(
+                                      color: p.isPaid
+                                          ? AppPalette.selectedChipOf(
+                                              context,
+                                              light: const Color(0xFF116B3A),
+                                              dark: const Color(0xFF86EFAC),
+                                            )
+                                          : AppPalette.selectedChipOf(
+                                              context,
+                                              light: const Color(0xFF92400E),
+                                              dark: const Color(0xFFFBBF24),
+                                            ),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  trailing: Text(
+                                    AppServices.region.formatPrice(p.amount),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14,
+                                      color: ink,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   );

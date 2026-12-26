@@ -5,6 +5,7 @@ import 'services/firestore_service.dart';
 import 'services/i18n_service.dart';
 import 'services/stripe_config.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 import 'widgets/stripe_in_app_element.dart';
 
 /// Tela dedicada para assinar e gerenciar a cobrança mensal recorrente
@@ -160,8 +161,6 @@ class _PlusSubscriptionPageState extends State<PlusSubscriptionPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = AppPalette.isDark(context);
-    final surface = AppPalette.surfaceOf(context);
-    final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
     final price = widget.platformConfig.plusMonthlyPriceFor(
@@ -172,7 +171,7 @@ class _PlusSubscriptionPageState extends State<PlusSubscriptionPage> {
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(title: const Text('TrazAi Plus')),
+      appBar: const AppLiquidGlassAppBar(title: Text('TrazAi Plus')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -181,19 +180,11 @@ class _PlusSubscriptionPageState extends State<PlusSubscriptionPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
+                AppLiquidGlassSurface(
+                  borderRadius: 24,
                   padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF10131C), Color(0xFF2B1C0E)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
-                    ),
-                  ),
+                  tintColor: const Color(0xFF1E160E).withValues(alpha: 0.94),
+                  accentBorderColor: const Color(0xFFF59E0B),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -276,13 +267,9 @@ class _PlusSubscriptionPageState extends State<PlusSubscriptionPage> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Container(
+                AppLiquidGlassSurface(
+                  borderRadius: 22,
                   padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: border),
-                  ),
                   child: _loading
                       ? const Padding(
                           padding: EdgeInsets.symmetric(vertical: 28),

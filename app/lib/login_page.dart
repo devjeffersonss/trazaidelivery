@@ -9,6 +9,7 @@ import 'services/firestore_service.dart';
 import 'services/role_router.dart';
 import 'theme/app_motion.dart';
 import 'widgets/delivery_3d_card.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -203,15 +204,11 @@ class _LoginPageState extends State<LoginPage> {
           semanticLabel: 'TrazAi',
         ),
         const SizedBox(height: 22),
-        Container(
+        AppLiquidGlassPill(
+          darkOverlay: true,
+          borderRadius: 20,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: AppPalette.crimson.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: AppPalette.crimson.withValues(alpha: 0.4),
-            ),
-          ),
+          tintColor: AppPalette.crimson.withValues(alpha: 0.18),
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -289,18 +286,15 @@ class _LoginPageState extends State<LoginPage> {
                 left: 16,
                 right: 16,
                 bottom: 16,
-                child: Container(
+                child: AppLiquidGlassSurface(
+                  useBackdropBlur: true,
+                  blurSigma: 18,
+                  borderRadius: 16,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 11,
                   ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F1117).withValues(alpha: 0.86),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                    ),
-                  ),
+                  tintColor: const Color(0xFF0F1117).withValues(alpha: 0.78),
                   child: Row(
                     children: [
                       Container(
@@ -381,13 +375,11 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Widget _buildFeaturePill(IconData icon, String text) {
-    return Container(
+    return AppLiquidGlassPill(
+      darkOverlay: true,
+      borderRadius: 12,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-      ),
+      tintColor: Colors.white.withValues(alpha: 0.07),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -460,26 +452,11 @@ class _LoginPageState extends State<LoginPage> {
           offsetY: 18,
           child: MotionShake(
             controller: _shakeController,
-            child: Container(
+            child: AppLiquidGlassSurface(
+              useBackdropBlur: true,
+              blurSigma: 22,
+              borderRadius: 24,
               padding: EdgeInsets.all(isWide ? 28 : 24),
-              decoration: BoxDecoration(
-                color: AppPalette.surfaceOf(context),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: isDark
-                      ? AppPalette.darkBorder
-                      : Colors.white.withValues(alpha: 0.14),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(
-                      alpha: isDark ? 0.42 : 0.22,
-                    ),
-                    blurRadius: 34,
-                    offset: const Offset(0, 16),
-                  ),
-                ],
-              ),
               child: Form(
                 key: _formKey,
                 child: Column(

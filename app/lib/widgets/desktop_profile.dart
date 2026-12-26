@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/app_services.dart';
 import '../theme/app_motion.dart';
 import 'app_image.dart';
+import 'liquid_glass_ui.dart';
 
 class DesktopProfile extends StatelessWidget {
   const DesktopProfile({
@@ -182,12 +183,12 @@ class DesktopProfile extends StatelessWidget {
         ),
       ),
     );
-    return Material(
-      color: AppPalette.surfaceOf(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: border),
-      ),
+    return AppLiquidGlassSurface(
+      borderRadius: 22,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Material(
+          color: Colors.transparent,
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -329,6 +330,8 @@ class DesktopProfile extends StatelessWidget {
           );
         },
       ),
+        ),
+      ),
     );
   }
 
@@ -415,14 +418,13 @@ class DesktopProfile extends StatelessWidget {
       indent: 72,
       endIndent: 18,
     );
-    return Material(
-      color: AppPalette.surfaceOf(context),
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: border),
-      ),
-      child: Column(
+    return AppLiquidGlassSurface(
+      borderRadius: 20,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
         children: [
           action(
             Icons.location_on_rounded,
@@ -482,6 +484,8 @@ class DesktopProfile extends StatelessWidget {
             dark: const Color(0xFF67D5F2),
           ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -499,19 +503,15 @@ class DesktopProfile extends StatelessWidget {
             light: AppPalette.crimsonDark,
             dark: const Color(0xFFFF858E),
           );
-    return Material(
-      clipBehavior: Clip.antiAlias,
-      color: Color.alphaBlend(
-        accent.withValues(alpha: .065),
-        AppPalette.surfaceOf(context),
+    return AppLiquidGlassSurface(
+      borderRadius: 20,
+      accentBorderColor: accent,
+      tintColor: Color.alphaBlend(
+        accent.withValues(alpha: .075),
+        AppPalette.surfaceOf(context).withValues(alpha: 0.90),
       ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: accent.withValues(alpha: .32)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 18),
-        child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 18),
+      child: Row(
           children: [
             Icon(
               couponApplied
@@ -586,7 +586,6 @@ class DesktopProfile extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }

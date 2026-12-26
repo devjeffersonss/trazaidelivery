@@ -5,6 +5,7 @@ import 'models/catalog_models.dart';
 import 'services/app_services.dart';
 import 'theme/app_motion.dart';
 import 'widgets/app_image.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class RestaurantMenuPage extends StatelessWidget {
   const RestaurantMenuPage({super.key, required this.restaurant});
@@ -65,15 +66,13 @@ class RestaurantMenuPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppPalette.isDark(context);
-    final surface = AppPalette.surfaceOf(context);
-    final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
     final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(
+      appBar: AppLiquidGlassAppBar(
         title: Text('Catálogo • ${restaurant.name}'),
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -94,15 +93,10 @@ class RestaurantMenuPage extends StatelessWidget {
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
-              child: Container(
-                width: double.infinity,
+              child: AppLiquidGlassSurface(
                 margin: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: border),
-                ),
+                borderRadius: 18,
                 child: Row(
                   children: [
                     Container(
@@ -300,7 +294,6 @@ class RestaurantMenuPage extends StatelessWidget {
     int index,
   ) {
     final isDark = AppPalette.isDark(context);
-    final surface = AppPalette.surfaceOf(context);
     final subtle = AppPalette.subtleSurfaceOf(context);
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
@@ -315,22 +308,9 @@ class RestaurantMenuPage extends StatelessWidget {
 
     return MotionStagger(
       index: index,
-      child: Container(
+      child: AppLiquidGlassSurface(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: border),
-          boxShadow: isDark
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-        ),
+        borderRadius: 20,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -343,7 +323,7 @@ class RestaurantMenuPage extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: hasImage
-                        ? Colors.white
+                        ? subtle
                         : dish.accentColor
                             .withValues(alpha: isDark ? 0.18 : 0.08),
                     borderRadius: BorderRadius.circular(12),

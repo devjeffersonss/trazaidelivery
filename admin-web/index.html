@@ -29,6 +29,20 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none">
+    <defs>
+      <filter id="trazai-liquid-glass" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="2.4" result="edgeBlur" />
+        <feSpecularLighting in="edgeBlur" surfaceScale="2.2" specularConstant="0.65" specularExponent="28" lighting-color="#ffffff" result="specRim">
+          <fePointLight x="-160" y="-220" z="260" />
+        </feSpecularLighting>
+        <feComposite in="specRim" in2="SourceAlpha" operator="in" result="clippedSpec" />
+        <feDisplacementMap in="SourceGraphic" in2="edgeBlur" scale="2.4" xChannelSelector="A" yChannelSelector="A" result="refracted" />
+        <feComposite in="clippedSpec" in2="refracted" operator="screen" />
+      </filter>
+    </defs>
+  </svg>
+
   <!-- LOGIN SCREEN (Modern Split Showcase with 3D Centerpiece) -->
   <section id="auth-view" class="auth-screen">
     <div class="auth-ambient-orb orb-1"></div>
@@ -105,9 +119,20 @@
           Entrar no Painel de Gestão
         </button>
 
+        <div style="display:flex;align-items:center;gap:10px;margin:14px 0;">
+          <span style="flex:1;height:1px;background:var(--border);"></span>
+          <span style="font-size:12px;color:var(--muted);font-weight:600;">ou</span>
+          <span style="flex:1;height:1px;background:var(--border);"></span>
+        </div>
+
+        <button id="btn-auth-google" class="btn btn-outline btn-full" type="button">
+          <span class="material-symbols-rounded btn-icon">account_circle</span>
+          Entrar com Google (Conta verificada)
+        </button>
+
         <p class="auth-hint">
-          Acesso restrito aos e-mails autorizados nas regras de segurança do Firebase
-          (<code>admin@saborja.com</code> ou <code>582jeffersons@gmail.com</code>).
+          Acesso restrito aos e-mails verificados autorizados nas regras do Firebase
+          (<code>582jeffersons@gmail.com</code> via Google ou contas cadastradas em <code>Equipe</code>).
         </p>
       </form>
       </div>

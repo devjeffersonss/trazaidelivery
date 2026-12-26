@@ -11,6 +11,7 @@ import 'support_page.dart';
 import 'theme/app_motion.dart';
 import 'widgets/app_image.dart';
 import 'widgets/delivery_3d_card.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class OrderTrackingPage extends StatefulWidget {
   const OrderTrackingPage({
@@ -96,16 +97,16 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AppPalette.surfaceOf(context),
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 560),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => OrderChatSheet(
-        order: order,
-        senderRole: widget.viewerRole,
-        channel: channel,
+      builder: (_) => AppLiquidGlassSheet(
+        borderRadius: 24,
+        child: OrderChatSheet(
+          order: order,
+          senderRole: widget.viewerRole,
+          channel: channel,
+        ),
       ),
     );
   }
@@ -121,7 +122,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(
+      appBar: AppLiquidGlassAppBar(
         title: Text(i18n.t('track_order')),
       ),
       body: StreamBuilder<DeliveryOrder?>(
@@ -186,22 +187,9 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                   ? (isDark ? const Color(0xFF4ADE80) : AppPalette.emerald)
                   : accentColor;
 
-          final statusCard = Container(
+          final statusCard = AppLiquidGlassSurface(
+            borderRadius: 20,
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppPalette.surfaceOf(context),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: borderColor),
-              boxShadow: isDark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -477,18 +465,13 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
               : null;
 
           final deliveryProofCard = order.hasDeliveryProof
-              ? Container(
+              ? AppLiquidGlassSurface(
                   key: const Key('tracking_delivery_proof_card'),
+                  borderRadius: 20,
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppPalette.surfaceOf(context),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isDark
-                          ? const Color(0xFF166534)
-                          : const Color(0xFFBBF7D0),
-                    ),
-                  ),
+                  accentBorderColor: isDark
+                      ? const Color(0xFF166534)
+                      : const Color(0xFFBBF7D0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -538,13 +521,9 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                 )
               : null;
 
-          final detailsCard = Container(
+          final detailsCard = AppLiquidGlassSurface(
+            borderRadius: 20,
             padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppPalette.surfaceOf(context),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: borderColor),
-            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -834,25 +813,11 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
       child: Interactive3DTiltCard(
         maxTilt: 0.045,
         borderRadius: 22,
-        child: Container(
+        child: AppLiquidGlassSurface(
           key: const Key('customer_delivery_code_card'),
+          highlighted: true,
+          borderRadius: 22,
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: AppPalette.surfaceOf(context),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: AppPalette.crimson.withValues(alpha: isDark ? 0.45 : 0.28),
-              width: 1.4,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: (isDark ? Colors.black : AppPalette.crimson)
-                    .withValues(alpha: isDark ? 0.24 : 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
           child: Column(
             children: [
               Row(
@@ -940,18 +905,13 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     final isDark = AppPalette.isDark(context);
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
-    final borderColor = AppPalette.borderOf(context);
     final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
     final emeraldFg = isDark ? const Color(0xFF4ADE80) : AppPalette.emerald;
 
     if (!order.hasCourierLocation) {
-      return Container(
+      return AppLiquidGlassSurface(
+        borderRadius: 18,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppPalette.surfaceOf(context),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: borderColor),
-        ),
         child: ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.gps_not_fixed_rounded, color: mutedColor),
@@ -990,23 +950,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
             : [courierPoint, destinationPoint])
         : const <LatLng>[];
 
-    return Container(
+    return AppLiquidGlassSurface(
       key: const Key('live_motoboy_tracking_card'),
+      borderRadius: 20,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1474,26 +1421,12 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
       );
     }
 
-    return Container(
+    return AppLiquidGlassSurface(
+      borderRadius: 20,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark
-              ? const Color(0xFFF59E0B).withValues(alpha: 0.45)
-              : const Color(0xFFFDE68A),
-        ),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-      ),
+      accentBorderColor: isDark
+          ? const Color(0xFFF59E0B).withValues(alpha: 0.45)
+          : const Color(0xFFFDE68A),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

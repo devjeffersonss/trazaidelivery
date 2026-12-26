@@ -4,6 +4,7 @@ import 'services/app_services.dart';
 import 'services/firestore_service.dart';
 import 'theme/app_motion.dart';
 import 'utils/csv_export.dart';
+import 'widgets/liquid_glass_ui.dart';
 import 'widgets/partner_wallet_card.dart';
 
 class RestaurantFinancePage extends StatefulWidget {
@@ -95,16 +96,12 @@ class _RestaurantFinancePageState extends State<RestaurantFinancePage> {
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(
+      appBar: const AppLiquidGlassAppBar(
         automaticallyImplyLeading: false,
-        title: const Text(
+        title: Text(
           'Financeiro da Loja',
           style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white),
         ),
-        backgroundColor: AppPalette.obsidian,
-        surfaceTintColor: AppPalette.obsidian,
-        foregroundColor: Colors.white,
-        systemOverlayStyle: AppTheme.darkHeaderOverlayStyle,
       ),
       body: StreamBuilder<List<DeliveryOrder>>(
         stream: AppServices.firestore.streamRestaurantOwnerOrders(user.uid),
@@ -294,13 +291,9 @@ class _RestaurantFinancePageState extends State<RestaurantFinancePage> {
                     ),
                     const SizedBox(height: 16),
                     // Gráfico diário de repasse (7 dias)
-                    Container(
+                    AppLiquidGlassSurface(
                       padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: surface,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: border),
-                      ),
+                      borderRadius: 22,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -392,13 +385,9 @@ class _RestaurantFinancePageState extends State<RestaurantFinancePage> {
                     ),
                     const SizedBox(height: 16),
                     // Itens mais vendidos
-                    Container(
+                    AppLiquidGlassSurface(
                       padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: surface,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: border),
-                      ),
+                      borderRadius: 22,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -507,13 +496,10 @@ class _RestaurantFinancePageState extends State<RestaurantFinancePage> {
     required Color accent,
   }) {
     final isDark = AppPalette.isDark(context);
-    return Container(
+    return AppLiquidGlassSurface(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppPalette.borderOf(context)),
-      ),
+      borderRadius: 18,
+      accentBorderColor: accent.withValues(alpha: isDark ? 0.32 : 0.20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,

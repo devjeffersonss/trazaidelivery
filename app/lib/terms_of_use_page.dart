@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'services/app_services.dart';
 import 'services/region_service.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class _LegalSection {
   const _LegalSection({
@@ -168,11 +169,8 @@ class _TermsOfUsePageState extends State<TermsOfUsePage> {
       value: AppTheme.darkHeaderOverlayStyle,
       child: Scaffold(
         backgroundColor: AppPalette.canvasOf(context),
-        appBar: AppBar(
-          title: const Text('Termos e Privacidade'),
-          backgroundColor: AppPalette.obsidian,
-          foregroundColor: Colors.white,
-          systemOverlayStyle: AppTheme.darkHeaderOverlayStyle,
+        appBar: const AppLiquidGlassAppBar(
+          title: Text('Termos e Privacidade'),
         ),
         body: Column(
           children: [
@@ -269,30 +267,24 @@ class _TermsOfUsePageState extends State<TermsOfUsePage> {
                             const SizedBox(height: 12),
                         ],
                         const SizedBox(height: 16),
-                        Container(
+                        AppLiquidGlassSurface(
+                          borderRadius: 16,
                           padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppPalette.surfaceOf(context),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: AppPalette.borderOf(context),
-                            ),
-                          ),
-                          child: const Row(
+                          child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
+                              const Icon(
                                 Icons.support_agent_rounded,
                                 size: 20,
                                 color: AppPalette.crimson,
                               ),
-                              SizedBox(width: 10),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   'Dúvidas sobre estes Termos ou sobre seus dados pessoais? Fale com nossa equipe pelo menu Ajuda e SAC dentro do aplicativo.',
                                   style: TextStyle(
                                     fontSize: 12.5,
-                                    color: AppPalette.muted,
+                                    color: AppPalette.mutedOf(context),
                                     height: 1.4,
                                   ),
                                 ),
@@ -309,15 +301,11 @@ class _TermsOfUsePageState extends State<TermsOfUsePage> {
             if (widget.showAcceptAction)
               SafeArea(
                 top: false,
-                child: Container(
-                  width: double.infinity,
+                child: AppLiquidGlassSurface(
+                  useBackdropBlur: true,
+                  blurSigma: 20,
+                  borderRadius: 0,
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                  decoration: BoxDecoration(
-                    color: AppPalette.surfaceOf(context),
-                    border: Border(
-                      top: BorderSide(color: AppPalette.borderOf(context)),
-                    ),
-                  ),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 740),
@@ -390,13 +378,10 @@ class _TermsOfUsePageState extends State<TermsOfUsePage> {
   }
 
   Widget _buildSectionCard(_LegalSection section) {
-    return Container(
+    final isDark = AppPalette.isDark(context);
+    return AppLiquidGlassSurface(
+      borderRadius: 18,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppPalette.borderOf(context)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -406,23 +391,23 @@ class _TermsOfUsePageState extends State<TermsOfUsePage> {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: AppPalette.crimsonSoft,
+                  color: AppPalette.selectedChipOf(context),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   section.icon,
                   size: 18,
-                  color: AppPalette.crimson,
+                  color: isDark ? const Color(0xFFFF6873) : AppPalette.crimson,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   '${section.number}. ${section.title}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w800,
-                    color: AppPalette.ink,
+                    color: AppPalette.inkOf(context),
                   ),
                 ),
               ),
@@ -432,9 +417,9 @@ class _TermsOfUsePageState extends State<TermsOfUsePage> {
           for (int i = 0; i < section.paragraphs.length; i++) ...[
             Text(
               section.paragraphs[i],
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: AppPalette.muted,
+                color: AppPalette.mutedOf(context),
                 height: 1.5,
               ),
             ),

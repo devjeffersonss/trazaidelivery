@@ -12,6 +12,7 @@ import 'services/app_services.dart';
 import 'services/i18n_service.dart';
 import 'services/stripe_config.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 import 'widgets/stripe_in_app_element.dart';
 
 /// Guarda apenas o identificador da tentativa por cliente, sem dados de cartão.
@@ -705,7 +706,7 @@ class _StripePaymentPageState extends State<StripePaymentPage>
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(title: Text(t('payment_in_app_title'))),
+      appBar: AppLiquidGlassAppBar(title: Text(t('payment_in_app_title'))),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -760,27 +761,15 @@ class _StripePaymentPageState extends State<StripePaymentPage>
     required Color accentColor,
     String? badgeText,
   }) {
-    return Container(
+    return AppLiquidGlassSurface(
+      borderRadius: 22,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            const Color(0xFF0C0F16),
-            Color.lerp(const Color(0xFF151925), accentColor, 0.14)!,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-        boxShadow: [
-          BoxShadow(
-            color: accentColor.withValues(alpha: 0.16),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+      tintColor: Color.lerp(
+        const Color(0xFF0C0F16),
+        accentColor,
+        0.14,
+      )!.withValues(alpha: 0.94),
+      accentBorderColor: accentColor,
       child: Row(
         children: [
           Container(
@@ -875,24 +864,10 @@ class _StripePaymentPageState extends State<StripePaymentPage>
           badgeText: hasQr ? t('pix_waiting_badge') : null,
         ),
         const SizedBox(height: 16),
-        Container(
+        AppLiquidGlassSurface(
+          borderRadius: 24,
           padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: AppPalette.surfaceOf(context),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: hasQr
-                  ? pixTeal.withValues(alpha: isDark ? 0.32 : 0.25)
-                  : AppPalette.borderOf(context),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.06),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
+          accentBorderColor: hasQr ? pixTeal : null,
           child: hasQr
               ? _buildNativePixQrBody(
                   context: context,
@@ -1378,13 +1353,10 @@ class _StripePaymentPageState extends State<StripePaymentPage>
           badgeText: _mbwaySent ? t('mbway_waiting_badge') : null,
         ),
         const SizedBox(height: 16),
-        Container(
+        AppLiquidGlassSurface(
+          borderRadius: 24,
           padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: AppPalette.surfaceOf(context),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppPalette.borderOf(context)),
-          ),
+          accentBorderColor: _mbwaySent ? mbwayAccent : null,
           child: _mbwaySent
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1582,13 +1554,10 @@ class _StripePaymentPageState extends State<StripePaymentPage>
           badgeText: 'Multibanco • Referência pronta',
         ),
         const SizedBox(height: 16),
-        Container(
+        AppLiquidGlassSurface(
+          borderRadius: 24,
           padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: AppPalette.surfaceOf(context),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppPalette.borderOf(context)),
-          ),
+          accentBorderColor: mbBlue,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1749,20 +1718,9 @@ class _StripePaymentPageState extends State<StripePaymentPage>
           accentColor: const Color(0xFFFF5261),
         ),
         const SizedBox(height: 16),
-        Container(
+        AppLiquidGlassSurface(
+          borderRadius: 20,
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: AppPalette.surfaceOf(context),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppPalette.borderOf(context)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1941,13 +1899,9 @@ class _StripePaymentPageState extends State<StripePaymentPage>
     required String Function(String) t,
     required bool canCancel,
   }) {
-    return Container(
+    return AppLiquidGlassSurface(
+      borderRadius: 20,
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppPalette.borderOf(context)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -5,6 +5,7 @@ import 'services/app_services.dart';
 import 'services/auth_service.dart';
 import 'theme/app_motion.dart';
 import 'widgets/delivery_3d_card.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key});
@@ -90,8 +91,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppPalette.isDark(context);
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.darkHeaderOverlayStyle,
       child: Scaffold(
@@ -143,26 +142,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           child: Interactive3DTiltCard(
                             maxTilt: 0.04,
                             borderRadius: 24,
-                            child: Container(
+                            child: AppLiquidGlassSurface(
+                              useBackdropBlur: true,
+                              blurSigma: 22,
+                              borderRadius: 24,
                               padding: const EdgeInsets.all(24),
-                              decoration: BoxDecoration(
-                                color: AppPalette.surfaceOf(context),
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: isDark
-                                      ? AppPalette.darkBorder
-                                      : Colors.white.withValues(alpha: 0.14),
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(
-                                      alpha: isDark ? 0.36 : 0.18,
-                                    ),
-                                    blurRadius: 28,
-                                    offset: const Offset(0, 14),
-                                  ),
-                                ],
-                              ),
                               child: _emailSent
                                   ? _buildSuccessState(context)
                                   : _buildFormState(context),

@@ -8,6 +8,7 @@ import 'services/location_service.dart';
 import 'theme/app_motion.dart';
 import 'widgets/app_image.dart';
 import 'widgets/delivery_3d_card.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class RestaurantFormPage extends StatefulWidget {
   const RestaurantFormPage({super.key, this.restaurant});
@@ -331,7 +332,7 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(
+      appBar: AppLiquidGlassAppBar(
         title: Text(
           _isEditing ? 'Editar Estabelecimento' : 'Cadastrar Estabelecimento',
         ),
@@ -348,23 +349,9 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
                     offsetY: 16,
                     child: MotionShake(
                       controller: _shakeController,
-                      child: Container(
+                      child: AppLiquidGlassSurface(
+                        borderRadius: 24,
                         padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: surface,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: border),
-                          boxShadow: isDark
-                              ? null
-                              : [
-                                  BoxShadow(
-                                    color:
-                                        Colors.black.withValues(alpha: 0.05),
-                                    blurRadius: 16,
-                                    offset: const Offset(0, 6),
-                                  ),
-                                ],
-                        ),
                         child: Form(
                           key: _formKey,
                           child: Column(
@@ -1030,22 +1017,11 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
           ),
           SafeArea(
             top: false,
-            child: Container(
-              width: double.infinity,
+            child: AppLiquidGlassSurface(
+              useBackdropBlur: true,
+              blurSigma: 20,
+              borderRadius: 0,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              decoration: BoxDecoration(
-                color: surface,
-                border: Border(top: BorderSide(color: border)),
-                boxShadow: isDark
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 12,
-                          offset: const Offset(0, -4),
-                        ),
-                      ],
-              ),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 820),

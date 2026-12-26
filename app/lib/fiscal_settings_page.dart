@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'services/app_services.dart';
 import 'services/region_service.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class FiscalSettingsPage extends StatefulWidget {
   const FiscalSettingsPage({
@@ -146,7 +147,6 @@ class _FiscalSettingsPageState extends State<FiscalSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = AppPalette.isDark(context);
-    final surface = AppPalette.surfaceOf(context);
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
@@ -164,11 +164,8 @@ class _FiscalSettingsPageState extends State<FiscalSettingsPage> {
           value: AppTheme.darkHeaderOverlayStyle,
           child: Scaffold(
             backgroundColor: AppPalette.canvasOf(context),
-            appBar: AppBar(
-              title: const Text('Configurações Fiscais'),
-              backgroundColor: AppPalette.obsidian,
-              foregroundColor: Colors.white,
-              systemOverlayStyle: AppTheme.darkHeaderOverlayStyle,
+            appBar: const AppLiquidGlassAppBar(
+              title: Text('Configurações Fiscais'),
             ),
             body: Column(
               children: [
@@ -250,13 +247,9 @@ class _FiscalSettingsPageState extends State<FiscalSettingsPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Container(
+                                AppLiquidGlassSurface(
+                                  borderRadius: 20,
                                   padding: const EdgeInsets.all(20),
-                                  decoration: BoxDecoration(
-                                    color: surface,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: border),
-                                  ),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
@@ -439,22 +432,11 @@ class _FiscalSettingsPageState extends State<FiscalSettingsPage> {
                 ),
                 SafeArea(
                   top: false,
-                  child: Container(
-                    width: double.infinity,
+                  child: AppLiquidGlassSurface(
+                    useBackdropBlur: true,
+                    blurSigma: 20,
+                    borderRadius: 0,
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                    decoration: BoxDecoration(
-                      color: surface,
-                      border: Border(top: BorderSide(color: border)),
-                      boxShadow: isDark
-                          ? null
-                          : [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.05),
-                                blurRadius: 12,
-                                offset: const Offset(0, -4),
-                              ),
-                            ],
-                    ),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 820),

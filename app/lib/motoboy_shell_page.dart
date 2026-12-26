@@ -339,15 +339,15 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
         final current = AppServices.navigation.preferredApp;
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        return AppLiquidGlassSheet(
+          borderRadius: 24,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,6 +421,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
               ],
             ),
           ),
+        ),
         );
       },
     );
@@ -753,14 +754,15 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => OrderChatSheet(
-        order: order,
-        senderRole: 'motoboy',
-        channel: 'motoboy',
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      builder: (_) => AppLiquidGlassSheet(
+        borderRadius: 24,
+        child: OrderChatSheet(
+          order: order,
+          senderRole: 'motoboy',
+          channel: 'motoboy',
+        ),
       ),
     );
   }
@@ -772,51 +774,56 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
 
     final action = await showModalBottomSheet<String>(
       context: context,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Foto do perfil',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 10),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.photo_library_outlined,
-                    color: Color(0xFFEA1D2C),
+        return AppLiquidGlassSheet(
+          borderRadius: 24,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Foto do perfil',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppPalette.inkOf(sheetContext),
+                    ),
                   ),
-                  title: const Text('Escolher da galeria'),
-                  onTap: () => Navigator.of(sheetContext).pop('gallery'),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.camera_alt_outlined,
-                    color: Color(0xFFEA1D2C),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.photo_library_outlined,
+                      color: Color(0xFFEA1D2C),
+                    ),
+                    title: const Text('Escolher da galeria'),
+                    onTap: () => Navigator.of(sheetContext).pop('gallery'),
                   ),
-                  title: const Text('Tirar foto com a câmera'),
-                  onTap: () => Navigator.of(sheetContext).pop('camera'),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.link_rounded,
-                    color: Color(0xFFEA1D2C),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.camera_alt_outlined,
+                      color: Color(0xFFEA1D2C),
+                    ),
+                    title: const Text('Tirar foto com a câmera'),
+                    onTap: () => Navigator.of(sheetContext).pop('camera'),
                   ),
-                  title: const Text('Usar link de imagem (URL)'),
-                  onTap: () => Navigator.of(sheetContext).pop('url'),
-                ),
-              ],
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.link_rounded,
+                      color: Color(0xFFEA1D2C),
+                    ),
+                    title: const Text('Usar link de imagem (URL)'),
+                    onTap: () => Navigator.of(sheetContext).pop('url'),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -1327,7 +1334,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
   Widget _buildAvailableTab(String? courierId) {
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(
+      appBar: AppLiquidGlassAppBar(
         automaticallyImplyLeading: false,
         title: Row(
           children: [
@@ -1354,10 +1361,6 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
             ),
           ],
         ),
-        backgroundColor: AppPalette.obsidian,
-        surfaceTintColor: AppPalette.obsidian,
-        foregroundColor: Colors.white,
-        systemOverlayStyle: AppTheme.darkHeaderOverlayStyle,
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1592,9 +1595,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                     stream: AppServices.firestore.streamAvailableDeliveries(),
                     builder: (context, snapshot) {
                       final isDark = AppPalette.isDark(context);
-                      final surface = AppPalette.surfaceOf(context);
                       final subtle = AppPalette.subtleSurfaceOf(context);
-                      final border = AppPalette.borderOf(context);
                       final ink = AppPalette.inkOf(context);
                       final muted = AppPalette.mutedOf(context);
                       final crimsonText =
@@ -1674,23 +1675,9 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                           final order = orders[index];
                           final earning = _courierEarningFor(order);
                           final pickupKm = _pickupDistanceKm(order);
-                          return Container(
+                          return AppLiquidGlassSurface(
+                            borderRadius: 18,
                             padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: surface,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: border),
-                              boxShadow: isDark
-                                  ? null
-                                  : [
-                                      BoxShadow(
-                                        color: Colors.black
-                                            .withValues(alpha: 0.04),
-                                        blurRadius: 10,
-                                        offset: const Offset(0, 3),
-                                      ),
-                                    ],
-                            ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -1901,7 +1888,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
   Widget _buildMyDeliveriesTab(String? courierId) {
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(
+      appBar: AppLiquidGlassAppBar(
         automaticallyImplyLeading: false,
         title: Row(
           children: [
@@ -1925,10 +1912,6 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
             ),
           ],
         ),
-        backgroundColor: AppPalette.obsidian,
-        surfaceTintColor: AppPalette.obsidian,
-        foregroundColor: Colors.white,
-        systemOverlayStyle: AppTheme.darkHeaderOverlayStyle,
       ),
       body: courierId == null
           ? const Center(child: Text('Faça login para ver suas entregas.'))
@@ -2108,8 +2091,6 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                     }
 
                     final isDark = AppPalette.isDark(context);
-                    final surface = AppPalette.surfaceOf(context);
-                    final border = AppPalette.borderOf(context);
                     final ink = AppPalette.inkOf(context);
                     final muted = AppPalette.mutedOf(context);
                     final crimsonText =
@@ -2128,22 +2109,9 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                     final pickupStore = _restaurantsById[order.restaurantId];
                     final earning = _courierEarningFor(order);
 
-                    return Container(
+                    return AppLiquidGlassSurface(
+                      borderRadius: 18,
                       padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: surface,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: border),
-                        boxShadow: isDark
-                            ? null
-                            : [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.04),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -2778,14 +2746,10 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                   },
                 ),
                 const SizedBox(height: 14),
-                Container(
+                AppLiquidGlassSurface(
                   key: const Key('motoboy_referral_card'),
+                  borderRadius: 18,
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppPalette.surfaceOf(context),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppPalette.borderOf(context)),
-                  ),
                   child: Row(
                     children: [
                       Icon(
@@ -2837,14 +2801,11 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                 ),
                 const SizedBox(height: 14),
               ],
-              Card(
-                color: AppPalette.surfaceOf(context),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: AppPalette.borderOf(context)),
-                ),
-                child: Column(
+              AppLiquidGlassSurface(
+                borderRadius: 16,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
                   children: [
                     Material(
                       type: MaterialType.transparency,
@@ -2989,6 +2950,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                     ),
                   ],
                 ),
+                ),
               ),
               if (courierId != null) ...[
                 const SizedBox(height: 14),
@@ -2996,15 +2958,11 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                   stream: AppServices.firestore.streamUserPayouts(courierId),
                   builder: (context, pSnap) {
                     final payouts = pSnap.data ?? const <PayoutModel>[];
-                    return Card(
-                      color: AppPalette.surfaceOf(context),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        side: BorderSide(color: AppPalette.borderOf(context)),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
+                    return AppLiquidGlassSurface(
+                      borderRadius: 18,
+                      padding: const EdgeInsets.all(16),
+                      child: Material(
+                        type: MaterialType.transparency,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -3586,23 +3544,13 @@ class _IncomingDeliveryOfferOverlayState
               constraints: const BoxConstraints(maxWidth: 440),
               child: MotionEntrance(
                 offsetY: 28,
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: AppPalette.obsidian,
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(
-                      color: const Color(0xFF4ADE80).withValues(alpha: 0.35),
-                      width: 1.4,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        blurRadius: 28,
-                        offset: const Offset(0, 12),
-                      ),
-                    ],
-                  ),
+                child: AppLiquidGlassSurface(
+                  useBackdropBlur: true,
+                  blurSigma: 22,
+                  borderRadius: 26,
+                  tintColor: AppPalette.obsidian.withValues(alpha: 0.88),
+                  accentBorderColor:
+                      const Color(0xFF4ADE80).withValues(alpha: 0.38),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(25),
                     child: Column(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/app_services.dart';
 import '../services/firestore_service.dart';
 import '../theme/app_motion.dart';
+import 'liquid_glass_ui.dart';
 
 /// Carteira de repasses e solicitações de saque (PIX no BR / IBAN em PT)
 /// compartilhada por Estabelecimentos e Motoboys.
@@ -47,26 +48,25 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AppPalette.surfaceOf(context),
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 520),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             final ink = AppPalette.inkOf(ctx);
             final muted = AppPalette.mutedOf(ctx);
             final border = AppPalette.borderOf(ctx);
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  4,
-                  20,
-                  20 + MediaQuery.viewInsetsOf(ctx).bottom,
-                ),
+            return AppLiquidGlassSheet(
+              borderRadius: 26,
+              child: SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    16,
+                    20,
+                    20 + MediaQuery.viewInsetsOf(ctx).bottom,
+                  ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -282,6 +282,7 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
                   ],
                 ),
               ),
+              ),
             );
           },
         );
@@ -322,7 +323,6 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
   @override
   Widget build(BuildContext context) {
     final isDark = AppPalette.isDark(context);
-    final surface = AppPalette.surfaceOf(context);
     final subtle = AppPalette.subtleSurfaceOf(context);
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
@@ -346,21 +346,10 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
             (widget.totalDeliveredEarnings - pendingOrApproved - alreadyPaid)
                 .clamp(0.0, double.infinity);
 
-        return Container(
+        return AppLiquidGlassSurface(
           key: const Key('partner_wallet_card'),
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: border),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.045),
-                blurRadius: 16,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
+          borderRadius: 22,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

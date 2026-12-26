@@ -11,6 +11,7 @@ import 'services/pricing_service.dart';
 import 'services/routing_service.dart';
 import 'theme/app_motion.dart';
 import 'stripe_payment_page.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class CheckoutPage extends StatefulWidget {
   const CheckoutPage({
@@ -357,55 +358,51 @@ class _CheckoutPageState extends State<CheckoutPage> {
     final i18n = AppServices.i18n;
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(title: Text(i18n.t('checkout_title'))),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          decoration: BoxDecoration(
-            color: AppPalette.surfaceOf(context),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 12,
-                offset: const Offset(0, -4),
-              ),
-            ],
-          ),
-          child: Center(
-            heightFactor: 1.0,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
+      appBar: AppLiquidGlassAppBar(title: Text(i18n.t('checkout_title'))),
+      bottomNavigationBar: AppLiquidGlassSurface(
+        useBackdropBlur: true,
+        blurSigma: 20,
+        borderRadius: 0,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Center(
+              heightFactor: 1.0,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: 52,
-                  minWidth: double.infinity,
-                ),
-                child: MotionPressScale(
-                  child: FilledButton(
-                    key: const Key('confirm_and_pay_button'),
-                    onPressed: _isSubmitting ? null : _confirmAndPay,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFEA1D2C),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: 52,
+                    minWidth: double.infinity,
+                  ),
+                  child: MotionPressScale(
+                    child: FilledButton(
+                      key: const Key('confirm_and_pay_button'),
+                      onPressed: _isSubmitting ? null : _confirmAndPay,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFEA1D2C),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              '${i18n.t(_paymentMethod == PaymentMethod.cash ? 'checkout_cash_order' : 'confirm_and_pay')} • ${_formatPrice(_total)}',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                     ),
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            '${i18n.t(_paymentMethod == PaymentMethod.cash ? 'checkout_cash_order' : 'confirm_and_pay')} • ${_formatPrice(_total)}',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
                   ),
                 ),
               ),
@@ -425,9 +422,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   title: i18n.t('deliver_in'),
                   child: Row(
                     children: [
-                      const CircleAvatar(
-                        backgroundColor: Color(0xFFFFEBEE),
-                        child: Icon(
+                      CircleAvatar(
+                        backgroundColor: AppPalette.selectedChipOf(context),
+                        child: const Icon(
                           Icons.location_on_rounded,
                           color: Color(0xFFEA1D2C),
                         ),
@@ -481,8 +478,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               style: TextStyle(
                                 fontSize: 12,
                                 color: _roadRoute?.isRealRoadRoute == true
-                                    ? const Color(0xFF15803D)
-                                    : Colors.grey.shade600,
+                                    ? (AppPalette.isDark(context)
+                                          ? const Color(0xFF4ADE80)
+                                          : const Color(0xFF15803D))
+                                    : AppPalette.mutedOf(context),
                                 fontWeight: _roadRoute?.isRealRoadRoute == true
                                     ? FontWeight.w700
                                     : FontWeight.normal,
@@ -568,18 +567,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
                 if (widget.isPlusMember && _platformConfig.plusEnabled) ...[
                   const SizedBox(height: 14),
-                  Container(
+                  AppLiquidGlassSurface(
                     key: const Key('checkout_plus_benefit_banner'),
+                    borderRadius: 18,
                     padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF111827), Color(0xFF2B1C0E)],
-                      ),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.65),
-                      ),
-                    ),
+                    tintColor: const Color(0xFF1B1610).withValues(alpha: 0.94),
+                    accentBorderColor: const Color(0xFFF59E0B),
                     child: Row(
                       children: [
                         const Icon(
@@ -828,39 +821,39 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
                 if (widget.availableCashback > 0) ...[
                   const SizedBox(height: 14),
-                  Material(
-                    color: AppPalette.selectedChipOf(
+                  AppLiquidGlassSurface(
+                    borderRadius: 18,
+                    tintColor: AppPalette.selectedChipOf(
                       context,
                       light: const Color(0xFFF0FDF4),
                       dark: const Color(0xFF143A26),
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                      side: const BorderSide(color: Color(0xFF86EFAC)),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: SwitchListTile(
-                      key: const Key('checkout_use_cashback_switch'),
-                      value: _useCashback,
-                      onChanged: (v) => setState(() => _useCashback = v),
-                      activeTrackColor: AppPalette.emerald,
-                      secondary: const Icon(
-                        Icons.savings_rounded,
-                        color: Color(0xFF15803D),
-                      ),
-                      title: Text(
-                        '${i18n.t('checkout_cashback')} (${_formatPrice(widget.availableCashback)})',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13.5,
-                          color: AppPalette.inkOf(context),
+                    accentBorderColor: const Color(0xFF4ADE80),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: SwitchListTile(
+                        key: const Key('checkout_use_cashback_switch'),
+                        value: _useCashback,
+                        onChanged: (v) => setState(() => _useCashback = v),
+                        activeTrackColor: AppPalette.emerald,
+                        secondary: const Icon(
+                          Icons.savings_rounded,
+                          color: Color(0xFF15803D),
                         ),
-                      ),
-                      subtitle: Text(
-                        _useCashback
-                            ? '${i18n.t('checkout_saved')} • - ${_formatPrice(_cashbackUsed)}'
-                            : i18n.t('checkout_cashback_help'),
-                        style: const TextStyle(fontSize: 12),
+                        title: Text(
+                          '${i18n.t('checkout_cashback')} (${_formatPrice(widget.availableCashback)})',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                            color: AppPalette.inkOf(context),
+                          ),
+                        ),
+                        subtitle: Text(
+                          _useCashback
+                              ? '${i18n.t('checkout_saved')} • - ${_formatPrice(_cashbackUsed)}'
+                              : i18n.t('checkout_cashback_help'),
+                          style: const TextStyle(fontSize: 12),
+                        ),
                       ),
                     ),
                   ),
@@ -1032,20 +1025,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
   Widget _buildCard({required String title, required Widget child}) {
     return MotionEntrance(
       offsetY: 12,
-      child: Container(
+      child: AppLiquidGlassSurface(
+        borderRadius: 20,
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppPalette.surfaceOf(context),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppPalette.borderOf(context)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

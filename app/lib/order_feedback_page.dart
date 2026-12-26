@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'services/app_services.dart';
 import 'services/firestore_service.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class OrderFeedbackPage extends StatefulWidget {
   const OrderFeedbackPage({
@@ -307,13 +308,9 @@ class _OrderFeedbackPageState extends State<OrderFeedbackPage> {
   }
 
   Widget _buildStoreSection(DeliveryOrder order) {
-    return Container(
+    return AppLiquidGlassSurface(
+      borderRadius: 20,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppPalette.borderOf(context)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -386,13 +383,9 @@ class _OrderFeedbackPageState extends State<OrderFeedbackPage> {
   }
 
   Widget _buildCourierSection(DeliveryOrder order) {
-    return Container(
+    return AppLiquidGlassSurface(
+      borderRadius: 20,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppPalette.borderOf(context)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -483,11 +476,8 @@ class _OrderFeedbackPageState extends State<OrderFeedbackPage> {
       value: AppTheme.darkHeaderOverlayStyle,
       child: Scaffold(
         backgroundColor: AppPalette.canvasOf(context),
-        appBar: AppBar(
-          title: const Text('Avaliar Pedido'),
-          backgroundColor: AppPalette.obsidian,
-          foregroundColor: Colors.white,
-          systemOverlayStyle: AppTheme.darkHeaderOverlayStyle,
+        appBar: const AppLiquidGlassAppBar(
+          title: Text('Avaliar Pedido'),
         ),
         body: Column(
           children: [
@@ -578,15 +568,9 @@ class _OrderFeedbackPageState extends State<OrderFeedbackPage> {
                           ],
                         ],
                         const SizedBox(height: 16),
-                        Container(
+                        AppLiquidGlassSurface(
+                          borderRadius: 20,
                           padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: AppPalette.surfaceOf(context),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: AppPalette.borderOf(context),
-                            ),
-                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -684,15 +668,11 @@ class _OrderFeedbackPageState extends State<OrderFeedbackPage> {
             ),
             SafeArea(
               top: false,
-              child: Container(
-                width: double.infinity,
+              child: AppLiquidGlassSurface(
+                useBackdropBlur: true,
+                blurSigma: 20,
+                borderRadius: 0,
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-                decoration: BoxDecoration(
-                  color: AppPalette.surfaceOf(context),
-                  border: Border(
-                    top: BorderSide(color: AppPalette.borderOf(context)),
-                  ),
-                ),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(

@@ -58,7 +58,17 @@ Documento de referência visual e de experiência do usuário para todo o ecossi
 
 ---
 
-## 5. Ícones & Motion (`motion-design`)
+## 5. Sistema Ótico Liquid Glass (Global: Flutter + Web)
+- **Motor Flutter (`app/lib/widgets/liquid_glass_ui.dart`)**:
+  - `AppLiquidGlass`: refração física GPU (`liquid_glass_renderer`) + superelipse contínua + brilho especular duplo para barras flutuantes (`AppLiquidGlassNavBar`), cartões hero e painéis de destaque.
+  - `AppLiquidGlassSurface`: superfície Liquid Glass otimizada para `60 fps` em listas, grades, perfis e formulários, combinando preenchimento translúcido adaptativo Light/Dark, borda especular dupla diagonal (`_SpecularGlassRimPainter`) e `BackdropFilter` opcional para modais, barras fixas e cartões de autenticação.
+  - `AppLiquidGlassAppBar`, `AppLiquidGlassPill` e `AppLiquidGlassSheet`: cabeçalhos, selos sobre fotos e folhas inferiores em vidro fosco Obsidian/adaptativo.
+- **Motor Web (`admin-web/styles.css` e `landing-web/styles.css`)**:
+  - Tokens `--lg-blur: blur(22px) saturate(185%)`, `--lg-rim-light` e `--lg-rim-dark` (realces especulares internos no topo-esquerdo e reflexo suave inferior) aliados a filtro SVG ótico progressivo, preservando contraste WCAG ≥ `4.5:1`.
+
+---
+
+## 6. Ícones & Motion (`motion-design`)
 - **Zero emojis**: apenas `Icons.*` (Flutter) e Google Material Symbols Rounded (Web), com peso consistente.
 - **Personalidade de movimento**: **Snappy Corporate / Premium** (decisivo, sem exagero):
   - Micro-feedback / press (`MotionPressScale`): `120–160 ms`, `ease-out`.

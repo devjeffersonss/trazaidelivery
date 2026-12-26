@@ -11,6 +11,7 @@ import 'services/firestore_service.dart';
 
 import 'terms_of_use_page.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({
@@ -410,26 +411,11 @@ class _RegisterPageState extends State<RegisterPage> {
                         offsetY: 16,
                         child: MotionShake(
                           controller: _shakeController,
-                          child: Container(
+                          child: AppLiquidGlassSurface(
+                            useBackdropBlur: true,
+                            blurSigma: 22,
+                            borderRadius: 24,
                             padding: const EdgeInsets.all(24),
-                            decoration: BoxDecoration(
-                              color: AppPalette.surfaceOf(context),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: isDark
-                                    ? AppPalette.darkBorder
-                                    : Colors.white.withValues(alpha: 0.14),
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(
-                                    alpha: isDark ? 0.36 : 0.18,
-                                  ),
-                                  blurRadius: 28,
-                                  offset: const Offset(0, 14),
-                                ),
-                              ],
-                            ),
                             child: Form(
                               key: _formKey,
                               child: Column(

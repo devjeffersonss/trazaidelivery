@@ -1,6 +1,7 @@
 // ignore_for_file: file_names
 
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
@@ -1098,16 +1099,16 @@ class _HomePageState extends State<HomePage> {
 
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
+      showDragHandle: false,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 620),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (sheetContext) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        return AppLiquidGlassSheet(
+          borderRadius: 26,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1380,6 +1381,7 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
           ),
+          ),
         );
       },
     );
@@ -1432,19 +1434,19 @@ class _HomePageState extends State<HomePage> {
     ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
+      showDragHandle: false,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 560),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
             final items = _cart.values.toList();
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            return AppLiquidGlassSheet(
+              borderRadius: 26,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1627,6 +1629,7 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ),
+              ),
             );
           },
         );
@@ -1713,25 +1716,34 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildDesktopTopBar(double screenWidth) {
     final isCompactDesktop = screenWidth < 1140;
-    return Container(
-      key: const Key('customer_desktop_topbar'),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0F1117), Color(0xFF1B2030)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border(
-          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.16),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          key: const Key('customer_desktop_topbar'),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                const Color(0xFF0F1117).withValues(alpha: 0.90),
+                const Color(0xFF1B2030).withValues(alpha: 0.86),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            border: Border(
+              bottom: BorderSide(
+                color: Colors.white.withValues(alpha: 0.14),
+                width: 0.9,
+              ),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.18),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
-        ],
-      ),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1440),
@@ -2000,6 +2012,8 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+      ),
+      ),
     );
   }
 
@@ -2071,247 +2085,96 @@ class _HomePageState extends State<HomePage> {
   Widget _buildDesktopHomeContent(double screenWidth) {
     final dishes = _filteredDishes;
     final restaurants = _filteredRestaurants;
-    final showRightSidebar = screenWidth >= 1040;
-    final sidebarWidth = screenWidth >= 1240 ? 310.0 : 276.0;
-    final mainWidth = showRightSidebar
-        ? (screenWidth.clamp(1040.0, 1440.0) - 48 - sidebarWidth - 20)
-        : (screenWidth.clamp(900.0, 1440.0) - 48);
-    final maxDishCols = mainWidth >= 960
+    final i18n = AppServices.i18n;
+    final containerWidth = screenWidth.clamp(900.0, 1360.0) - 56;
+    final maxDishCols = containerWidth >= 1180
+        ? 5
+        : containerWidth >= 900
         ? 4
-        : mainWidth >= 680
-        ? 3
-        : 2;
+        : 3;
     final dishColumns = dishes.length <= 2 ? 2 : maxDishCols;
-    final maxStoreCols = mainWidth >= 920 ? 3 : 2;
+    final maxStoreCols = containerWidth >= 1020 ? 3 : 2;
     final storeColumns = restaurants.length <= 2 ? 2 : maxStoreCols;
+    final showRightHeroCard =
+        screenWidth >= 1060 &&
+        (_platformConfig.plusEnabled || _platformConfig.showMotoboyBanner);
 
-    final mainCatalog = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const PlatformAnnouncementsStrip(
-          role: 'cliente',
-          padding: EdgeInsets.only(bottom: 14),
-        ),
-        if (!showRightSidebar && _platformConfig.showMotoboyBanner)
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 7,
-                  child: _buildDesktopPromoBanner(compact: true),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  flex: 4,
-                  child: _buildDesktopMotoboyCard(),
-                ),
-              ],
-            ),
-          )
-        else
-          _buildDesktopPromoBanner(compact: showRightSidebar),
-        const SizedBox(height: 16),
-        _buildDesktopCategoriesSection(),
-        if (_recentSearches.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _buildRecentSearchesStrip(),
-        ],
-        if (_recentDeliveredOrders.isNotEmpty && _searchQuery.isEmpty) ...[
-          const SizedBox(height: 18),
-          _buildQuickReorderStrip(isDesktop: true),
-        ],
-        if (_flashDealDishes.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppPalette.surfaceOf(context),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: const Color(0xFFEA580C).withValues(alpha: 0.25),
-              ),
-            ),
+    return SingleChildScrollView(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1360),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 18, 28, 44),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  key: const Key('home_flash_deals_section'),
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEA580C).withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
+                const PlatformAnnouncementsStrip(
+                  role: 'cliente',
+                  padding: EdgeInsets.only(bottom: 12),
+                ),
+
+                // 1. Categorias limpas e soltas no topo (estilo Uber Eats / DoorDash)
+                _buildDesktopCategoriesSection(),
+                if (_recentSearches.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _buildRecentSearchesStrip(),
+                ],
+                const SizedBox(height: 18),
+
+                // 2. Hero Bento equilibrado (mesma altura, sem sidebar vazia abaixo)
+                if (showRightHeroCard)
+                  IntrinsicHeight(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 212),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: 7,
+                            child: _buildDesktopPromoBanner(compact: false),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            flex: 3,
+                            child: _platformConfig.plusEnabled
+                                ? _buildDesktopPlusHeroCard()
+                                : _buildDesktopMotoboyCard(),
+                          ),
+                        ],
                       ),
-                      child: const Icon(
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 204),
+                    child: _buildDesktopPromoBanner(compact: true),
+                  ),
+
+                // 3. Pedir novamente (com foto real do produto e visual limpo)
+                if (_recentDeliveredOrders.isNotEmpty &&
+                    _searchQuery.isEmpty) ...[
+                  const SizedBox(height: 28),
+                  _buildQuickReorderStrip(isDesktop: true),
+                ],
+
+                // 4. Ofertas de Hoje (aberto no canvas, sem caixa laranja pesada)
+                if (_flashDealDishes.isNotEmpty) ...[
+                  const SizedBox(height: 30),
+                  Row(
+                    key: const Key('home_flash_deals_section'),
+                    children: [
+                      const Icon(
                         Icons.local_fire_department_rounded,
                         color: Color(0xFFEA580C),
-                        size: 18,
+                        size: 22,
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        AppServices.i18n.t('flash_deals'),
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                          color: AppPalette.inkOf(context),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEA580C).withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${_flashDealDishes.length} ofertas',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFFEA580C),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _flashDealDishes.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: _flashDealDishes.length <= 2
-                        ? 2
-                        : maxDishCols,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
-                    mainAxisExtent: _flashDealDishes.length <= 2 ? 120 : 238,
-                  ),
-                  itemBuilder: (context, index) => _flashDealDishes.length <= 2
-                      ? _buildDesktopWideDishCard(
-                          _flashDealDishes[index],
-                          index: index,
-                        )
-                      : _buildDishCard(
-                          _flashDealDishes[index],
-                          index: index,
-                          isDesktop: true,
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        if (dishes.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    AppServices.i18n.t('highlights'),
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.4,
-                      color: AppPalette.inkOf(context),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppPalette.subtleSurfaceOf(context),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppPalette.borderOf(context)),
-                    ),
-                    child: Text(
-                      '${dishes.length}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppPalette.mutedOf(context),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _selectedCategory = 'Todos';
-                    _searchQuery = '';
-                    _searchController.clear();
-                  });
-                },
-                style: TextButton.styleFrom(
-                  foregroundColor: AppPalette.crimson,
-                ),
-                child: Text(
-                  _selectedCategory == 'Todos' ? 'Ver tudo' : 'Limpar filtro',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: dishes.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: dishColumns,
-              crossAxisSpacing: 14,
-              mainAxisSpacing: 14,
-              mainAxisExtent: dishes.length <= 2 ? 120 : 238,
-            ),
-            itemBuilder: (context, index) => dishes.length <= 2
-                ? _buildDesktopWideDishCard(dishes[index], index: index)
-                : _buildDishCard(dishes[index], index: index, isDesktop: true),
-          ),
-        ],
-        const SizedBox(height: 26),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppPalette.surfaceOf(context),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppPalette.borderOf(context)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                runSpacing: 10,
-                spacing: 14,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
+                      const SizedBox(width: 8),
                       Text(
-                        AppServices.i18n.t('stores_near_you'),
+                        i18n.t('flash_deals'),
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: 21,
                           fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
+                          letterSpacing: -0.45,
                           color: AppPalette.inkOf(context),
                         ),
                       ),
@@ -2319,620 +2182,523 @@ class _HomePageState extends State<HomePage> {
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
-                          vertical: 4,
+                          vertical: 3.5,
                         ),
                         decoration: BoxDecoration(
-                          color: AppPalette.subtleSurfaceOf(context),
+                          color: const Color(0xFFEA580C).withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: AppPalette.borderOf(context),
-                          ),
                         ),
                         child: Text(
-                          '${restaurants.length} ${AppServices.i18n.t('locals_suffix')}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppPalette.mutedOf(context),
+                          '${_flashDealDishes.length} ${i18n.t('deals_count_suffix')}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFFB923C),
                           ),
                         ),
                       ),
                     ],
                   ),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final opt in [
-                        ('relevancia', AppServices.i18n.t('sort_relevance')),
-                        ('distancia', AppServices.i18n.t('sort_nearest')),
-                        ('avaliacao', AppServices.i18n.t('sort_top_rated')),
-                        ('tempo', AppServices.i18n.t('sort_fastest')),
-                      ])
-                        ChoiceChip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(
-                            opt.$2,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: _restaurantSort == opt.$1
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
+                  const SizedBox(height: 14),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _flashDealDishes.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: _flashDealDishes.length <= 2
+                          ? 2
+                          : maxDishCols,
+                      crossAxisSpacing: 16,
+                      mainAxisSpacing: 16,
+                      mainAxisExtent: _flashDealDishes.length <= 2 ? 116 : 244,
+                    ),
+                    itemBuilder: (context, index) =>
+                        _flashDealDishes.length <= 2
+                        ? _buildDesktopWideDishCard(
+                            _flashDealDishes[index],
+                            index: index,
+                          )
+                        : _buildDishCard(
+                            _flashDealDishes[index],
+                            index: index,
+                            isDesktop: true,
                           ),
-                          selected: _restaurantSort == opt.$1,
-                          selectedColor: AppPalette.selectedChipOf(context),
-                          onSelected: (_) =>
-                              setState(() => _restaurantSort = opt.$1),
-                        ),
-                    ],
                   ),
                 ],
-              ),
-              const SizedBox(height: 10),
-              _buildQuickFilterChips(),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        if (_storesLoadFailed) _buildStoreRetry(),
-        if (restaurants.isEmpty && !_storesLoadFailed)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
-            decoration: BoxDecoration(
-              color: AppPalette.surfaceOf(context),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppPalette.borderOf(context)),
-            ),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.search_off_rounded,
-                  size: 44,
-                  color: AppPalette.mutedOf(context),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Nenhum resultado encontrado',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppPalette.inkOf(context),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _allRestaurants.isEmpty
-                      ? 'Ainda não há lojas disponíveis em ${AppServices.region.current.countryName}.'
-                      : 'Tente buscar outro produto ou limpar o filtro de categoria.',
-                  style: TextStyle(color: AppPalette.mutedOf(context)),
-                ),
-              ],
-            ),
-          )
-        else if (restaurants.isNotEmpty)
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: restaurants.length == 1 ? 2 : restaurants.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: storeColumns,
-              crossAxisSpacing: 14,
-              mainAxisSpacing: 14,
-              mainAxisExtent: 138,
-            ),
-            itemBuilder: (context, index) {
-              if (index < restaurants.length) {
-                return _buildDesktopRestaurantCard(restaurants[index]);
-              }
-              return _buildDesktopPartnerStoreCtaCard();
-            },
-          ),
-        const SizedBox(height: 28),
-        Divider(color: AppPalette.borderOf(context), height: 1),
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'TrazAi • Delivery em tempo real (${AppServices.region.current.countryName})',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppPalette.mutedOf(context),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SupportPage(userRole: 'cliente'),
-                  ),
-                );
-              },
-              style: TextButton.styleFrom(
-                foregroundColor: AppPalette.inkOf(context),
-              ),
-              icon: const Icon(
-                Icons.support_agent_rounded,
-                size: 16,
-                color: AppPalette.crimson,
-              ),
-              label: const Text(
-                'Ajuda e SAC',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
 
-    return SingleChildScrollView(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1440),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 36),
-            child: showRightSidebar
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                // 5. Destaques para você (grade larga 4-5 colunas)
+                if (dishes.isNotEmpty) ...[
+                  const SizedBox(height: 32),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(child: mainCatalog),
-                      const SizedBox(width: 20),
-                      SizedBox(
-                        width: sidebarWidth,
-                        child: _buildDesktopRightSidebar(),
-                      ),
-                    ],
-                  )
-                : mainCatalog,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDesktopRightSidebar() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildDesktopMiniCartCard(),
-        if (_platformConfig.plusEnabled) ...[
-          const SizedBox(height: 14),
-          _buildDesktopPlusSidebarCard(),
-        ],
-        if (_platformConfig.showMotoboyBanner) ...[
-          const SizedBox(height: 14),
-          _buildDesktopMotoboyCard(),
-        ],
-        const SizedBox(height: 14),
-        _buildDesktopRegionSidebarCard(),
-      ],
-    );
-  }
-
-  Widget _buildDesktopMiniCartCard() {
-    final isDark = AppPalette.isDark(context);
-    final entries = _cart.values.toList();
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: _totalCartItems > 0
-              ? AppPalette.crimson.withValues(alpha: 0.4)
-              : AppPalette.borderOf(context),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.045),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppPalette.selectedChipOf(context),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: const Icon(
-                  Icons.shopping_bag_outlined,
-                  size: 19,
-                  color: AppPalette.crimson,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppServices.i18n.t('your_bag'),
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppPalette.inkOf(context),
-                      ),
-                    ),
-                    Text(
-                      _totalCartItems > 0
-                          ? '$_totalCartItems ${_totalCartItems == 1 ? 'item' : 'itens'}'
-                          : _selectedAddress,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppPalette.mutedOf(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_totalCartItems > 0)
-                Text(
-                  _formatPrice(_cartTotal),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppPalette.crimson,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (entries.isEmpty) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppPalette.subtleSurfaceOf(context),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.local_offer_outlined,
-                    size: 18,
-                    color: _couponApplied
-                        ? const Color(0xFF16A34A)
-                        : AppPalette.crimson,
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      _couponApplied
-                          ? 'Cupom PRIMEIRA20 ativo na sacola'
-                          : 'Adicione itens para fechar seu pedido no app',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppPalette.inkOf(context),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () {
-                setState(() => _couponApplied = true);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Cupom PRIMEIRA20 aplicado à sua sacola!'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _couponApplied
-                    ? const Color(0xFF16A34A)
-                    : AppPalette.crimson,
-                side: BorderSide(
-                  color: _couponApplied
-                      ? const Color(0xFF16A34A).withValues(alpha: 0.4)
-                      : AppPalette.crimson.withValues(alpha: 0.35),
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              icon: Icon(
-                _couponApplied
-                    ? Icons.check_circle_rounded
-                    : Icons.confirmation_number_outlined,
-                size: 16,
-              ),
-              label: Text(
-                _couponApplied ? 'PRIMEIRA20 ativo' : 'Ativar PRIMEIRA20',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ] else ...[
-            Divider(color: AppPalette.borderOf(context), height: 1),
-            const SizedBox(height: 10),
-            for (final item in entries.take(4))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    _buildCartItemThumbnail(context, item.dish, size: 40),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            item.dish.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            i18n.t('highlights'),
                             style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.45,
                               color: AppPalette.inkOf(context),
                             ),
                           ),
+                          const SizedBox(width: 10),
                           Text(
-                            _formatPrice(item.dish.price * item.quantity),
+                            '${dishes.length}',
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
                               color: AppPalette.mutedOf(context),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppPalette.subtleSurfaceOf(context),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppPalette.borderOf(context)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          InkWell(
-                            onTap: () => _updateCartQuantity(item.dish.id, -1),
-                            borderRadius: BorderRadius.circular(8),
-                            child: const Padding(
-                              padding: EdgeInsets.all(5),
-                              child: Icon(Icons.remove_rounded, size: 15),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: Text(
-                              '${item.quantity}',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppPalette.inkOf(context),
-                              ),
-                            ),
-                          ),
-                          InkWell(
-                            onTap: () => _updateCartQuantity(item.dish.id, 1),
-                            borderRadius: BorderRadius.circular(8),
-                            child: const Padding(
-                              padding: EdgeInsets.all(5),
-                              child: Icon(
-                                Icons.add_rounded,
-                                size: 15,
-                                color: AppPalette.crimson,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (entries.length > 4)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  '+ ${entries.length - 4} itens na sacola',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppPalette.mutedOf(context),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: 44,
-              child: FilledButton(
-                onPressed: () => _startCheckout(),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppPalette.crimson,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: Text(
-                  'Ir para pagamento • ${_formatPrice(_cartTotal)}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDesktopPlusSidebarCard() {
-    final plusPrice = _platformConfig.plusMonthlyPriceFor(
-      AppServices.region.code,
-    );
-    return InkWell(
-      onTap: _openTrazAiPlusSheet,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF131722), Color(0xFF2B1C0E)],
-          ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF59E0B).withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: const Icon(
-                Icons.workspace_premium_rounded,
-                color: Color(0xFFFBBF24),
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      const Text(
-                        'TrazAi Plus',
-                        style: TextStyle(
-                          color: Color(0xFFFDE68A),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF59E0B),
-                          borderRadius: BorderRadius.circular(6),
+                      TextButton(
+                        onPressed: () {
+                          setState(() {
+                            _selectedCategory = 'Todos';
+                            _searchQuery = '';
+                            _searchController.clear();
+                          });
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppPalette.crimson,
                         ),
                         child: Text(
-                          _isPlusMember
-                              ? 'ATIVO'
-                              : '${_formatPrice(plusPrice)}/mês',
+                          _selectedCategory == 'Todos'
+                              ? i18n.t('see_all')
+                              : i18n.t('clear_filter'),
                           style: const TextStyle(
-                            color: Color(0xFF111827),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Entrega grátis até ${_platformConfig.plusFreeDeliveryMaxKm.toStringAsFixed(0)} km e taxa zero.',
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11.5,
-                      height: 1.3,
+                  const SizedBox(height: 14),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: dishes.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: dishColumns,
+                      crossAxisSpacing: 16,
+                      mainAxisSpacing: 16,
+                      mainAxisExtent: dishes.length <= 2 ? 116 : 244,
                     ),
+                    itemBuilder: (context, index) => dishes.length <= 2
+                        ? _buildDesktopWideDishCard(dishes[index], index: index)
+                        : _buildDishCard(
+                            dishes[index],
+                            index: index,
+                            isDesktop: true,
+                          ),
                   ),
                 ],
-              ),
+
+                // 6. Estabelecimentos perto de você (aberto, sem caixa pesada)
+                const SizedBox(height: 36),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 10,
+                  spacing: 16,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          i18n.t('stores_near_you'),
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.45,
+                            color: AppPalette.inkOf(context),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          '${restaurants.length} ${i18n.t('locals_suffix')}',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppPalette.mutedOf(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final opt in [
+                          ('relevancia', i18n.t('sort_relevance')),
+                          ('distancia', i18n.t('sort_nearest')),
+                          ('avaliacao', i18n.t('sort_top_rated')),
+                          ('tempo', i18n.t('sort_fastest')),
+                        ])
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              opt.$2,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: _restaurantSort == opt.$1
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            selected: _restaurantSort == opt.$1,
+                            selectedColor: AppPalette.selectedChipOf(context),
+                            onSelected: (_) =>
+                                setState(() => _restaurantSort = opt.$1),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _buildQuickFilterChips(),
+                const SizedBox(height: 16),
+                if (_storesLoadFailed) _buildStoreRetry(),
+                if (restaurants.isEmpty && !_storesLoadFailed)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 36,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppPalette.surfaceOf(context),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppPalette.borderOf(context)),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.search_off_rounded,
+                          size: 44,
+                          color: AppPalette.mutedOf(context),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Nenhum resultado encontrado',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppPalette.inkOf(context),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _allRestaurants.isEmpty
+                              ? 'Ainda não há lojas disponíveis em ${AppServices.region.current.countryName}.'
+                              : 'Tente buscar outro produto ou limpar o filtro de categoria.',
+                          style: TextStyle(color: AppPalette.mutedOf(context)),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (restaurants.isNotEmpty)
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: restaurants.length == 1 ? 2 : restaurants.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: storeColumns,
+                      crossAxisSpacing: 16,
+                      mainAxisSpacing: 16,
+                      mainAxisExtent: 126,
+                    ),
+                    itemBuilder: (context, index) {
+                      if (index < restaurants.length) {
+                        return _buildDesktopRestaurantCard(restaurants[index]);
+                      }
+                      return _buildDesktopPartnerStoreCtaCard();
+                    },
+                  ),
+
+                // Faixa discreta de cadastro Motoboy (quando Plus ocupou o slot do Hero)
+                if (_platformConfig.showMotoboyBanner &&
+                    _platformConfig.plusEnabled) ...[
+                  const SizedBox(height: 28),
+                  _buildDesktopMotoboySlimBanner(),
+                ],
+
+                const SizedBox(height: 32),
+                Divider(color: AppPalette.borderOf(context), height: 1),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'TrazAi • ${AppServices.region.current.countryName} (${AppServices.region.current.currencySymbol})',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppPalette.mutedOf(context),
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          onPressed: _openClientAppSettings,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppPalette.mutedOf(context),
+                          ),
+                          icon: const Icon(Icons.public_rounded, size: 15),
+                          label: Text(
+                            AppServices.region.code,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const SupportPage(userRole: 'cliente'),
+                              ),
+                            );
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppPalette.inkOf(context),
+                          ),
+                          icon: const Icon(
+                            Icons.support_agent_rounded,
+                            size: 16,
+                            color: AppPalette.crimson,
+                          ),
+                          label: Text(
+                            i18n.t('help_support_btn'),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: Color(0xFFFBBF24),
-              size: 20,
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildDesktopRegionSidebarCard() {
-    final region = AppServices.region.current;
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppPalette.borderOf(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+  Widget _buildDesktopPlusHeroCard() {
+    final i18n = AppServices.i18n;
+    final plusPrice = _platformConfig.plusMonthlyPriceFor(
+      AppServices.region.code,
+    );
+    final benefit = i18n
+        .t('plus_short_sub')
+        .replaceAll(
+          '{km}',
+          _platformConfig.plusFreeDeliveryMaxKm.toStringAsFixed(0),
+        );
+    return MotionHoverLift(
+      liftY: -2,
+      builder: (context, hovered) => AppLiquidGlass(
+        borderRadius: 24,
+        tone: AppGlassTone.gold,
+        frost: 14,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _openTrazAiPlusSheet,
+            borderRadius: BorderRadius.circular(24),
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Icon(
-                Icons.public_rounded,
-                size: 18,
-                color: AppPalette.crimson,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${region.countryName} (${region.currencySymbol})',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppPalette.inkOf(context),
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.workspace_premium_rounded,
+                      color: Color(0xFFFBBF24),
+                      size: 22,
+                    ),
                   ),
-                ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      _isPlusMember
+                          ? 'ATIVO'
+                          : '${_formatPrice(plusPrice)}/mês',
+                      style: const TextStyle(
+                        color: Color(0xFF111827),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              TextButton(
-                onPressed: _openClientAppSettings,
-                style: TextButton.styleFrom(
-                  foregroundColor: AppPalette.crimson,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 30),
-                ),
-                child: const Text(
-                  'Ajustar',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'TrazAi Plus',
+                    style: TextStyle(
+                      color: Color(0xFFFDE68A),
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    benefit,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.78),
+                      fontSize: 12.5,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  Text(
+                    _isPlusMember ? 'Gerenciar plano' : 'Conhecer benefícios',
+                    style: const TextStyle(
+                      color: Color(0xFFFBBF24),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.arrow_forward_rounded,
+                    color: Color(0xFFFBBF24),
+                    size: 15,
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            region.acceptedPaymentsLabel,
-            style: TextStyle(
-              fontSize: 12,
-              color: AppPalette.mutedOf(context),
             ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopMotoboySlimBanner() {
+    return InkWell(
+      key: const Key('home_motoboy_register_card'),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const RegisterPage(initialAccountType: 'motoboy'),
+          ),
+        );
+      },
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        decoration: BoxDecoration(
+          color: AppPalette.surfaceOf(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppPalette.borderOf(context)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppPalette.selectedChipOf(context),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.two_wheeler_rounded,
+                color: AppPalette.crimson,
+                size: 21,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppServices.i18n.t('motoboy_banner_title'),
+                    style: TextStyle(
+                      color: AppPalette.inkOf(context),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    AppServices.i18n.t('motoboy_banner_sub'),
+                    style: TextStyle(
+                      color: AppPalette.mutedOf(context),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        const RegisterPage(initialAccountType: 'motoboy'),
+                  ),
+                );
+              },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppPalette.crimson,
+                side: BorderSide(
+                  color: AppPalette.crimson.withValues(alpha: 0.4),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              child: Text(
+                AppServices.i18n.t('motoboy_banner_cta'),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2946,43 +2712,17 @@ class _HomePageState extends State<HomePage> {
       index: index,
       child: MotionHoverLift(
         builder: (context, hovered) => MotionPressScale(
-          child: Material(
-            color: AppPalette.surfaceOf(context),
-            borderRadius: BorderRadius.circular(20),
-            child: InkWell(
-              key: Key('featured_dish_card_${dish.id}'),
-              onTap: () => _openDishDetailSheet(dish),
+          child: AppLiquidGlassSurface(
+            borderRadius: 20,
+            highlighted: cartQty > 0 || hovered,
+            padding: const EdgeInsets.all(12),
+            child: Material(
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(20),
-              child: AnimatedContainer(
-                duration: AppMotion.quick,
-                curve: AppMotion.snappy,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: cartQty > 0
-                        ? AppPalette.crimson.withValues(alpha: 0.65)
-                        : hovered
-                        ? AppPalette.crimson.withValues(
-                            alpha: isDark ? 0.55 : 0.35,
-                          )
-                        : AppPalette.borderOf(context),
-                    width: (cartQty > 0 || hovered) ? 1.4 : 1.0,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: hovered
-                          ? AppPalette.crimson.withValues(
-                              alpha: isDark ? 0.16 : 0.1,
-                            )
-                          : Colors.black.withValues(
-                              alpha: isDark ? 0.22 : 0.045,
-                            ),
-                      blurRadius: hovered ? 22 : 12,
-                      offset: Offset(0, hovered ? 8 : 4),
-                    ),
-                  ],
-                ),
+              child: InkWell(
+                key: Key('featured_dish_card_${dish.id}'),
+                onTap: () => _openDishDetailSheet(dish),
+                borderRadius: BorderRadius.circular(20),
                 child: Row(
                   children: [
                     Container(
@@ -3239,35 +2979,10 @@ class _HomePageState extends State<HomePage> {
           borderRadius: BorderRadius.circular(22),
           child: Opacity(
             opacity: isOpenNow ? 1.0 : 0.68,
-            child: AnimatedContainer(
-              duration: AppMotion.quick,
-              curve: AppMotion.snappy,
+            child: AppLiquidGlassSurface(
+              borderRadius: 22,
+              highlighted: hovered,
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppPalette.surfaceOf(context),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(
-                  color: hovered
-                      ? AppPalette.crimson.withValues(
-                          alpha: isDark ? 0.52 : 0.35,
-                        )
-                      : AppPalette.borderOf(context),
-                  width: hovered ? 1.4 : 1.0,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: hovered
-                        ? AppPalette.crimson.withValues(
-                            alpha: isDark ? 0.14 : 0.09,
-                          )
-                        : Colors.black.withValues(
-                            alpha: isDark ? 0.22 : 0.045,
-                          ),
-                    blurRadius: hovered ? 22 : 14,
-                    offset: Offset(0, hovered ? 8 : 4),
-                  ),
-                ],
-              ),
               child: Row(
                 children: [
                   Container(
@@ -3610,49 +3325,45 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildDesktopPromoBanner({required bool compact}) {
+    final i18n = AppServices.i18n;
+    final useLocalizedDefaultTitle =
+        _platformConfig.heroTitle.trim().isEmpty ||
+        _platformConfig.heroTitle.trim() ==
+            'Entrega turbo com rastreio ao vivo';
+    final useLocalizedDefaultSub =
+        _platformConfig.heroSubtitle.trim().isEmpty ||
+        _platformConfig.heroSubtitle.trim() ==
+            'Use cupons ativos e acompanhe seu pedido com código seguro.';
+    final heroTitle = useLocalizedDefaultTitle
+        ? i18n.t('hero_default_title')
+        : _platformConfig.heroTitle;
+    final heroSub = useLocalizedDefaultSub
+        ? i18n.t('hero_default_sub')
+        : _platformConfig.heroSubtitle;
+
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0C0F16), Color(0xFF210C13), Color(0xFFB91421)],
-          stops: [0.0, 0.56, 1.0],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        color: const Color(0xFF0E1118),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFEA1D2C).withValues(alpha: 0.22),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
+            color: Colors.black.withValues(alpha: 0.24),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
       child: Stack(
         children: [
+          // Fotografia full-bleed sem emenda vertical
           Positioned.fill(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FractionallySizedBox(
-                widthFactor: compact ? 0.44 : 0.48,
-                heightFactor: 1.0,
-                child: ShaderMask(
-                  shaderCallback: (rect) => const LinearGradient(
-                    colors: [Colors.transparent, Colors.black, Colors.black],
-                    stops: [0.0, 0.38, 1.0],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  ).createShader(rect),
-                  blendMode: BlendMode.dstIn,
-                  child: Image.asset(
-                    'assets/brand/hero-delivery.jpg',
-                    fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                    excludeFromSemantics: true,
-                  ),
-                ),
-              ),
+            child: Image.asset(
+              'assets/brand/hero-delivery.jpg',
+              fit: BoxFit.cover,
+              alignment: const Alignment(0.45, -0.2),
+              excludeFromSemantics: true,
             ),
           ),
           Positioned.fill(
@@ -3660,11 +3371,12 @@ class _HomePageState extends State<HomePage> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    const Color(0xFF0C0F16).withValues(alpha: 0.94),
-                    const Color(0xFF1F0C13).withValues(alpha: 0.78),
-                    const Color(0xFF0C0F16).withValues(alpha: 0.22),
+                    const Color(0xFF0C0F16),
+                    const Color(0xFF140D12).withValues(alpha: 0.94),
+                    const Color(0xFF1C0C12).withValues(alpha: 0.62),
+                    const Color(0xFF0C0F16).withValues(alpha: 0.12),
                   ],
-                  stops: const [0.0, 0.54, 1.0],
+                  stops: const [0.0, 0.36, 0.62, 1.0],
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                 ),
@@ -3674,210 +3386,92 @@ class _HomePageState extends State<HomePage> {
           Padding(
             padding: EdgeInsets.symmetric(
               horizontal: compact ? 24 : 30,
-              vertical: compact ? 22 : 26,
+              vertical: 22,
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Expanded(
-                  flex: 6,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 4.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppPalette.crimson,
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppPalette.crimson.withValues(
-                                    alpha: 0.45,
-                                  ),
-                                  blurRadius: 10,
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.local_offer_rounded,
-                                  color: Colors.white,
-                                  size: 12,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  _activeCoupons.isNotEmpty
-                                      ? 'CUPOM: ${_activeCoupons.first.code}'
-                                      : _platformConfig.heroBadge,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.4,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          _buildHeroMetaPill(
-                            Icons.my_location_rounded,
-                            'GPS ao vivo',
-                          ),
-                          _buildHeroMetaPill(
-                            Icons.verified_user_outlined,
-                            'Pagamento no app',
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        _platformConfig.heroTitle,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: compact ? 25 : 29,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.7,
-                          height: 1.08,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 460),
-                        child: Text(
-                          _platformConfig.isSurgeActive
-                              ? '${_platformConfig.heroSubtitle} • Dinâmica ${_platformConfig.surgeMultiplier.toStringAsFixed(1)}x'
-                              : _platformConfig.heroSubtitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.84),
-                            fontSize: 13.5,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          MotionPressScale(
-                            child: FilledButton.icon(
-                              onPressed: () {
-                                setState(() => _couponApplied = true);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Cupom PRIMEIRA20 aplicado à sua sacola!',
-                                    ),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
-                              },
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: AppPalette.crimson,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 13,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                              ),
-                              icon: Icon(
-                                _couponApplied
-                                    ? Icons.check_circle_rounded
-                                    : Icons.confirmation_number_rounded,
-                                size: 17,
-                              ),
-                              label: Text(
-                                _couponApplied
-                                    ? AppServices.i18n.t('coupon_applied_btn')
-                                    : AppServices.i18n.t('apply_coupon'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.36),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.16),
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                MotionPulseDot(
-                                  color: Color(0xFF22C55E),
-                                  size: 7,
-                                ),
-                                SizedBox(width: 7),
-                                Text(
-                                  'Código seguro de 4 dígitos',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                Text(
+                  (_activeCoupons.isNotEmpty
+                          ? 'CUPOM ${_activeCoupons.first.code}'
+                          : _platformConfig.heroBadge)
+                      .toUpperCase(),
+                  style: const TextStyle(
+                    color: Color(0xFFFF6873),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
                   ),
                 ),
-                if (!compact) const Spacer(flex: 3),
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 430),
+                  child: Text(
+                    heroTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: compact ? 24 : 27,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.7,
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Text(
+                    _platformConfig.isSurgeActive
+                        ? '$heroSub • ${_platformConfig.surgeMultiplier.toStringAsFixed(1)}x'
+                        : heroSub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.78),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                MotionPressScale(
+                  child: FilledButton(
+                    onPressed: () {
+                      setState(() => _couponApplied = true);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Cupom PRIMEIRA20 aplicado à sua sacola!',
+                          ),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppPalette.crimson,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      _couponApplied
+                          ? i18n.t('coupon_applied_btn')
+                          : i18n.t('apply_coupon'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                ),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroMetaPill(IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13.5, color: Colors.white),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -3978,137 +3572,126 @@ class _HomePageState extends State<HomePage> {
   Widget _buildDesktopCategoriesSection() {
     const categories = AppCategories.allWithTodos;
     final isDark = AppPalette.isDark(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppPalette.surfaceOf(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppPalette.borderOf(context)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.035),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final canFitAll = constraints.maxWidth >= categories.length * 80;
-          Widget buildTile(int index) {
-            final category = categories[index];
-            final isSelected = _selectedCategory == category.label;
-            return MotionHoverLift(
-              liftY: -2.0,
-              builder: (context, hovered) => MotionPressScale(
-                child: InkWell(
-                  onTap: () =>
-                      setState(() => _selectedCategory = category.label),
-                  borderRadius: BorderRadius.circular(14),
-                  child: AnimatedContainer(
-                    duration: AppMotion.quick,
-                    curve: AppMotion.snappy,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppPalette.selectedChipOf(context)
-                          : hovered
-                          ? AppPalette.subtleSurfaceOf(context)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppPalette.crimson.withValues(alpha: 0.4)
-                            : Colors.transparent,
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AnimatedContainer(
-                          duration: AppMotion.quick,
-                          curve: AppMotion.snappy,
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final canFitAll = constraints.maxWidth >= categories.length * 86;
+        Widget buildTile(int index) {
+          final category = categories[index];
+          final isSelected = _selectedCategory == category.label;
+          return MotionHoverLift(
+            liftY: -2.0,
+            builder: (context, hovered) => MotionPressScale(
+              child: InkWell(
+                onTap: () => setState(() => _selectedCategory = category.label),
+                borderRadius: BorderRadius.circular(14),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 6,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedContainer(
+                        duration: AppMotion.quick,
+                        curve: AppMotion.snappy,
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppPalette.crimson
+                              : isDark
+                              ? (hovered
+                                    ? AppPalette.darkSubtleSurface
+                                    : AppPalette.darkSurface)
+                              : (hovered
+                                    ? category.backgroundColor
+                                    : Colors.white),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
                             color: isSelected
                                 ? AppPalette.crimson
-                                : isDark
-                                ? category.accentColor.withValues(alpha: 0.16)
-                                : category.backgroundColor,
-                            borderRadius: BorderRadius.circular(14),
-                            boxShadow: isSelected
-                                ? [
-                                    BoxShadow(
-                                      color: AppPalette.crimson.withValues(
-                                        alpha: 0.36,
-                                      ),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
+                                : hovered
+                                ? category.accentColor.withValues(alpha: 0.45)
+                                : AppPalette.borderOf(context),
+                          ),
+                          boxShadow: isSelected
+                              ? [
+                                  BoxShadow(
+                                    color: AppPalette.crimson.withValues(
+                                      alpha: 0.34,
                                     ),
-                                  ]
-                                : null,
-                          ),
-                          child: Icon(
-                            category.icon,
-                            color: isSelected
-                                ? Colors.white
-                                : category.accentColor,
-                            size: 22,
-                          ),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ]
+                              : null,
                         ),
-                        const SizedBox(height: 7),
-                        Text(
-                          AppServices.i18n.categoryLabel(category.label),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: isSelected
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: isSelected
-                                ? (isDark
-                                      ? const Color(0xFFFF7A85)
-                                      : AppPalette.crimson)
-                                : AppPalette.inkOf(context),
-                          ),
+                        child: Icon(
+                          category.icon,
+                          color: isSelected
+                              ? Colors.white
+                              : category.accentColor,
+                          size: 22,
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 7),
+                      Text(
+                        AppServices.i18n.categoryLabel(category.label),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: isSelected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: isSelected
+                              ? (isDark
+                                    ? const Color(0xFFFF7A85)
+                                    : AppPalette.crimson)
+                              : AppPalette.inkOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      AnimatedContainer(
+                        duration: AppMotion.quick,
+                        width: isSelected ? 18 : 0,
+                        height: 2.5,
+                        decoration: BoxDecoration(
+                          color: AppPalette.crimson,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            );
-          }
-
-          if (canFitAll) {
-            return Row(
-              children: [
-                for (int i = 0; i < categories.length; i++)
-                  Expanded(child: buildTile(i)),
-              ],
-            );
-          }
-
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (int i = 0; i < categories.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  SizedBox(width: 82, child: buildTile(i)),
-                ],
-              ],
             ),
           );
-        },
-      ),
+        }
+
+        if (canFitAll) {
+          return Row(
+            children: [
+              for (int i = 0; i < categories.length; i++)
+                Expanded(child: buildTile(i)),
+            ],
+          );
+        }
+
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (int i = 0; i < categories.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                SizedBox(width: 84, child: buildTile(i)),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -4931,6 +4514,7 @@ class _HomePageState extends State<HomePage> {
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
+    final dishById = {for (final d in _allAvailableDishes) d.id: d};
 
     return Column(
       key: const Key('home_quick_reorder_strip'),
@@ -4938,40 +4522,34 @@ class _HomePageState extends State<HomePage> {
       children: [
         Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppPalette.selectedChipOf(context),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: const Icon(
-                Icons.replay_rounded,
-                color: AppPalette.crimson,
-                size: 16,
-              ),
+            Icon(
+              Icons.replay_rounded,
+              color: isDark ? const Color(0xFFFF6873) : AppPalette.crimson,
+              size: 19,
             ),
             const SizedBox(width: 8),
             Text(
               AppServices.i18n.t('order_again_title'),
               style: TextStyle(
-                fontSize: isDesktop ? 18 : 16.5,
+                fontSize: isDesktop ? 19 : 16.5,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -0.3,
+                letterSpacing: -0.35,
                 color: ink,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         SizedBox(
-          height: 108,
+          height: 92,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _recentDeliveredOrders.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            separatorBuilder: (_, _) => const SizedBox(width: 14),
             itemBuilder: (context, index) {
               final order = _recentDeliveredOrders[index];
               final firstItem = order.items.first;
+              final matchedDish = dishById[firstItem.dishId];
               final more = order.items.length > 1
                   ? ' +${order.items.length - 1}'
                   : '';
@@ -4982,7 +4560,7 @@ class _HomePageState extends State<HomePage> {
                   borderRadius: BorderRadius.circular(18),
                   child: AnimatedContainer(
                     duration: AppMotion.quick,
-                    width: isDesktop ? 290 : 268,
+                    width: isDesktop ? 312 : 272,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 10,
@@ -4995,32 +4573,30 @@ class _HomePageState extends State<HomePage> {
                             ? AppPalette.crimson.withValues(alpha: 0.45)
                             : border,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: isDark ? 0.2 : 0.04,
-                          ),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: AppPalette.selectedChipOf(context),
-                            borderRadius: BorderRadius.circular(13),
+                        if (matchedDish != null)
+                          _buildCartItemThumbnail(
+                            context,
+                            matchedDish,
+                            size: 54,
+                          )
+                        else
+                          Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: AppPalette.subtleSurfaceOf(context),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Icon(
+                              Icons.shopping_bag_outlined,
+                              color: muted,
+                              size: 22,
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.shopping_bag_rounded,
-                            color: AppPalette.crimson,
-                            size: 21,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -5028,7 +4604,7 @@ class _HomePageState extends State<HomePage> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                order.restaurantName,
+                                '${firstItem.quantity}x ${firstItem.name}$more',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -5037,42 +4613,41 @@ class _HomePageState extends State<HomePage> {
                                   color: ink,
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
-                                '${firstItem.quantity}x ${firstItem.name}$more',
+                                '${order.restaurantName} • ${_formatPrice(order.total)}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 11.5, color: muted),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                _formatPrice(order.total),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppPalette.crimson,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: muted,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
+                            horizontal: 11,
+                            vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            color: AppPalette.crimson,
+                            color: hovered
+                                ? AppPalette.crimson
+                                : AppPalette.subtleSurfaceOf(context),
                             borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: hovered ? AppPalette.crimson : border,
+                            ),
                           ),
-                          child: const Text(
-                            'Repetir',
+                          child: Text(
+                            AppServices.i18n.t('repeat_btn'),
                             style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
+                              color: hovered ? Colors.white : ink,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -5099,12 +4674,9 @@ class _HomePageState extends State<HomePage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      showDragHandle: false,
       constraints: const BoxConstraints(maxWidth: 580),
-      backgroundColor: AppPalette.surfaceOf(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
@@ -5133,9 +4705,11 @@ class _HomePageState extends State<HomePage> {
             final lineTotal = effectiveUnitPrice * quantity;
             final hasImage =
                 dish.imageUrl != null && dish.imageUrl!.trim().isNotEmpty;
-            return SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 2, 20, 22),
+            return AppLiquidGlassSheet(
+              borderRadius: 28,
+              child: SafeArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -5696,6 +5270,7 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ),
+              ),
             );
           },
         );
@@ -5732,42 +5307,16 @@ class _HomePageState extends State<HomePage> {
       index: index,
       child: MotionHoverLift(
         builder: (context, hovered) => MotionPressScale(
-          child: Material(
-            color: AppPalette.surfaceOf(context),
-            borderRadius: BorderRadius.circular(22),
-            child: InkWell(
-              key: Key('featured_dish_card_${dish.id}'),
-              onTap: () => _openDishDetailSheet(dish),
+          child: AppLiquidGlassSurface(
+            borderRadius: 22,
+            highlighted: cartQty > 0 || hovered,
+            child: Material(
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(22),
-              child: AnimatedContainer(
-                duration: AppMotion.quick,
-                curve: AppMotion.snappy,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: cartQty > 0
-                        ? AppPalette.crimson.withValues(alpha: 0.65)
-                        : hovered
-                        ? AppPalette.crimson.withValues(
-                            alpha: isDark ? 0.55 : 0.35,
-                          )
-                        : AppPalette.borderOf(context),
-                    width: (cartQty > 0 || hovered) ? 1.4 : 1.0,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: hovered
-                          ? AppPalette.crimson.withValues(
-                              alpha: isDark ? 0.16 : 0.1,
-                            )
-                          : Colors.black.withValues(
-                              alpha: isDark ? 0.24 : 0.045,
-                            ),
-                      blurRadius: hovered ? 22 : 14,
-                      offset: Offset(0, hovered ? 8 : 5),
-                    ),
-                  ],
-                ),
+              child: InkWell(
+                key: Key('featured_dish_card_${dish.id}'),
+                onTap: () => _openDishDetailSheet(dish),
+                borderRadius: BorderRadius.circular(22),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -5843,16 +5392,12 @@ class _HomePageState extends State<HomePage> {
                             Positioned(
                               top: 7,
                               left: 7,
-                              child: Container(
+                              child: AppLiquidGlassPill(
+                                darkOverlay: true,
+                                borderRadius: 10,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 7,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF0F1117).withValues(
-                                    alpha: 0.86,
-                                  ),
-                                  borderRadius: BorderRadius.circular(9),
+                                  vertical: 3.5,
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -6099,23 +5644,12 @@ class _HomePageState extends State<HomePage> {
 
     return InkWell(
       onTap: () => _openRestaurantSheet(restaurant),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(20),
       child: Opacity(
         opacity: isOpenNow ? 1.0 : 0.62,
-        child: Container(
+        child: AppLiquidGlassSurface(
+          borderRadius: 20,
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppPalette.surfaceOf(context),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppPalette.borderOf(context)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
         child: Row(
           children: [
             Container(

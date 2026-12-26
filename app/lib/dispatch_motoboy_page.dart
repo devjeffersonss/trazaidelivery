@@ -16,6 +16,7 @@ import 'services/firestore_service.dart';
 import 'services/pricing_service.dart';
 import 'services/routing_service.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 /// Tela "Chamar Motoboy Avulso (Entrega Sob Demanda)" para o Estabelecimento.
 /// Permite despachar vendas feitas por telefone, WhatsApp ou balcão usando a
@@ -488,7 +489,6 @@ class _DispatchMotoboyPageState extends State<DispatchMotoboyPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = AppPalette.isDark(context);
-    final surface = AppPalette.surfaceOf(context);
     final subtle = AppPalette.subtleSurfaceOf(context);
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
@@ -498,8 +498,8 @@ class _DispatchMotoboyPageState extends State<DispatchMotoboyPage> {
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppBar(
-        title: const Text('Chamar Motoboy Avulso'),
+      appBar: const AppLiquidGlassAppBar(
+        title: Text('Chamar Motoboy Avulso'),
       ),
       body: Column(
         children: [
@@ -567,13 +567,9 @@ class _DispatchMotoboyPageState extends State<DispatchMotoboyPage> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            Container(
+                            AppLiquidGlassSurface(
+                              borderRadius: 22,
                               padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: surface,
-                                borderRadius: BorderRadius.circular(22),
-                                border: Border.all(color: border),
-                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -848,13 +844,9 @@ class _DispatchMotoboyPageState extends State<DispatchMotoboyPage> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            Container(
+                            AppLiquidGlassSurface(
+                              borderRadius: 20,
                               padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: surface,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: border),
-                              ),
                               child: Column(
                                 children: [
                                   _summaryRow(
@@ -897,22 +889,11 @@ class _DispatchMotoboyPageState extends State<DispatchMotoboyPage> {
           ),
           SafeArea(
             top: false,
-            child: Container(
-              width: double.infinity,
+            child: AppLiquidGlassSurface(
+              useBackdropBlur: true,
+              blurSigma: 20,
+              borderRadius: 0,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              decoration: BoxDecoration(
-                color: surface,
-                border: Border(top: BorderSide(color: border)),
-                boxShadow: isDark
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 12,
-                          offset: const Offset(0, -4),
-                        ),
-                      ],
-              ),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 820),

@@ -10,6 +10,7 @@ import 'services/app_services.dart';
 import 'services/firestore_service.dart';
 import 'services/receipt_service.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class RestaurantOrdersPage extends StatefulWidget {
   const RestaurantOrdersPage({super.key, this.embedded = false});
@@ -175,45 +176,46 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(sheetCtx).height * 0.78,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.history_rounded,
-                      color: AppPalette.inkOf(sheetCtx),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Pedidos Finalizados (${finishedOrders.length})',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => AppLiquidGlassSheet(
+        borderRadius: 26,
+        child: SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetCtx).height * 0.78,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.history_rounded,
                         color: AppPalette.inkOf(sheetCtx),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(
+                        'Pedidos Finalizados (${finishedOrders.length})',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppPalette.inkOf(sheetCtx),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: _buildOrderList(
-                  sheetCtx,
-                  finishedOrders,
-                  emptyText: 'Nenhum pedido finalizado ainda.',
+                Divider(height: 1, color: AppPalette.borderOf(sheetCtx)),
+                Expanded(
+                  child: _buildOrderList(
+                    sheetCtx,
+                    finishedOrders,
+                    emptyText: 'Nenhum pedido finalizado ainda.',
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -291,85 +293,85 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
       required String emptyText,
     }) {
       return Expanded(
-        child: Container(
-          decoration: BoxDecoration(
-            color: subtle,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: border),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  color: surface,
-                  border: Border(bottom: BorderSide(color: border)),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
-                        borderRadius: BorderRadius.circular(10),
+        child: AppLiquidGlassSurface(
+          borderRadius: 20,
+          tintColor: subtle.withValues(alpha: isDark ? 0.78 : 0.88),
+          accentBorderColor: accent.withValues(alpha: isDark ? 0.42 : 0.30),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: surface.withValues(alpha: isDark ? 0.88 : 0.94),
+                    border: Border(bottom: BorderSide(color: border)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(icon, size: 18, color: accent),
                       ),
-                      child: Icon(icon, size: 18, color: accent),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14.5,
-                              color: ink,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14.5,
+                                color: ink,
+                              ),
                             ),
-                          ),
-                          Text(
-                            subtitle,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: muted,
+                            Text(
+                              subtitle,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: muted,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badgeBg,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '${orders.length}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 12.5,
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${orders.length}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _buildOrderList(
-                  context,
-                  orders,
-                  emptyText: emptyText,
+                Expanded(
+                  child: _buildOrderList(
+                    context,
+                    orders,
+                    emptyText: emptyText,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -466,7 +468,7 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
       length: 3,
       child: Scaffold(
         backgroundColor: AppPalette.canvasOf(context),
-        appBar: AppBar(
+        appBar: AppLiquidGlassAppBar(
           automaticallyImplyLeading: !widget.embedded,
           title: Text(
             showMonitor ? 'Monitor de Pedidos (Ao Vivo)' : 'Pedidos Recebidos',
@@ -475,10 +477,6 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
               color: Colors.white,
             ),
           ),
-          backgroundColor: AppPalette.obsidian,
-          surfaceTintColor: AppPalette.obsidian,
-          foregroundColor: Colors.white,
-          systemOverlayStyle: AppTheme.darkHeaderOverlayStyle,
           actions: [
             if (isWide) ...[
               TextButton.icon(
@@ -724,7 +722,6 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
 
   Widget _buildOrderCard(BuildContext context, DeliveryOrder order) {
     final isDark = AppPalette.isDark(context);
-    final surface = AppPalette.surfaceOf(context);
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
@@ -734,22 +731,10 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
     final amberText =
         isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
 
-    return Container(
+    return AppLiquidGlassSurface(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: border),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-      ),
+      borderRadius: 20,
+      highlighted: order.status == OrderStatus.waitingRestaurant,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

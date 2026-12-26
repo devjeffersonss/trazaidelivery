@@ -7,6 +7,7 @@ import 'services/image_picker_service.dart';
 import 'services/region_service.dart';
 import 'theme/app_motion.dart';
 import 'widgets/app_image.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class CourierDocumentsPage extends StatefulWidget {
   const CourierDocumentsPage({
@@ -175,62 +176,64 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
   void _openSourcePicker(String slot, String title) {
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 520),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
+        return AppLiquidGlassSheet(
+          borderRadius: 24,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: AppPalette.inkOf(sheetContext),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Tire uma foto nítida em local iluminado, sem reflexos ou cortes.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppPalette.mutedOf(sheetContext),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Tire uma foto nítida em local iluminado, sem reflexos ou cortes.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppPalette.mutedOf(sheetContext),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                ListTile(
-                  key: Key('kyc_source_camera_$slot'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.camera_alt_rounded,
-                    color: AppPalette.crimson,
+                  const SizedBox(height: 12),
+                  ListTile(
+                    key: Key('kyc_source_camera_$slot'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.camera_alt_rounded,
+                      color: AppPalette.crimson,
+                    ),
+                    title: const Text('Tirar foto com a câmera'),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      _pickPhotoForSlot(slot, AppImageSource.camera);
+                    },
                   ),
-                  title: const Text('Tirar foto com a câmera'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _pickPhotoForSlot(slot, AppImageSource.camera);
-                  },
-                ),
-                ListTile(
-                  key: Key('kyc_source_gallery_$slot'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.photo_library_outlined,
-                    color: AppPalette.crimson,
+                  ListTile(
+                    key: Key('kyc_source_gallery_$slot'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.photo_library_outlined,
+                      color: AppPalette.crimson,
+                    ),
+                    title: const Text('Escolher da galeria'),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      _pickPhotoForSlot(slot, AppImageSource.gallery);
+                    },
                   ),
-                  title: const Text('Escolher da galeria'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _pickPhotoForSlot(slot, AppImageSource.gallery);
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -511,25 +514,18 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
         isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
     final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
 
-    return Material(
-      color: AppPalette.surfaceOf(context),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        key: cardKey,
-        onTap: isPicking ? null : () => _openSourcePicker(slot, title),
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: hasImage
-                  ? successColor.withValues(alpha: 0.45)
-                  : border,
-              width: hasImage ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
+    return AppLiquidGlassSurface(
+      borderRadius: 18,
+      accentBorderColor: hasImage ? successColor.withValues(alpha: 0.45) : null,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: cardKey,
+          onTap: isPicking ? null : () => _openSourcePicker(slot, title),
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
             children: [
               Container(
                 width: 72,
@@ -639,6 +635,7 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
             ],
           ),
         ),
+        ),
       ),
     );
   }
@@ -646,7 +643,6 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = AppPalette.isDark(context);
-    final surface = AppPalette.surfaceOf(context);
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
@@ -663,11 +659,8 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
       value: AppTheme.darkHeaderOverlayStyle,
       child: Scaffold(
         backgroundColor: AppPalette.canvasOf(context),
-        appBar: AppBar(
-          title: const Text('Verificação de Documentos'),
-          backgroundColor: AppPalette.obsidian,
-          foregroundColor: Colors.white,
-          systemOverlayStyle: AppTheme.darkHeaderOverlayStyle,
+        appBar: const AppLiquidGlassAppBar(
+          title: Text('Verificação de Documentos'),
         ),
         body: _isLoadingExisting
             ? const Center(
@@ -688,13 +681,9 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
                               children: [
                                 _buildStatusBanner(context),
                                 const SizedBox(height: 20),
-                                Container(
+                                AppLiquidGlassSurface(
+                                  borderRadius: 20,
                                   padding: const EdgeInsets.all(20),
-                                  decoration: BoxDecoration(
-                                    color: surface,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: border),
-                                  ),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -1041,37 +1030,35 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
                                   imageUrl: _vehicleDocImage,
                                 ),
                                 const SizedBox(height: 16),
-                                Material(
-                                  color: surface,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                    side: BorderSide(color: border),
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: CheckboxListTile(
-                                    key: const Key(
-                                      'kyc_lgpd_consent_checkbox',
-                                    ),
-                                    value: _lgpdConsent,
-                                    onChanged: (v) => setState(
-                                      () => _lgpdConsent = v ?? false,
-                                    ),
-                                    activeColor: AppPalette.crimson,
-                                    controlAffinity:
-                                        ListTileControlAffinity.leading,
-                                    title: Text(
-                                      'Autorização de privacidade (LGPD / RGPD)',
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: ink,
+                                AppLiquidGlassSurface(
+                                  borderRadius: 16,
+                                  child: Material(
+                                    type: MaterialType.transparency,
+                                    child: CheckboxListTile(
+                                      key: const Key(
+                                        'kyc_lgpd_consent_checkbox',
                                       ),
-                                    ),
-                                    subtitle: Text(
-                                      'Autorizo o armazenamento privado destes documentos exclusivamente para verificação de identidade e segurança no TrazAi.',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: muted,
+                                      value: _lgpdConsent,
+                                      onChanged: (v) => setState(
+                                        () => _lgpdConsent = v ?? false,
+                                      ),
+                                      activeColor: AppPalette.crimson,
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                      title: Text(
+                                        'Autorização de privacidade (LGPD / RGPD)',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: ink,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        'Autorizo o armazenamento privado destes documentos exclusivamente para verificação de identidade e segurança no TrazAi.',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: muted,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1085,22 +1072,11 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
                   ),
                   SafeArea(
                     top: false,
-                    child: Container(
-                      width: double.infinity,
+                    child: AppLiquidGlassSurface(
+                      useBackdropBlur: true,
+                      blurSigma: 20,
+                      borderRadius: 0,
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                      decoration: BoxDecoration(
-                        color: surface,
-                        border: Border(top: BorderSide(color: border)),
-                        boxShadow: isDark
-                            ? null
-                            : [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.05),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, -4),
-                                ),
-                              ],
-                      ),
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 820),

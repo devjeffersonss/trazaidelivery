@@ -8,6 +8,7 @@ import 'services/navigation_service.dart';
 import 'services/region_service.dart';
 import 'terms_of_use_page.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class AppSettingsPage extends StatefulWidget {
   const AppSettingsPage({
@@ -269,20 +270,13 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
         final i18n = AppServices.i18n;
         final themeMode = AppServices.theme.current;
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        final cardColor = isDark ? const Color(0xFF151923) : Colors.white;
-        final borderColor =
-            isDark ? const Color(0xFF262C3D) : AppPalette.hairline;
         final autoDetect = AppServices.region.autoDetectByGps;
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: AppTheme.darkHeaderOverlayStyle,
           child: Scaffold(
-            backgroundColor:
-                isDark ? const Color(0xFF0B0D12) : AppPalette.canvas,
-            appBar: AppBar(
+            backgroundColor: AppPalette.canvasOf(context),
+            appBar: AppLiquidGlassAppBar(
               title: Text(i18n.t('app_settings')),
-              backgroundColor: AppPalette.obsidian,
-              foregroundColor: Colors.white,
-              systemOverlayStyle: AppTheme.darkHeaderOverlayStyle,
             ),
             body: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -293,14 +287,10 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                   // 0. Aparência (Modo Escuro) e Idioma (PT-BR / PT-PT / EN)
-                  Container(
+                  AppLiquidGlassSurface(
                     key: const Key('settings_appearance_language_card'),
+                    borderRadius: 20,
                     padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: cardColor,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: borderColor),
-                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -424,13 +414,9 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                   const SizedBox(height: 16),
 
                   // 1. País e Localização Automática
-                  Container(
+                  AppLiquidGlassSurface(
+                    borderRadius: 20,
                     padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: cardColor,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: borderColor),
-                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -549,14 +535,10 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                   const SizedBox(height: 16),
 
                   // 2. Regras Ativas do País Selecionado
-                  Container(
+                  AppLiquidGlassSurface(
                     key: const Key('settings_country_rules_card'),
+                    borderRadius: 20,
                     padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: cardColor,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: borderColor),
-                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -621,15 +603,11 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                   const SizedBox(height: 16),
 
                   // 3. Ajustes Gerais do Aplicativo
-                  Material(
-                    color: cardColor,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(color: borderColor),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
+                  AppLiquidGlassSurface(
+                    borderRadius: 20,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Material(
+                      type: MaterialType.transparency,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
