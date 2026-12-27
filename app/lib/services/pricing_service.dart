@@ -48,14 +48,16 @@ class DeliveryPricingService {
   static PlatformConfig currentConfig = PlatformConfig.defaults;
 
   static double get platformRate => currentConfig.customerRate;
-  static double get baseDeliveryFee => currentConfig.baseDeliveryFee;
-  static double get ratePerKm => currentConfig.perKmFee;
-  static double get minDeliveryFee => currentConfig.minDeliveryFee;
+  static ({double base, double perKm, double minimum, double minOrder}) get _tariff => currentConfig.tariffFor(AppServices.region.code);
+  static double get baseDeliveryFee => _tariff.base;
+  static double get ratePerKm => _tariff.perKm;
+  static double get minDeliveryFee => _tariff.minimum;
   static const double minDistanceKm = 1.0;
   static const double defaultDistanceKm = 2.5;
   static const double roadDistanceFactor = 1.25;
 
-  static double round2(double value) => (value * 100).roundToDouble() / 100;
+  static double round2(double value) =>
+      ((value + 2.220446049250313e-16) * 100).roundToDouble() / 100;
 
   /// Calcula a distância em km entre estabelecimento e cliente.
   /// Usa Haversine (com fator viário de 1,25x) quando há coordenadas reais;
@@ -99,7 +101,6 @@ class DeliveryPricingService {
   }
 
   /// Valor bruto da corrida do motoboy calculado pela plataforma por km + tarifa dinâmica.
-  /// Quando em Portugal e a configuração global está no padrão BR, aplica tarifas regionais em Euros (€).
   static double calculateDeliveryFee(
     double distanceKm, {
     PlatformConfig? config,
@@ -107,22 +108,10 @@ class DeliveryPricingService {
   }) {
     final cfg = config ?? currentConfig;
     final activeRegion = region ?? AppServices.region.current;
-    final isUsingDefaultBrTariff = cfg.baseDeliveryFee == 4.0 &&
-        cfg.perKmFee == 2.0 &&
-        cfg.minDeliveryFee == 5.0;
-    final baseFee = activeRegion == AppRegion.pt && isUsingDefaultBrTariff
-        ? activeRegion.defaultBaseDeliveryFee
-        : cfg.baseDeliveryFee;
-    final perKm = activeRegion == AppRegion.pt && isUsingDefaultBrTariff
-        ? activeRegion.defaultPerKmFee
-        : cfg.perKmFee;
-    final minFee = activeRegion == AppRegion.pt && isUsingDefaultBrTariff
-        ? activeRegion.defaultMinDeliveryFee
-        : cfg.minDeliveryFee;
-
-    final safeKm = distanceKm.clamp(minDistanceKm, 80.0);
-    final raw = (baseFee + (safeKm * perKm)) * cfg.surgeMultiplier;
-    return round2(math.max(minFee, raw));
+    final tariff = cfg.tariffFor(activeRegion.code);
+    final safeKm = (distanceKm.clamp(minDistanceKm, 80.0) * 10).round() / 10;
+    final raw = (tariff.base + safeKm * tariff.perKm) * cfg.surgeMultiplier;
+    return round2(math.max(tariff.minimum, raw));
   }
 
   static double computePartyFee({
@@ -183,12 +172,14 @@ class DeliveryPricingService {
     PlatformConfig? config,
     bool freeShipping = false,
     bool isPlusMember = false,
+    double restaurantDiscount = 0,
   }) {
     final cfg = config ?? currentConfig;
     final safeSubtotal = round2(math.max(0.0, subtotal));
     final safeDiscount = round2(discount.clamp(0.0, safeSubtotal));
     final safeTip = round2(courierTip.clamp(0.0, 500.0));
     final itemsBase = round2(math.max(0.0, safeSubtotal - safeDiscount));
+    final feeBase = round2(itemsBase + restaurantDiscount.clamp(0, safeDiscount));
     final safeKm =
         (distanceKm.clamp(minDistanceKm, 80.0) * 10).roundToDouble() / 10;
     final rawDeliveryFee = calculateDeliveryFee(safeKm, config: cfg);
@@ -203,14 +194,14 @@ class DeliveryPricingService {
     final customerPlatformFee = plusZeroFee
         ? 0.0
         : computePartyFee(
-            base: itemsBase + customerDeliveryFee,
+            base: feeBase + customerDeliveryFee,
             mode: cfg.customerFeeMode,
             percent: cfg.customerFeePercent,
             fixed: cfg.customerFeeFixed,
             capAtBase: false,
           );
     final restaurantPlatformFee = computePartyFee(
-      base: itemsBase,
+      base: feeBase,
       mode: cfg.restaurantFeeMode,
       percent: cfg.restaurantFeePercent,
       fixed: cfg.restaurantFeeFixed,

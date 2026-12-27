@@ -142,6 +142,7 @@ class _WebStripeInAppElementState extends State<_WebStripeInAppElement> {
     final config = jsonEncode({
       'publishableKey': widget.publishableKey,
       'clientSecret': widget.clientSecret,
+      'savedCardId': widget.controller.savedCardId,
       'locale': widget.locale,
       'isDark': widget.isDark,
       'customerName': widget.customerName,

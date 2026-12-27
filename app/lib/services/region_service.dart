@@ -1,3 +1,4 @@
+import '../models/platform_models.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/order_models.dart';
@@ -305,9 +306,12 @@ enum AppRegion {
   double get defaultMinDeliveryFee => this == AppRegion.pt ? 3.00 : 5.00;
   double get defaultMaxDeliveryKm => this == AppRegion.pt ? 20.0 : 25.0;
 
-  String get deliveryRuleSummary =>
-      'Base ${formatPrice(defaultBaseDeliveryFee)} + ${formatPrice(defaultPerKmFee)}/km '
-      '(mín. ${formatPrice(defaultMinDeliveryFee)} • raio ${defaultMaxDeliveryKm.toStringAsFixed(0)} km)';
+  String deliveryRuleSummary(PlatformConfig config) {
+    final tariff = config.tariffFor(code);
+    final radius = config.maxDeliveryKm.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+    return 'Base ${formatPrice(tariff.base)} + ${formatPrice(tariff.perKm)}/km '
+        '(mín. ${formatPrice(tariff.minimum)} • raio $radius km)';
+  }
 
   double get defaultLatitude => this == AppRegion.pt ? 38.7223 : -23.5614;
 

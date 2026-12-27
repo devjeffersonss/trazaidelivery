@@ -72,6 +72,11 @@
           mountNode.style.boxSizing = 'border-box';
           container.appendChild(mountNode);
 
+          if (cfg.savedCardId) {
+            instances[viewId] = { stripe: stripe, elements: elements, cfg: cfg, reportHeight: function () {} };
+            emit(viewId, { type: 'ready' });
+            return;
+          }
           var paymentElement = elements.create('payment', {
             layout: 'tabs',
             defaultValues: {
@@ -129,7 +134,9 @@
         return;
       }
       try {
-        var result = await inst.stripe.confirmPayment({
+        var result = inst.cfg.savedCardId
+          ? await inst.stripe.confirmCardPayment(inst.cfg.clientSecret, {payment_method: inst.cfg.savedCardId})
+          : await inst.stripe.confirmPayment({
           elements: inst.elements,
           confirmParams: {
             return_url: inst.cfg.returnUrl || window.location.href,

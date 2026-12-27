@@ -3,6 +3,7 @@ import {
   doc,
   onSnapshot,
   setDoc,
+  runTransaction,
   updateDoc,
   deleteDoc,
   addDoc,
@@ -55,11 +56,11 @@ export function createManagementController({
       featuredRestaurantIds: [],
       showMotoboyBanner: true,
       plusEnabled: true,
-      plusMonthlyPriceBr: 14.9,
+      plusMonthlyPriceBr: 19.9,
       plusMonthlyPricePt: 4.99,
-      plusFreeDeliveryMaxKm: 8,
+      plusFreeDeliveryMaxKm: 6,
       plusZeroPlatformFee: true,
-      referralBonusBr: 15,
+      referralBonusBr: 10,
       referralBonusPt: 5,
     },
     coupons: [],
@@ -81,6 +82,36 @@ export function createManagementController({
     routeRenderSeq: 0,
   };
 
+  const tariffForm = $('platform-config-form');
+  const defaults = mgmtState.config;
+  const tariffFields = {
+    customerFeeMode: 'mode-customer', customerFeePercent: 'fee-customer', customerFeeFixed: 'fixed-customer',
+    restaurantFeeMode: 'mode-restaurant', restaurantFeePercent: 'fee-restaurant', restaurantFeeFixed: 'fixed-restaurant',
+    courierFeeMode: 'mode-courier', courierFeePercent: 'fee-courier', courierFeeFixed: 'fixed-courier',
+    baseDeliveryFee: 'base-fee', perKmFee: 'per-km', minDeliveryFee: 'min-delivery',
+    baseDeliveryFeePt: 'base-fee-pt', perKmFeePt: 'per-km-pt', minDeliveryFeePt: 'min-delivery-pt',
+    minOrderValue: 'min-order', minOrderValuePt: 'min-order-pt',
+    surgeMultiplier: 'surge-mult', surgeLabel: 'surge-label',
+    maxDeliveryKm: 'max-km', restaurantAcceptTimeoutMinutes: 'accept-timeout',
+    maintenanceMode: 'maintenance-mode', maintenanceMessage: 'maintenance-msg',
+    plusEnabled: 'plus-enabled', plusMonthlyPriceBr: 'plus-price-br', plusMonthlyPricePt: 'plus-price-pt',
+    plusFreeDeliveryMaxKm: 'plus-max-km', plusZeroPlatformFee: 'plus-zero-fee',
+    referralBonusBr: 'ref-bonus-br', referralBonusPt: 'ref-bonus-pt',
+  };
+  let loaded = false;
+  let editing = false;
+  let saving = false;
+  let baseline = {};
+  let latest = {};
+
+  function tariffStatus(message, error = false) {
+    $('tariff-status').textContent = message;
+    $('tariff-status').toggleAttribute('data-error', error);
+    tariffForm.querySelectorAll('[type="submit"]').forEach(button => {
+      button.disabled = saving || !loaded;
+    });
+  }
+
   function getConfig() {
     return mgmtState.config;
   }
@@ -89,17 +120,30 @@ export function createManagementController({
   // Subscriptions
   // ============================================================
   function subscribeAll(unsubscribers) {
+    unsubscribers.push(() => {
+      editing = false;
+      loaded = false;
+      tariffStatus('Carregando configurações…');
+    });
     unsubscribers.push(
       onSnapshot(
         doc(db, 'platform_config', 'default'),
+        { includeMetadataChanges: true },
         (snap) => {
-          if (snap.exists()) {
-            mgmtState.config = { ...mgmtState.config, ...snap.data() };
-          }
+          if (snap.metadata.hasPendingWrites) return;
+          latest = snap.data() ?? {};
+          mgmtState.config = { ...defaults, ...latest };
+          loaded = !snap.metadata.fromCache;
+          if (!editing && !saving) populateTariffs();
+          if (!loaded) tariffStatus('Aguardando conexão com o servidor…', true);
           populateConfigForms();
           renderBannerFeaturedPicker();
         },
-        (err) => console.warn('platform_config listener:', err),
+        (err) => {
+          loaded = false;
+          tariffStatus('Falha ao carregar. Verifique a conexão e o acesso.', true);
+          console.warn('platform_config listener:', err);
+        },
       ),
     );
 
@@ -234,55 +278,32 @@ export function createManagementController({
     });
   }
 
+  function populateTariffs() {
+    baseline = latest;
+    const c = mgmtState.config;
+    const values = {
+      baseDeliveryFeePt: 2.5, perKmFeePt: 0.9, minDeliveryFeePt: 3,
+      minOrderValuePt: c.minOrderValue, ...c,
+    };
+    for (const [key, id] of Object.entries(tariffFields)) {
+      const field = $('cfg-' + id);
+      if (field.type === 'checkbox') field.checked = values[key];
+      else field.value = values[key] ?? '';
+    }
+    editing = false;
+    $('tariff-reload').hidden = true;
+    updatePricingPreview();
+    tariffStatus('Configurações sincronizadas');
+  }
+
   function populateConfigForms() {
     const c = mgmtState.config;
-    if ($('cfg-mode-customer')) $('cfg-mode-customer').value = c.customerFeeMode || 'percent';
-    if ($('cfg-fee-customer')) $('cfg-fee-customer').value = c.customerFeePercent ?? 10;
-    if ($('cfg-fixed-customer')) $('cfg-fixed-customer').value = c.customerFeeFixed ?? 0;
-
-    if ($('cfg-mode-restaurant')) $('cfg-mode-restaurant').value = c.restaurantFeeMode || 'percent';
-    if ($('cfg-fee-restaurant')) $('cfg-fee-restaurant').value = c.restaurantFeePercent ?? 10;
-    if ($('cfg-fixed-restaurant')) $('cfg-fixed-restaurant').value = c.restaurantFeeFixed ?? 0;
-
-    if ($('cfg-mode-courier')) $('cfg-mode-courier').value = c.courierFeeMode || 'percent';
-    if ($('cfg-fee-courier')) $('cfg-fee-courier').value = c.courierFeePercent ?? 10;
-    if ($('cfg-fixed-courier')) $('cfg-fixed-courier').value = c.courierFeeFixed ?? 0;
-
-    if ($('cfg-base-fee')) $('cfg-base-fee').value = c.baseDeliveryFee ?? 4;
-    if ($('cfg-per-km')) $('cfg-per-km').value = c.perKmFee ?? 2;
-    if ($('cfg-min-delivery')) $('cfg-min-delivery').value = c.minDeliveryFee ?? 5;
-    if ($('cfg-surge-mult')) $('cfg-surge-mult').value = c.surgeMultiplier ?? 1;
-    if ($('cfg-surge-label')) $('cfg-surge-label').value = c.surgeLabel || '';
-    if ($('cfg-min-order')) $('cfg-min-order').value = c.minOrderValue ?? 0;
-    if ($('cfg-max-km')) $('cfg-max-km').value = c.maxDeliveryKm ?? 25;
-    if ($('cfg-accept-timeout')) {
-      $('cfg-accept-timeout').value = c.restaurantAcceptTimeoutMinutes ?? 15;
-    }
-    if ($('cfg-maintenance-mode')) $('cfg-maintenance-mode').checked = Boolean(c.maintenanceMode);
-    if ($('cfg-maintenance-msg')) $('cfg-maintenance-msg').value = c.maintenanceMessage || '';
-
     if ($('cfg-hero-badge')) $('cfg-hero-badge').value = c.heroBadge || '';
     if ($('cfg-hero-title')) $('cfg-hero-title').value = c.heroTitle || '';
     if ($('cfg-hero-subtitle')) $('cfg-hero-subtitle').value = c.heroSubtitle || '';
     if ($('cfg-show-motoboy-banner')) {
       $('cfg-show-motoboy-banner').checked = c.showMotoboyBanner !== false;
     }
-    if ($('cfg-plus-enabled')) $('cfg-plus-enabled').checked = c.plusEnabled !== false;
-    if ($('cfg-plus-price-br')) $('cfg-plus-price-br').value = c.plusMonthlyPriceBr ?? 14.9;
-    if ($('cfg-plus-price-pt')) $('cfg-plus-price-pt').value = c.plusMonthlyPricePt ?? 4.99;
-    if ($('cfg-plus-max-km')) $('cfg-plus-max-km').value = c.plusFreeDeliveryMaxKm ?? 8;
-    if ($('cfg-plus-zero-fee')) $('cfg-plus-zero-fee').checked = c.plusZeroPlatformFee !== false;
-    if ($('cfg-ref-bonus-br')) $('cfg-ref-bonus-br').value = c.referralBonusBr ?? 15;
-    if ($('cfg-ref-bonus-pt')) $('cfg-ref-bonus-pt').value = c.referralBonusPt ?? 5;
-    syncModalityInputs();
-    updatePricingPreview();
-  }
-
-  function formatModalityShort(mode, pct, fixed) {
-    if (mode === 'free') return 'Isento';
-    if (mode === 'fixed') return `Fixo ${formatPrice(fixed)}`;
-    if (mode === 'percent_plus_fixed') return `${pct}% + ${formatPrice(fixed)}`;
-    return `${pct}%`;
   }
 
   function updatePricingPreview() {
@@ -301,100 +322,43 @@ export function createManagementController({
     const mFee = Number($('cfg-fee-courier')?.value ?? 10);
     const mFix = Number($('cfg-fixed-courier')?.value ?? 0);
 
-    const base = Number($('cfg-base-fee')?.value ?? 4);
-    const perKm = Number($('cfg-per-km')?.value ?? 2);
-    const minDel = Number($('cfg-min-delivery')?.value ?? 5);
-    const surge = Math.max(1, Number($('cfg-surge-mult')?.value ?? 1));
-
-    const delivery = Math.max(minDel, (base + 3 * perKm) * surge);
+    for (const id of ['cfg-plus-price-pt', 'cfg-plus-price-br']) {
+      $(id).min = $('cfg-plus-enabled').checked ? '1' : '0';
+    }
+    const surge = Number($('cfg-surge-mult').value);
     const sub = 50;
-    const custTax = computePartyFee(sub + delivery, cMode, cFee, cFix, false);
-    const restTax = computePartyFee(sub, rMode, rFee, rFix, true);
-    const courTax = computePartyFee(delivery, mMode, mFee, mFix, true);
-    const plat = custTax + restTax + courTax;
-
-    box.textContent =
-      `Simulação 3 km • Pedido R$ 50,00: Frete ${formatPrice(delivery)} • ` +
-      `Cliente (${formatModalityShort(cMode, cFee, cFix)}) ${formatPrice(custTax)} • ` +
-      `Loja (${formatModalityShort(rMode, rFee, rFix)}) ${formatPrice(restTax)} • ` +
-      `Motoboy (${formatModalityShort(mMode, mFee, mFix)}) ${formatPrice(courTax)} • ` +
-      `Ganho Plataforma ${formatPrice(plat)}`;
+    box.textContent = ['BR', 'PT'].map(country => {
+      const suffix = country === 'PT' ? '-pt' : '';
+      const value = id => Number($('cfg-' + id + suffix).value);
+      const raw = (value('base-fee') + 3 * value('per-km')) * surge;
+      const delivery = Math.round(Math.max(value('min-delivery'), raw) * 100) / 100;
+      const custTax = computePartyFee(sub + delivery, cMode, cFee, cFix);
+      const restTax = computePartyFee(sub, rMode, rFee, rFix, true);
+      const courTax = computePartyFee(delivery, mMode, mFee, mFix, true);
+      const price = amount => formatPrice(amount, country);
+      return `${country} • 3 km • Pedido ${price(sub)} • Frete ${price(delivery)} • Cliente ${price(custTax)} • Loja ${price(restTax)} • Motoboy ${price(courTax)} • Plataforma ${price(custTax + restTax + courTax)}`;
+    }).join('\n');
   }
 
-  [
-    'cfg-mode-customer',
-    'cfg-fee-customer',
-    'cfg-fixed-customer',
-    'cfg-mode-restaurant',
-    'cfg-fee-restaurant',
-    'cfg-fixed-restaurant',
-    'cfg-mode-courier',
-    'cfg-fee-courier',
-    'cfg-fixed-courier',
-    'cfg-base-fee',
-    'cfg-per-km',
-    'cfg-min-delivery',
-    'cfg-surge-mult',
-  ].forEach((id) => {
-    $(id)?.addEventListener('input', updatePricingPreview);
-    $(id)?.addEventListener('change', updatePricingPreview);
-  });
-
-  async function savePlatformConfig(partialPayload, logAction) {
-    const c = mgmtState.config;
+  async function savePlatformConfig(partialPayload, logAction, expected) {
+    const ref = doc(db, 'platform_config', 'default');
     const payload = {
-      customerFeeMode: String(partialPayload.customerFeeMode ?? c.customerFeeMode ?? 'percent'),
-      customerFeePercent: Number(partialPayload.customerFeePercent ?? c.customerFeePercent ?? 10),
-      customerFeeFixed: Number(partialPayload.customerFeeFixed ?? c.customerFeeFixed ?? 0),
-      restaurantFeeMode: String(partialPayload.restaurantFeeMode ?? c.restaurantFeeMode ?? 'percent'),
-      restaurantFeePercent: Number(partialPayload.restaurantFeePercent ?? c.restaurantFeePercent ?? 10),
-      restaurantFeeFixed: Number(partialPayload.restaurantFeeFixed ?? c.restaurantFeeFixed ?? 0),
-      courierFeeMode: String(partialPayload.courierFeeMode ?? c.courierFeeMode ?? 'percent'),
-      courierFeePercent: Number(partialPayload.courierFeePercent ?? c.courierFeePercent ?? 10),
-      courierFeeFixed: Number(partialPayload.courierFeeFixed ?? c.courierFeeFixed ?? 0),
-      baseDeliveryFee: Number(partialPayload.baseDeliveryFee ?? c.baseDeliveryFee ?? 4),
-      perKmFee: Number(partialPayload.perKmFee ?? c.perKmFee ?? 2),
-      minDeliveryFee: Number(partialPayload.minDeliveryFee ?? c.minDeliveryFee ?? 5),
-      surgeMultiplier: Number(partialPayload.surgeMultiplier ?? c.surgeMultiplier ?? 1),
-      surgeLabel: String(partialPayload.surgeLabel ?? c.surgeLabel ?? '').slice(0, 80),
-      minOrderValue: Number(partialPayload.minOrderValue ?? c.minOrderValue ?? 0),
-      maxDeliveryKm: Number(partialPayload.maxDeliveryKm ?? c.maxDeliveryKm ?? 25),
-      restaurantAcceptTimeoutMinutes: Number(
-        partialPayload.restaurantAcceptTimeoutMinutes ?? c.restaurantAcceptTimeoutMinutes ?? 15,
-      ),
-      maintenanceMode: Boolean(partialPayload.maintenanceMode ?? c.maintenanceMode ?? false),
-      maintenanceMessage: String(
-        partialPayload.maintenanceMessage ?? c.maintenanceMessage ?? '',
-      ).slice(0, 300),
-      heroBadge: String(partialPayload.heroBadge ?? c.heroBadge ?? '').slice(0, 60),
-      heroTitle: String(partialPayload.heroTitle ?? c.heroTitle ?? '').slice(0, 120),
-      heroSubtitle: String(partialPayload.heroSubtitle ?? c.heroSubtitle ?? '').slice(0, 200),
-      featuredRestaurantIds: Array.isArray(partialPayload.featuredRestaurantIds)
-        ? partialPayload.featuredRestaurantIds.slice(0, 30)
-        : (c.featuredRestaurantIds || []).slice(0, 30),
-      showMotoboyBanner:
-        partialPayload.showMotoboyBanner !== undefined
-          ? Boolean(partialPayload.showMotoboyBanner)
-          : c.showMotoboyBanner !== false,
-      plusEnabled:
-        partialPayload.plusEnabled !== undefined
-          ? Boolean(partialPayload.plusEnabled)
-          : c.plusEnabled !== false,
-      plusMonthlyPriceBr: Number(partialPayload.plusMonthlyPriceBr ?? c.plusMonthlyPriceBr ?? 14.9),
-      plusMonthlyPricePt: Number(partialPayload.plusMonthlyPricePt ?? c.plusMonthlyPricePt ?? 4.99),
-      plusFreeDeliveryMaxKm: Number(partialPayload.plusFreeDeliveryMaxKm ?? c.plusFreeDeliveryMaxKm ?? 8),
-      plusZeroPlatformFee:
-        partialPayload.plusZeroPlatformFee !== undefined
-          ? Boolean(partialPayload.plusZeroPlatformFee)
-          : c.plusZeroPlatformFee !== false,
-      referralBonusBr: Number(partialPayload.referralBonusBr ?? c.referralBonusBr ?? 15),
-      referralBonusPt: Number(partialPayload.referralBonusPt ?? c.referralBonusPt ?? 5),
+      ...partialPayload,
       updatedAt: serverTimestamp(),
-      updatedBy: state.user?.email || state.user?.uid || 'admin',
+      updatedBy: state.user.email || state.user.uid,
     };
-
-    await setDoc(doc(db, 'platform_config', 'default'), payload, { merge: true });
-    await writeAuditLog({
+    if (expected) {
+      await runTransaction(db, async tx => {
+        const current = (await tx.get(ref)).data() ?? {};
+        if (Object.keys(tariffFields).some(key => current[key] !== expected[key])) {
+          throw new Error('tariff-conflict');
+        }
+        tx.set(ref, payload, { merge: true });
+      });
+    } else {
+      await setDoc(ref, payload, { merge: true });
+    }
+    void writeAuditLog({
       action: logAction,
       targetType: 'config',
       targetId: 'default',
@@ -403,44 +367,66 @@ export function createManagementController({
     });
   }
 
-  $('platform-config-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  const header = document.querySelector('.topbar');
+  new ResizeObserver(() => {
+    tariffForm.style.setProperty('--tariff-header', header.offsetHeight + 'px');
+  }).observe(header);
+
+  tariffForm.addEventListener('input', () => {
+    editing = true;
+    updatePricingPreview();
+    tariffStatus('Alterações pendentes');
+  });
+  tariffForm.addEventListener('invalid', () => {
+    tariffStatus('Revise o campo destacado antes de salvar.', true);
+  }, true);
+  $('tariff-reload').addEventListener('click', () => {
+    if (confirm('Descartar as alterações e carregar os valores atuais?')) populateTariffs();
+  });
+  tariffForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (saving || !loaded || !state.user || !tariffForm.reportValidity()) return;
+    const payload = {};
+    for (const [key, id] of Object.entries(tariffFields)) {
+      const field = $('cfg-' + id);
+      if (field.disabled) continue;
+      if (field.type === 'checkbox') payload[key] = field.checked;
+      else if (field.type === 'number') payload[key] = field.valueAsNumber;
+      else payload[key] = field.value.trim();
+    }
+    if (payload.maintenanceMode && !baseline.maintenanceMode &&
+        !confirm('Ativar a manutenção e interromper novos pedidos nos dois países?')) return;
+    editing = true;
+    saving = true;
+    tariffForm.inert = true;
+    tariffStatus('Salvando tarifas…');
     try {
-      await savePlatformConfig(
-        {
-          customerFeeMode: $('cfg-mode-customer').value,
-          customerFeePercent: Number($('cfg-fee-customer').value || 0),
-          customerFeeFixed: Number($('cfg-fixed-customer').value || 0),
-          restaurantFeeMode: $('cfg-mode-restaurant').value,
-          restaurantFeePercent: Number($('cfg-fee-restaurant').value || 0),
-          restaurantFeeFixed: Number($('cfg-fixed-restaurant').value || 0),
-          courierFeeMode: $('cfg-mode-courier').value,
-          courierFeePercent: Number($('cfg-fee-courier').value || 0),
-          courierFeeFixed: Number($('cfg-fixed-courier').value || 0),
-          baseDeliveryFee: Number($('cfg-base-fee').value),
-          perKmFee: Number($('cfg-per-km').value),
-          minDeliveryFee: Number($('cfg-min-delivery').value),
-          surgeMultiplier: Number($('cfg-surge-mult').value),
-          surgeLabel: $('cfg-surge-label').value.trim(),
-          minOrderValue: Number($('cfg-min-order').value || 0),
-          maxDeliveryKm: Number($('cfg-max-km').value || 25),
-          restaurantAcceptTimeoutMinutes: Number($('cfg-accept-timeout').value || 15),
-          maintenanceMode: $('cfg-maintenance-mode').checked,
-          maintenanceMessage: $('cfg-maintenance-msg').value.trim(),
-          plusEnabled: $('cfg-plus-enabled')?.checked ?? true,
-          plusMonthlyPriceBr: Number($('cfg-plus-price-br')?.value ?? 14.9),
-          plusMonthlyPricePt: Number($('cfg-plus-price-pt')?.value ?? 4.99),
-          plusFreeDeliveryMaxKm: Number($('cfg-plus-max-km')?.value ?? 8),
-          plusZeroPlatformFee: $('cfg-plus-zero-fee')?.checked ?? true,
-          referralBonusBr: Number($('cfg-ref-bonus-br')?.value ?? 15),
-          referralBonusPt: Number($('cfg-ref-bonus-pt')?.value ?? 5),
-        },
-        'Atualizou modalidades de ganho e operação da plataforma',
-      );
-      showToast('Modalidades de ganho aplicadas em tempo real no aplicativo!', 'success');
+      await savePlatformConfig(payload, 'Atualizou tarifas e operação da plataforma', baseline);
+      editing = false;
+      // A confirmação da transação pode chegar antes do listener local.
+      if (latest === baseline) {
+        latest = { ...latest, ...payload };
+        mgmtState.config = { ...defaults, ...latest };
+      }
+      populateTariffs();
+      $('tariff-reload').hidden = true;
+      showToast('Tarifas salvas para Brasil e Portugal.', 'success');
     } catch (err) {
       console.error(err);
-      showToast('Erro ao salvar configurações da plataforma.', 'error');
+      const conflict = err.message === 'tariff-conflict';
+      $('tariff-reload').hidden = !conflict;
+      const message = conflict
+        ? 'As tarifas foram alteradas por outro gestor. Recarregue para revisar.'
+        : 'Falha ao salvar. Verifique a conexão e as permissões e tente novamente.';
+      tariffStatus(message, true);
+      showToast(message, 'error');
+    } finally {
+      saving = false;
+      tariffForm.inert = false;
+      if (!editing && loaded) tariffStatus('Tarifas salvas');
+      else tariffForm.querySelectorAll('[type="submit"]').forEach(button => {
+        button.disabled = !loaded;
+      });
     }
   });
 

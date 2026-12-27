@@ -1632,6 +1632,7 @@ service cloud.firestore {
           'restaurantFeeMode', 'restaurantFeePercent', 'restaurantFeeFixed',
           'courierFeeMode', 'courierFeePercent', 'courierFeeFixed',
           'baseDeliveryFee', 'perKmFee', 'minDeliveryFee',
+          'baseDeliveryFeePt', 'perKmFeePt', 'minDeliveryFeePt', 'minOrderValuePt',
           'surgeMultiplier', 'surgeLabel',
           'minOrderValue', 'maxDeliveryKm', 'restaurantAcceptTimeoutMinutes',
           'maintenanceMode', 'maintenanceMessage',
@@ -1653,6 +1654,10 @@ service cloud.firestore {
         isOptFeeMode(data.get('courierFeeMode', null)) &&
         (!('courierFeePercent' in data) || isValidNumberRange(data.courierFeePercent, 0, 50)) &&
         isOptNumberRange(data.get('courierFeeFixed', null), 0, 100) &&
+        isOptNumberRange(data.get('baseDeliveryFeePt', null), 0, 100) &&
+        isOptNumberRange(data.get('perKmFeePt', null), 0, 50) &&
+        isOptNumberRange(data.get('minDeliveryFeePt', null), 0, 100) &&
+        isOptNumberRange(data.get('minOrderValuePt', null), 0, 1000) &&
         (!('baseDeliveryFee' in data) || isValidNumberRange(data.baseDeliveryFee, 0, 100)) &&
         (!('perKmFee' in data) || isValidNumberRange(data.perKmFee, 0, 50)) &&
         (!('minDeliveryFee' in data) || isValidNumberRange(data.minDeliveryFee, 0, 100)) &&
@@ -1686,7 +1691,7 @@ service cloud.firestore {
       return keys.hasOnly([
           'code', 'description', 'type', 'value', 'minOrderValue',
           'maxUses', 'usedCount', 'active', 'fundedBy',
-          'expiresAt', 'createdAt', 'updatedAt'
+          'expiresAt', 'createdAt', 'updatedAt', 'restaurantId', 'ownerId'
         ]) &&
         keys.hasAll([
           'code', 'type', 'value', 'minOrderValue',
@@ -1701,7 +1706,13 @@ service cloud.firestore {
         isValidNumberRange(data.maxUses, 0, 1000000) &&
         isValidNumberRange(data.usedCount, 0, 1000000) &&
         data.active is bool &&
-        data.fundedBy in ['plataforma', 'restaurante'] &&
+        (data.fundedBy == 'plataforma' && !keys.hasAny(['restaurantId', 'ownerId']) ||
+          data.fundedBy == 'restaurante' && isValidDocId(data.restaurantId) &&
+          data.ownerId is string &&
+          get(/databases/$(database)/documents/restaurants/$(data.restaurantId)).data.ownerId == data.ownerId &&
+          data.type in ['percent', 'fixed'] && data.value > 0 &&
+          (data.type != 'percent' || data.value <= 100) &&
+          data.code != 'PRIMEIRA20') &&
         (data.get('expiresAt', null) == null || data.expiresAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -1939,7 +1950,10 @@ service cloud.firestore {
           (resource.data.status == 'aguardando_restaurante' && isValidCustomerCancelUpdate()) ||
           (resource.data.status == 'entregue' && isValidCustomerRatingUpdate())
         )) ||
-        (isSharedOrderRestaurantOwner() && isValidRestaurantStatusUpdate()) ||
+        (isSharedOrderRestaurantOwner() && (isValidRestaurantStatusUpdate() ||
+          (resource.data.status == 'entregue' && resource.data.get('rating', null) != null &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['restaurantReply']) &&
+            isValidStringRange(request.resource.data.restaurantReply, 1, 500)))) ||
         (isSharedOrderCourier() && resource.data.status == 'a_caminho' && (
           ('status' in request.resource.data && request.resource.data.status == 'entregue' && isValidMotoboyDeliverUpdate()) ||
           isValidMotoboyLocationUpdate()
@@ -2000,9 +2014,17 @@ service cloud.firestore {
     // Promotional coupons - authenticated read, admin CRUD, server-managed coupon usage
     match /coupons/{couponId} {
       allow read: if isAuthenticated();
-      allow create: if isAdmin() && isValidCoupon(request.resource.data);
-      allow update: if
-        isAdmin() && isValidCoupon(request.resource.data);
+      allow create: if isValidCoupon(request.resource.data) &&
+        (isAdmin() || (isApprovedRestaurantAccount() &&
+          request.resource.data.fundedBy == 'restaurante' &&
+          request.resource.data.ownerId == request.auth.uid &&
+          request.resource.data.usedCount == 0 && request.resource.data.active == true &&
+          request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time));
+      allow update: if (isAdmin() && isValidCoupon(request.resource.data)) ||
+        (isApprovedRestaurantAccount() && resource.data.fundedBy == 'restaurante' &&
+          resource.data.ownerId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'updatedAt']) &&
+          request.resource.data.active is bool && request.resource.data.updatedAt == request.time);
       allow delete: if isAdmin();
     }
 

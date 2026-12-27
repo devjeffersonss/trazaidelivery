@@ -1416,6 +1416,12 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                 ),
               ),
             ],
+            if (order.restaurantReply?.trim().isNotEmpty == true) ...[
+              const Divider(height: 24),
+              Text(AppServices.i18n.t('store_reply'), style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 6),
+              Text(order.restaurantReply!, style: TextStyle(color: inkColor)),
+            ],
           ],
         ),
       );

@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
+import 'services/kds_browser.dart';
 
 import 'fiscal_settings_page.dart';
 import 'login_page.dart';
@@ -812,6 +814,31 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
               label: 'Monitor de Pedidos',
               badge: activeOrdersCount,
             ),
+            if (kIsWeb && _selectedIndex == 0) ...[
+              TextButton.icon(
+                icon: const Icon(Icons.install_desktop_rounded),
+                label: Text(AppServices.i18n.t('kds_install')),
+                onPressed: () async {
+                  final installed = await installKds().catchError((_) => false);
+                  if (mounted && !installed) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(AppServices.i18n.t('kds_install_hint'))));
+                  }
+                },
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.fullscreen_rounded),
+                label: Text(AppServices.i18n.t('kds_fullscreen')),
+                onPressed: () async {
+                  try { await toggleFullscreen(); } catch (_) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(AppServices.i18n.t('kds_fullscreen_error'))));
+                    }
+                  }
+                },
+              ),
+            ],
             navItem(
               index: 1,
               icon: Icons.storefront_rounded,

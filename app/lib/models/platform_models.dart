@@ -38,6 +38,10 @@ class PlatformConfig {
     this.baseDeliveryFee = 4.0,
     this.perKmFee = 2.0,
     this.minDeliveryFee = 5.0,
+    this.baseDeliveryFeePt = 2.5,
+    this.perKmFeePt = 0.9,
+    this.minDeliveryFeePt = 3.0,
+    this.minOrderValuePt,
     this.surgeMultiplier = 1.0,
     this.surgeLabel = '',
     this.minOrderValue = 0.0,
@@ -57,7 +61,7 @@ class PlatformConfig {
     this.dailyGoalBonusPt = 12.0,
     this.plusEnabled = true,
     this.plusMonthlyPriceBr = 19.90,
-    this.plusMonthlyPricePt = 7.90,
+    this.plusMonthlyPricePt = 4.99,
     this.plusFreeDeliveryMaxKm = 6.0,
     this.plusZeroPlatformFee = true,
     this.referralBonusBr = 10.0,
@@ -78,6 +82,28 @@ class PlatformConfig {
   final double baseDeliveryFee;
   final double perKmFee;
   final double minDeliveryFee;
+  final double baseDeliveryFeePt;
+  final double perKmFeePt;
+  final double minDeliveryFeePt;
+  final double? minOrderValuePt;
+
+  ({double base, double perKm, double minimum, double minOrder}) tariffFor(String country) {
+    if (country == 'PT') {
+      return (
+        base: baseDeliveryFeePt,
+        perKm: perKmFeePt,
+        minimum: minDeliveryFeePt,
+        minOrder: minOrderValuePt ?? minOrderValue,
+      );
+    }
+    return (
+      base: baseDeliveryFee,
+      perKm: perKmFee,
+      minimum: minDeliveryFee,
+      minOrder: minOrderValue,
+    );
+  }
+
   final double surgeMultiplier;
   final String surgeLabel;
   final double minOrderValue;
@@ -112,7 +138,7 @@ class PlatformConfig {
   double referralBonusFor(String countryCode) =>
       countryCode.toUpperCase() == 'PT' ? referralBonusPt : referralBonusBr;
 
-  bool get isSurgeActive => surgeMultiplier > 1.01;
+  bool get isSurgeActive => surgeMultiplier > 1.0;
   double get customerRate => (customerFeePercent / 100.0).clamp(0.0, 0.5);
   double get restaurantRate => (restaurantFeePercent / 100.0).clamp(0.0, 0.5);
   double get courierRate => (courierFeePercent / 100.0).clamp(0.0, 0.5);
@@ -151,6 +177,10 @@ class PlatformConfig {
               .clamp(0.0, 100.0),
       perKmFee:
           ((data['perKmFee'] as num?)?.toDouble() ?? 2.0).clamp(0.0, 50.0),
+      baseDeliveryFeePt: ((data['baseDeliveryFeePt'] as num?)?.toDouble() ?? 2.5).clamp(0.0, 100.0),
+      perKmFeePt: ((data['perKmFeePt'] as num?)?.toDouble() ?? 0.9).clamp(0.0, 50.0),
+      minDeliveryFeePt: ((data['minDeliveryFeePt'] as num?)?.toDouble() ?? 3.0).clamp(0.0, 100.0),
+      minOrderValuePt: (data['minOrderValuePt'] as num?)?.toDouble().clamp(0.0, 1000.0),
       minDeliveryFee:
           ((data['minDeliveryFee'] as num?)?.toDouble() ?? 5.0)
               .clamp(0.0, 100.0),
@@ -198,7 +228,7 @@ class PlatformConfig {
           ((data['plusMonthlyPriceBr'] as num?)?.toDouble() ?? 19.90)
               .clamp(0.0, 500.0),
       plusMonthlyPricePt:
-          ((data['plusMonthlyPricePt'] as num?)?.toDouble() ?? 7.90)
+          ((data['plusMonthlyPricePt'] as num?)?.toDouble() ?? 4.99)
               .clamp(0.0, 500.0),
       plusFreeDeliveryMaxKm:
           ((data['plusFreeDeliveryMaxKm'] as num?)?.toDouble() ?? 6.0)
@@ -226,6 +256,7 @@ class CouponModel {
     this.usedCount = 0,
     this.active = true,
     this.fundedBy = 'plataforma',
+    this.restaurantId,
     this.expiresAt,
   });
 
@@ -239,6 +270,8 @@ class CouponModel {
   final int usedCount;
   final bool active;
   final String fundedBy;
+  final String? restaurantId;
+  bool appliesTo(String id) => fundedBy == 'plataforma' || restaurantId == id;
   final DateTime? expiresAt;
 
   bool get isExpired =>
@@ -291,6 +324,7 @@ class CouponModel {
       usedCount: (data['usedCount'] as num?)?.toInt() ?? 0,
       active: data['active'] as bool? ?? true,
       fundedBy: (data['fundedBy'] as String?) ?? 'plataforma',
+      restaurantId: data['restaurantId'] as String?,
       expiresAt: expiresAt,
     );
   }

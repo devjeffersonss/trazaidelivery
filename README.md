@@ -101,6 +101,7 @@ projeto-flutter-aprendizado/
 ## 3. Funcionalidades Implementadas Até Aqui
 
 ### A. Aplicativo do Cliente (`Mobile + Web Desktop`)
+- **Tela inicial**. A busca e as categorias precedem a lista de lojas. No celular, os filtros rolam horizontalmente e **Ver tudo** expande a lista. No desktop, as lojas ocupam uma grade de duas ou três colunas. As capas usam fotos do catálogo e as lojas de demonstração usam imagens ilustrativas locais. [Claro](docs/inicio-claro.png) · [Escuro](docs/inicio-escuro.png) · [Desktop](docs/inicio-desktop.png)
 - **Idiomas (`PT-BR`, `PT-PT`, `EN`) & Modo Escuro (Dark Mode)**: alternância instantânea em *Configurações do Aplicativo*, persistida no perfil do usuário.
 - **Autenticação completa**: Login, Cadastro (com campo opcional de código de indicação `TRAZ-XXXX` e aceite dos Termos de Uso), Recuperação de senha, **Google Sign-In** e **Apple Sign-In**.
 - **Detecção automática de país (`BR` / `PT`)**: identifica o país pelo GPS, aplica moeda (`R$` ou `€`) e meios de pagamento locais (`PIX` no Brasil; `MB WAY / Multibanco` em Portugal).
@@ -220,9 +221,9 @@ Valide as funções de checkout e o webhook antes de publicar as regras e o app.
 | Camada | Comando | Última verificação registrada |
 | :--- | :--- | :--- |
 | **Flutter Analyze** | `cd app; flutter analyze` | **0 alertas / 0 erros** |
-| **Flutter Unit & Widget Tests** | `cd app; flutter test` | **47 / 47 passando** |
+| **Flutter Unit & Widget Tests** | `cd app; flutter test` | **48 / 48 passando** |
 | **Flutter Web** | `cd app; flutter build web --no-wasm-dry-run` | **Compilação concluída** |
-| **Cloud Functions v2 Tests** | `cd app/functions; npm test` | **12 / 12 passando** |
+| **Cloud Functions v2 Tests** | `cd app/functions; npm test` | **16 / 16 passando** |
 | **Firestore Rules Emulator** | `firebase emulators:exec --project demo-trazai --only firestore "node functions/test_rules.mjs"` | Autorização, cobrança, reembolso e concorrência validados |
 | **Admin Web Syntax Check** | `node --check admin-web/app.js; node --check admin-web/management.js` | **0 erros** |
 

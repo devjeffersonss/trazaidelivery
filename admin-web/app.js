@@ -280,6 +280,7 @@ function getOrderFinancials(o) {
   const subtotal = Number(o.subtotal || 0);
   const discount = Number(o.discount || 0);
   const itemsBase = Math.max(0, round2(subtotal - discount));
+  const feeBase = round2(itemsBase + Math.max(0, Math.min(discount, Number(o.restaurantDiscount || 0))));
   const distanceKm = Number(o.distanceKm || 2.5);
   const deliveryFee =
     Number(o.deliveryFee || 0) > 0
@@ -289,11 +290,11 @@ function getOrderFinancials(o) {
   const customerPlatformFee =
     o.customerPlatformFee != null
       ? Number(o.customerPlatformFee)
-      : round2((itemsBase + deliveryFee) * 0.1);
+      : round2((feeBase + deliveryFee) * 0.1);
   const restaurantPlatformFee =
     o.restaurantPlatformFee != null
       ? Number(o.restaurantPlatformFee)
-      : round2(itemsBase * 0.1);
+      : round2(feeBase * 0.1);
   const courierPlatformFee =
     o.courierPlatformFee != null
       ? Number(o.courierPlatformFee)

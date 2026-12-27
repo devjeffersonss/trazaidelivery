@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'courier_documents_page.dart';
 import 'login_page.dart';
@@ -45,6 +47,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
   DeliveryOrder? _incomingOfferOrder;
   bool _initializedAvailable = false;
   bool _isOnline = true;
+  int _statementDays = 1;
   bool _isTogglingOnline = false;
 
   int _selectedIndex = 0;
@@ -1333,6 +1336,92 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
     );
   }
 
+  void _openDemandMap() {
+    final t = AppServices.i18n.t;
+    showModalBottomSheet<void>(context: context, isScrollControlled: true,
+      showDragHandle: true, builder: (context) => SafeArea(child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .68,
+        child: StreamBuilder<List<DeliveryOrder>>(
+          stream: AppServices.firestore.streamAvailableDeliveries(),
+          builder: (context, snap) {
+            final lat = _courierLat;
+            final lng = _courierLng;
+            if (lat == null || lng == null || !lat.isFinite || !lng.isFinite ||
+                lat.abs() > 90 || lng.abs() > 180) { return Center(child: Text(t('demand_gps'))); }
+            final local = LatLng(lat, lng);
+            final ready = <String, int>{};
+            for (final order in _regionalOffers(snap.data ?? const [])) {
+              ready[order.restaurantId] = (ready[order.restaurantId] ?? 0) + 1;
+            }
+            final stores = _restaurantsById.values.where((r) =>
+              r.countryCode == AppServices.region.code && r.isApproved &&
+              (r.effectiveIsOpen() || ready.containsKey(r.id)) &&
+              r.latitude != null && r.longitude != null &&
+              r.latitude!.abs() <= 90 && r.longitude!.abs() <= 180 &&
+              const Distance().as(LengthUnit.Kilometer, local, LatLng(r.latitude!, r.longitude!)) <= 15);
+            return Column(children: [
+              Text(t('demand_title'), style: Theme.of(context).textTheme.titleMedium),
+              Padding(padding: const EdgeInsets.all(10), child: Text(t('demand_legend'))),
+              Expanded(child: FlutterMap(
+                options: MapOptions(initialCenter: local, initialZoom: 13),
+                children: [
+                  TileLayer(urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+                    userAgentPackageName: 'br.com.trazai.delivery', maxNativeZoom: 18),
+                  MarkerLayer(markers: [
+                    Marker(point: local, child: const Icon(Icons.my_location, color: Color(0xFF1D4ED8), size: 30)),
+                    for (final store in stores) Marker(point: LatLng(store.latitude!, store.longitude!),
+                      width: 46, height: 46, child: Tooltip(message: store.name,
+                        child: CircleAvatar(backgroundColor: ready.containsKey(store.id)
+                          ? AppPalette.crimsonDark : const Color(0xFF166534),
+                          foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                          child: ready.containsKey(store.id) ? Text('${ready[store.id]}') :
+                            const Icon(Icons.storefront_rounded)))),
+                  ]),
+                ],
+              )),
+              const Text('Esri • HERE • OpenStreetMap', style: TextStyle(fontSize: 11)),
+            ]);
+          },
+        ),
+      )));
+  }
+
+  Widget _statement(List<DeliveryOrder> orders) {
+    final t = AppServices.i18n.t;
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, now.day - _statementDays + 1);
+    final counts = <DateTime, int>{};
+    var rides = 0.0, tips = 0.0;
+    for (final o in orders) {
+      if (o.status != OrderStatus.delivered || o.countryCode != AppServices.region.code) continue;
+      final date = (o.readyAt ?? o.createdAt).toLocal();
+      if (date.isBefore(start) || date.isAfter(now)) continue;
+      final day = DateTime(date.year, date.month, date.day);
+      counts[day] = (counts[day] ?? 0) + 1;
+      tips += o.courierTip;
+      rides += (_courierEarningFor(o) - o.courierTip).clamp(0, double.infinity);
+    }
+    final target = _platformConfig.dailyGoalDeliveries;
+    final bonus = target > 0 ? counts.values.where((n) => n >= target).length *
+        _platformConfig.dailyGoalBonusFor(AppServices.region.code) : 0.0;
+    return Card(color: AppPalette.surfaceOf(context), child: Padding(
+      padding: const EdgeInsets.all(12), child: Column(children: [
+        Text(t('statement_title'), style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, children: [
+          for (final days in [1, 7, 30]) ChoiceChip(
+            label: Text(t('statement_$days')), selected: days == _statementDays,
+            onSelected: (_) => setState(() => _statementDays = days)),
+        ]),
+        for (final row in [(t('statement_rides'), rides), (t('statement_tips'), tips),
+          (t('statement_bonus'), bonus), (t('total_label'), rides + tips + bonus),
+          (t('statement_pending'), _calculateEarnings(orders).inRoutePending)])
+          ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(row.$1),
+            trailing: Text(_formatPrice(row.$2), style: const TextStyle(fontWeight: FontWeight.w700))),
+      ]),
+    ));
+  }
+
   Widget _buildAvailableTab(String? courierId) {
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
@@ -1364,6 +1453,8 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
           ],
         ),
         actions: [
+          IconButton(tooltip: AppServices.i18n.t('demand_title'),
+            onPressed: _openDemandMap, icon: const Icon(Icons.map_outlined, color: Colors.white)),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: InkWell(
@@ -1941,7 +2032,8 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _buildEarningsBanner(orders),
+                          _statement(orders),
+                          _buildDailyGoalProgress(_calculateEarnings(orders).todayCompletedCount),
                           if (activeOrders.length >= 2) ...[
                             const SizedBox(height: 12),
                             Container(

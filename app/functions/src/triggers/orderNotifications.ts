@@ -294,6 +294,11 @@ export const onOrderCreated = onDocumentCreated(
         courierTip: Number(order.courierTip || 0),
         countryCode: cc,
         config: cfg,
+        restaurantDiscount: Number(order.restaurantDiscount ?? 0),
+        freeShipping: order.isPlusOrder === true && cfg?.plusEnabled !== false &&
+          Number(order.distanceKm) <= (cfg?.plusFreeDeliveryMaxKm ?? 6),
+        zeroCustomerFee: order.isPlusOrder === true && cfg?.plusEnabled !== false &&
+          cfg?.plusZeroPlatformFee !== false,
       });
 
       const reportedTotal = Number(order.total || 0);

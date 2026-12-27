@@ -1959,6 +1959,43 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 }
 
 
+/* Tarifas e operação */
+.tariff-bar {
+  grid-column: 1 / -1;
+  position: sticky;
+  top: var(--tariff-header, 80px);
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 5px 16px #0f11170d;
+}
+.tariff-bar > div { flex: 1 1 220px; }
+.tariff-bar [hidden] { display: none; }
+#tariff-status { display: block; font-size: 13px; color: #525c70; }
+#tariff-status[data-error] { color: #b31124; }
+#platform-config-form :is(input, select, textarea) {
+  scroll-margin-top: calc(var(--tariff-header, 80px) + 150px);
+}
+#platform-config-form .panel { container-type: inline-size; }
+#platform-config-form .modality-grid { grid-template-columns: 1fr; }
+#cfg-preview-box { white-space: pre-line; line-height: 1.65; }
+@container (min-width: 760px) {
+  #platform-config-form .modality-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 480px) {
+  #platform-config-form .form-row-3 { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .tariff-bar .btn { flex: 1; }
+  .tariff-bar { padding: 10px; gap: 8px; }
+}
+
 /* ============================================================
    6 NEW MANAGEMENT MODULES STYLES
    ============================================================ */

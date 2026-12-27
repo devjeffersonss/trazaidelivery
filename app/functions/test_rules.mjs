@@ -57,6 +57,14 @@ try {
     email: 'admin@saborja.com', email_verified: true,
   }).firestore();
   await assertSucceeds(getDoc(doc(verified, 'admins/admin')));
+  const tariff = doc(verified, 'platform_config/default');
+  await assertSucceeds(setDoc(tariff, {
+    baseDeliveryFeePt: 2.5, perKmFeePt: 0.95, minDeliveryFeePt: 3,
+    minOrderValuePt: 10, plusMonthlyPricePt: 4.99, updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(tariff, { perKmFeePt: -1 }));
+  await assertFails(updateDoc(doc(client, 'platform_config/default'), { perKmFeePt: 1 }));
+
   await assertSucceeds(updateDoc(doc(verified, 'users/client'), { phoneVerified: true, updatedAt: serverTimestamp() }));
   for (const paymentMethod of ['pix', 'mbway', 'multibanco', 'cartao_credito', 'cartao_debito']) {
     await assertFails(setDoc(doc(client, 'orders/' + paymentMethod),
@@ -79,6 +87,23 @@ try {
     };
     await db.doc('restaurants/store').set({ isOpen: true, ownerId: 'demo' });
     await db.doc('coupons/offer').set({ usedCount: 0, maxUses: 10 });
+    await db.doc('users/merchant').set({ accountType: 'restaurante', approvalStatus: 'aprovado' });
+    await db.doc('restaurants/merchant-store').set({ ownerId: 'merchant', isOpen: true });
+    const merchant = env.authenticatedContext('merchant').firestore();
+    const offer = { code: 'LOJA10', type: 'percent', value: 10, fundedBy: 'restaurante',
+      restaurantId: 'merchant-store', ownerId: 'merchant', active: true, minOrderValue: 0,
+      maxUses: 20, usedCount: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+    const offerDoc = doc(merchant, 'coupons/merchant-offer');
+    await assertFails(setDoc(doc(merchant, 'coupons/unowned'), { ...offer, restaurantId: 'store' }));
+    await assertFails(setDoc(doc(merchant, 'coupons/invalid'), { ...offer, value: 101 }));
+    await assertSucceeds(setDoc(offerDoc, offer));
+    await assertSucceeds(updateDoc(offerDoc, { active: false, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(offerDoc, { usedCount: 1, updatedAt: serverTimestamp() }));
+    await db.doc('orders/review').set({ ...order, createdAt: new Date(), updatedAt: new Date(),
+      restaurantOwnerId: 'merchant', restaurantId: 'merchant-store', rating: 5, status: 'entregue' });
+    await assertSucceeds(updateDoc(doc(merchant, 'orders/review'), { restaurantReply: 'Obrigado!' }));
+    await assertFails(updateDoc(doc(merchant, 'orders/review'), { rating: 1, restaurantReply: 'Alteração' }));
+    await assertFails(updateDoc(doc(client, 'orders/review'), { restaurantReply: 'Teste' }));
     await ref.set({ uid: 'client', state: 'creating', sessionId: session.id, couponId: 'offer',
       order: { restaurantId: 'store', restaurantOwnerId: 'demo', countryCode: 'PT',
         customerId: 'client', total: 15, paymentMethod: 'mbway' } });
@@ -106,7 +131,8 @@ try {
     }
     const states = await Promise.all(cashIds.map(cashId => settle(db, cashId, null)));
     assert.deepEqual(states.sort(), ['expired', 'placed']);
-    const cash = await db.collection('orders').where('paymentMethod', '==', 'dinheiro').get();
+    const cash = await db.collection('orders').where('paymentMethod', '==', 'dinheiro')
+      .where('status', '==', 'aguardando_restaurante').get();
     assert.equal(cash.size, 1);
     assert.equal(cash.docs[0].get('paymentStatus'), 'pendente_entrega');
 

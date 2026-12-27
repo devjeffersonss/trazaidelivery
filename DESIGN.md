@@ -51,7 +51,7 @@ Documento de referência visual e de experiência do usuário para todo o ecossi
   - `< 600 px`: Celular (navegação inferior Liquid Glass, colunas simples, safe areas).
   - `600–899 px`: Tablet / celular largo.
   - `900–1039 px`: Desktop compacto (TopBar unificada + grade 2 colunas).
-  - `>= 1040 px`: Desktop amplo (`maxWidth: 1440`, padding horizontal `24 px`, Home com painel lateral vivo de `276–310 px` e Pedidos em 2 colunas).
+  - `>= 1040 px`: Desktop amplo. A tela inicial limita a largura a `1360 px`, com margens internas de `28 px` e grade de até três lojas por linha. Pedidos usa duas colunas.
 - **Elevação única (`impeccable`)**: prefira `1 px` de borda semântica (`AppPalette.borderOf(context)`) com sombra sutil opcional apenas em cards principais; evite borda forte + sombra pesada + cards aninhados sem função.
 - **Raios de borda**: cards `16–20 px`, botões/inputs `12–14 px`, badges/chips `8–20 px`.
 - **Alvos de toque**: mínimo `44×44` (iOS/Web) e `48×48` (Android).

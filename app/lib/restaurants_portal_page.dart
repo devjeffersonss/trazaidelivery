@@ -4,6 +4,7 @@ import 'models/catalog_models.dart';
 import 'restaurant_form_page.dart';
 import 'restaurant_menu_page.dart';
 import 'restaurant_orders_page.dart';
+import 'store_insights_page.dart';
 import 'services/app_services.dart';
 import 'services/firestore_service.dart';
 import 'services/region_service.dart';
@@ -382,6 +383,15 @@ class RestaurantsPortalPage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             _StoreAvailability(restaurant: restaurant),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: ValueKey('store_insights_${restaurant.id}'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => StoreInsightsPage(store: restaurant),
+              )),
+              icon: const Icon(Icons.insights_rounded),
+              label: Text(AppServices.i18n.t('store_insights')),
+            ),
             if (restaurant.description.isNotEmpty) ...[
               const SizedBox(height: 9),
               Text(

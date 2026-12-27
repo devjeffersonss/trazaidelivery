@@ -166,7 +166,10 @@ async function finalizeOrderInTx(
   if (outOfStock || couponAbuse || insufficientCredit || !store || !storeOpen(store) ||
       store.ownerId !== purchase.restaurantOwnerId ||
       (purchase.scheduledFor && purchase.scheduledFor.toMillis() <= Date.now()) ||
-      (coupon && (!coupon.exists || (coupon.get('maxUses') &&
+      (coupon && (!coupon.exists || coupon.get('active') === false ||
+        (coupon.get('fundedBy') === 'restaurante' &&
+         (coupon.get('restaurantId') !== purchase.restaurantId || coupon.get('ownerId') !== purchase.restaurantOwnerId)) ||
+        (coupon.get('maxUses') &&
         (coupon.get('usedCount') ?? 0) >= coupon.get('maxUses'))))) {
     if (!paymentIntentId) {
       tx.update(ref, { state: 'expired' });
@@ -207,7 +210,7 @@ export async function settle(db: FirebaseFirestore.Firestore, id: string, sessio
   return db.runTransaction(async tx => {
     const draft = (await tx.get(ref)).data();
     requireValid(draft && (session ? sessionMatches(session, id, draft) : draft.order.paymentMethod === 'dinheiro'));
-    if (['paid', 'refunded', 'refund_required', 'refund_pending'].includes(draft.state)) return draft.state;
+    if (['paid', 'placed', 'refunded', 'refund_required', 'refund_pending'].includes(draft.state)) return draft.state;
     if (session && (session.status !== 'complete' || session.payment_status !== 'paid')) {
       if (failed || session.status === 'expired') {
         tx.update(ref, { state: 'expired' });
@@ -349,10 +352,40 @@ async function reconcilePaymentIntent(
   };
 }
 
+async function customerForUser(db: FirebaseFirestore.Firestore, api: Stripe, uid: string, create: boolean) {
+  const ref = db.collection('users').doc(uid);
+  const profile = (await ref.get()).data();
+  if (!profile || profile.isAnonymous || ['restaurante', 'motoboy'].includes(profile.accountType)) {
+    return null;
+  }
+  if (profile.stripeCustomerId) {
+    const customer = await api.customers.retrieve(profile.stripeCustomerId);
+    requireValid(!customer.deleted && customer.metadata.uid === uid, 'wallet_unavailable');
+    return customer.id;
+  }
+  if (!create) return null;
+  const customer = await api.customers.create({ metadata: { uid } },
+    { idempotencyKey: 'trazai-wallet-' + uid });
+  return db.runTransaction(async tx => {
+    const current = (await tx.get(ref)).data();
+    requireValid(current && (!current.stripeCustomerId || current.stripeCustomerId === customer.id));
+    tx.update(ref, { stripeCustomerId: customer.id });
+    return customer.id;
+  });
+}
+
 export const stripeCheckout = onCall(options, async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Login obrigatório.');
   const input = request.data;
+  if (input?.action === 'wallet') {
+    const api = stripe();
+    const customer = await customerForUser(admin.firestore(), api, uid, false);
+    if (!customer) return { cards: [] };
+    const methods = await api.paymentMethods.list({ customer, type: 'card', limit: 20 });
+    return { cards: methods.data.filter(pm => pm.card && pm.customer === customer)
+      .map(pm => ({ id: pm.id, brand: pm.card!.brand, last4: pm.card!.last4 })) };
+  }
   requireValid(typeof input?.attempt === 'string' && /^[a-f0-9]{32}$/.test(input.attempt));
   const id = createHash('sha256').update(uid + ':' + input.attempt).digest('hex');
   const db = admin.firestore();
@@ -386,6 +419,23 @@ export const stripeCheckout = onCall(options, async request => {
       piParams = purchase.order.paymentMethod === 'dinheiro'
         ? null
         : paymentIntentParams(id, purchase.order);
+      if (input.saveCard === true || input.savedCardId) {
+        requireValid(piParams && ['cartao_credito','cartao_debito'].includes(purchase.order.paymentMethod),
+          'wallet_unavailable');
+        const api = stripe();
+        const customer = await customerForUser(db, api, uid, input.saveCard === true);
+        requireValid(customer, 'wallet_unavailable');
+        piParams.customer = customer;
+        if (input.savedCardId) {
+          requireValid(typeof input.savedCardId === 'string' && /^pm_[a-zA-Z0-9]+$/.test(input.savedCardId),
+            'wallet_unavailable');
+          const pm = await api.paymentMethods.retrieve(input.savedCardId);
+          requireValid(pm.type === 'card' && pm.customer === customer, 'wallet_unavailable');
+          piParams.payment_method = pm.id;
+        } else {
+          piParams.setup_future_usage = 'on_session';
+        }
+      }
     } catch (error) {
       if (error instanceof HttpsError) {
         const details = error.details as { reason?: string } | undefined;
@@ -974,6 +1024,11 @@ export const stripeElement = onRequest({ region: REGION }, (_req, res) => {
           });
           var container = document.getElementById('payment-element');
           container.innerHTML = '';
+          if (cfg.savedCardId) {
+            reportHeight();
+            emit({ type: 'ready' });
+            return;
+          }
           var pe = elementsInstance.create('payment', {
             layout: 'tabs',
             defaultValues: {
@@ -1006,7 +1061,9 @@ export const stripeElement = onRequest({ region: REGION }, (_req, res) => {
           return;
         }
         try {
-          var result = await stripeInstance.confirmPayment({
+          var result = currentConfig.savedCardId
+            ? await stripeInstance.confirmCardPayment(currentConfig.clientSecret, {payment_method: currentConfig.savedCardId})
+            : await stripeInstance.confirmPayment({
             elements: elementsInstance,
             confirmParams: {
               return_url: ${JSON.stringify(returnUrl)},

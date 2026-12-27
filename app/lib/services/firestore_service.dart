@@ -552,6 +552,11 @@ abstract class FirestoreService {
   Stream<PlatformConfig> streamPlatformConfig();
 
   Stream<List<CouponModel>> streamActiveCoupons();
+  Stream<List<CouponModel>> streamStoreCoupons(String restaurantId);
+  Future<void> createStoreCoupon(RestaurantModel store, String code, String type, double value,
+      double minimum, int maxUses);
+  Future<void> setStoreCouponActive(String id, bool active);
+  Future<void> replyToReview(String id, String reply);
 
 
 
@@ -1454,6 +1459,31 @@ class CloudFirestoreService implements FirestoreService {
       return PlatformConfig.fromMap(data);
     });
   }
+
+  @override
+  Stream<List<CouponModel>> streamStoreCoupons(String restaurantId) =>
+      _couponsCol.where('restaurantId', isEqualTo: restaurantId).snapshots().map((snapshot) =>
+        snapshot.docs.map((d) => CouponModel.fromMap(d.id, d.data())).toList());
+
+  @override
+  Future<void> createStoreCoupon(RestaurantModel store, String code, String type, double value,
+      double minimum, int maxUses) async {
+    final now = FieldValue.serverTimestamp();
+    await _couponsCol.add({
+      'restaurantId': store.id, 'ownerId': store.ownerId, 'fundedBy': 'restaurante',
+      'code': code, 'type': type, 'value': value, 'minOrderValue': minimum,
+      'maxUses': maxUses, 'usedCount': 0, 'active': true, 'createdAt': now, 'updatedAt': now,
+    });
+  }
+
+  @override
+  Future<void> setStoreCouponActive(String id, bool active) => _couponsCol.doc(id).update({
+    'active': active, 'updatedAt': FieldValue.serverTimestamp(),
+  });
+
+  @override
+  Future<void> replyToReview(String id, String reply) =>
+      _ordersCol.doc(id).update({'restaurantReply': reply.trim()});
 
   @override
   Stream<List<CouponModel>> streamActiveCoupons() {

@@ -182,6 +182,7 @@ class DeliveryOrder {
     this.negativeTags = const [],
     this.courierTags = const [],
     this.reviewComment,
+    this.restaurantReply,
     this.ratedAt,
     this.courierId,
     this.courierName,
@@ -248,6 +249,7 @@ class DeliveryOrder {
   final List<String> negativeTags;
   final List<String> courierTags;
   final String? reviewComment;
+  final String? restaurantReply;
   final DateTime? ratedAt;
   final String? courierId;
   final String? courierName;
@@ -406,6 +408,7 @@ class DeliveryOrder {
               .toList() ??
           const [],
       reviewComment: data['reviewComment'] as String?,
+      restaurantReply: data['restaurantReply'] as String?,
       ratedAt: data['ratedAt'] is Timestamp
           ? (data['ratedAt'] as Timestamp).toDate()
           : null,

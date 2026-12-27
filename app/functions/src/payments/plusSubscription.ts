@@ -98,9 +98,12 @@ export const managePlusSubscription = onCall(options, async (request) => {
     : 'BR';
   const currency = stripeCurrency(countryCode);
   const monthlyPrice = countryCode === 'PT'
-    ? Number(cfg.plusMonthlyPriceEur ?? 4.99)
-    : Number(cfg.plusMonthlyPriceBrl ?? 19.90);
-  const amountCents = Math.max(100, Math.round(monthlyPrice * 100));
+    ? Number(cfg.plusMonthlyPricePt ?? cfg.plusMonthlyPriceEur ?? 4.99)
+    : Number(cfg.plusMonthlyPriceBr ?? cfg.plusMonthlyPriceBrl ?? 19.90);
+  const amountCents = Math.round(monthlyPrice * 100);
+  if (action === 'subscribe' && (!Number.isFinite(amountCents) || amountCents < 100)) {
+    throw new HttpsError('failed-precondition', 'Mensalidade do Plus inválida.');
+  }
 
   const api = getStripe();
   const existingSubId = String(profile.plusSubscriptionId ?? '').trim();

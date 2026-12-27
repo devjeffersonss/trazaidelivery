@@ -2,7 +2,7 @@ import * as admin from 'firebase-admin';
 import * as logger from 'firebase-functions/logger';
 import { HttpsError } from 'firebase-functions/v2/https';
 import tzLookup from 'tz-lookup';
-import { calculateAuthoritativePricing, haversineKm, round2 } from '../config';
+import { calculateAuthoritativePricing, haversineKm, regionalTariff, round2 } from '../config';
 
 type Data = FirebaseFirestore.DocumentData;
 
@@ -247,6 +247,7 @@ export async function quote(db: FirebaseFirestore.Firestore, uid: string, input:
   const store = storeDoc.data()!;
   const profile = profileDoc.data() ?? {};
   const cfg = configDoc.data() ?? {};
+  requireValid(cfg.maintenanceMode !== true, 'maintenance');
   const countryCode = store?.countryCode === 'PT' ? 'PT' : 'BR';
   requireValid(countryCode === input.countryCode, 'country_mismatch');
   requireValid(!cfg.maintenanceMode, 'maintenance_mode');
@@ -264,17 +265,14 @@ export async function quote(db: FirebaseFirestore.Firestore, uid: string, input:
   );
   const subtotal = round2(items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0));
   const courierTip = input.courierTip;
-  requireValid(subtotal >= (cfg.minOrderValue ?? 0), 'min_order');
+  requireValid(subtotal >= regionalTariff(countryCode, cfg).minOrderValue, 'min_order');
   requireValid(Number.isFinite(courierTip) && courierTip >= 0 && courierTip <= 500, 'invalid_tip');
   const distanceKm = await calculateOrderDistanceKm(store, input);
   requireValid(distanceKm <= (cfg.maxDeliveryKm ?? 25), 'max_distance');
-  if (countryCode === 'PT' && (cfg.baseDeliveryFee ?? 4) === 4 &&
-      (cfg.perKmFee ?? 2) === 2 && (cfg.minDeliveryFee ?? 5) === 5) {
-    Object.assign(cfg, { baseDeliveryFee: 2.5, perKmFee: 0.9, minDeliveryFee: 3 });
-  }
   const couponCode = clean(input.couponCode ?? '', 64);
   let couponId = '';
   let discount = 0;
+  let restaurantDiscount = 0;
   let freeShipping = false;
   let customerHistory: FirebaseFirestore.QuerySnapshot | null = null;
   async function getCustomerHistory() {
@@ -308,9 +306,13 @@ export async function quote(db: FirebaseFirestore.Firestore, uid: string, input:
         (!coupon.expiresAt || coupon.expiresAt.toMillis() > Date.now()) &&
         (!coupon.maxUses || (coupon.usedCount ?? 0) < coupon.maxUses), 'coupon_invalid');
       couponId = doc!.id;
+      requireValid(coupon.fundedBy !== 'restaurante' ||
+        (coupon.restaurantId === restaurantId && coupon.ownerId === store.ownerId &&
+          coupon.type !== 'free_shipping'), 'coupon_invalid');
       freeShipping = coupon.type === 'free_shipping';
       discount = freeShipping ? 0 : coupon.type === 'percent' ?
         round2(subtotal * coupon.value / 100) : round2(Number(coupon.value ?? 0));
+      if (coupon.fundedBy === 'restaurante') restaurantDiscount = Math.min(discount, subtotal);
     } else {
       requireValid(couponCode === 'PRIMEIRA20' && !input.couponId, 'coupon_invalid');
       discount = round2(subtotal * 0.2);
@@ -327,7 +329,7 @@ export async function quote(db: FirebaseFirestore.Firestore, uid: string, input:
   const isPlusOrder = cfg.plusEnabled !== false && profile.isPlusMember === true &&
     (!profile.plusExpiresAt || profile.plusExpiresAt.toMillis() > Date.now());
   const { customerTotal: total, ...pricing } = calculateAuthoritativePricing({
-    subtotal, distanceKm, courierTip, cashbackUsed, discount: discount + cashbackUsed,
+    subtotal, distanceKm, courierTip, cashbackUsed, discount: discount + cashbackUsed, restaurantDiscount,
     countryCode, config: cfg, freeShipping: freeShipping ||
       (isPlusOrder && distanceKm <= (cfg.plusFreeDeliveryMaxKm ?? 6)),
     zeroCustomerFee: isPlusOrder && cfg.plusZeroPlatformFee !== false,
@@ -356,7 +358,7 @@ export async function quote(db: FirebaseFirestore.Firestore, uid: string, input:
     destinationLat: input.destinationLat ?? null, destinationLng: input.destinationLng ?? null,
     notes: clean(input.notes ?? '', 250), paymentMethod: input.paymentMethod,
     paymentDetails: paymentDetailsLabel(input.paymentMethod, input.changeFor),
-    isPlusOrder, couponCode: couponCode || null,
+    isPlusOrder, couponCode: couponCode || null, restaurantDiscount,
     cashbackEarned: round2((subtotal - pricing.discount) * (store.cashbackPercent ?? 0) / 100),
     ...(input.scheduledFor ? { scheduledFor: admin.firestore.Timestamp.fromMillis(input.scheduledFor),
       scheduledWindow: clean(input.scheduledWindow, 60) } : {}),

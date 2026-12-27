@@ -5,6 +5,7 @@ import 'stripe_in_app_element_stub.dart'
     if (dart.library.io) 'stripe_in_app_element_mobile.dart' as impl;
 
 class StripeInAppElementController {
+  String? savedCardId;
   Future<void> Function()? _confirmHandler;
 
   void attach(Future<void> Function() handler) {

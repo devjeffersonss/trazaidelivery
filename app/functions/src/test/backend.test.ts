@@ -17,6 +17,7 @@ import { describe, it } from 'node:test';
 import {
   calculateAuthoritativePricing,
   haversineKm,
+  regionalTariff,
   isLicenseExpired,
   parseLicenseExpiry,
 } from '../config';
@@ -34,6 +35,27 @@ import {
   matchesStripePayment,
   stripeCurrency,
 } from '../payments/paymentUtils';
+
+it('Frete e pedido mínimo independentes por país', () => {
+  const config = { baseDeliveryFee: 6, perKmFee: 2, minOrderValue: 25,
+    baseDeliveryFeePt: 2, perKmFeePt: 0.95, minOrderValuePt: 0 };
+  const quote = { subtotal: 50, distanceKm: 3, config };
+  assert.equal(calculateAuthoritativePricing(quote).deliveryFee, 12);
+  assert.equal(calculateAuthoritativePricing({ ...quote, countryCode: 'PT' }).deliveryFee, 4.85);
+  assert.equal(regionalTariff('PT', config).minOrderValue, 0);
+  assert.equal(regionalTariff('BR', config).minOrderValue, 25);
+});
+
+it('Desconto da loja preserva as taxas e o repasse do entregador', () => {
+  const normal = calculateAuthoritativePricing({ subtotal: 100, distanceKm: 3, courierTip: 5 });
+  const offer = calculateAuthoritativePricing({
+    subtotal: 100, distanceKm: 3, courierTip: 5, discount: 10, restaurantDiscount: 10,
+  });
+  assert.equal(offer.platformTotalRevenue, normal.platformTotalRevenue);
+  assert.equal(offer.restaurantNetPayout, normal.restaurantNetPayout - 10);
+  assert.equal(offer.customerTotal, normal.customerTotal - 10);
+  assert.equal(offer.courierNetPayout, normal.courierNetPayout);
+});
 
 it('Checkout usa o catálogo e limita os meios de pagamento ao país', () => {
   const store = { name: 'Loja', isOpen: true };

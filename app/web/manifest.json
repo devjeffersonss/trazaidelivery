@@ -1,12 +1,14 @@
 {
     "name": "TrazAi",
     "short_name": "TrazAi",
-    "start_url": ".",
+    "id": "./",
+    "scope": "./",
+    "start_url": "./",
     "display": "standalone",
     "background_color": "#0F1117",
     "theme_color": "#EA1D2C",
     "description": "TrazAi - Delivery rápido de tudo o que você precisa.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

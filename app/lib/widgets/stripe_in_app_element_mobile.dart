@@ -121,6 +121,7 @@ class _MobileStripeInAppElementState extends State<_MobileStripeInAppElement> {
     final payload = jsonEncode({
       'publishableKey': widget.publishableKey,
       'clientSecret': widget.clientSecret,
+      'savedCardId': widget.controller.savedCardId,
       'locale': widget.locale,
       'isDark': widget.isDark,
       'customerName': widget.customerName,

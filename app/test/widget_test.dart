@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app/main.dart';
@@ -42,6 +43,7 @@ class _CashBackend extends FirebaseBackendApiService {
 
   @override
   Future<Map<String, dynamic>> stripeCheckout(Map<String, dynamic> data) async {
+    if (data['action'] == 'wallet') return {'cards': const []};
     expect(data['paymentMethod'], PaymentMethod.cash);
     final restaurant = store._restaurants.firstWhere((r) => r.id == data['restaurantId']);
     final items = (data['items'] as List).map((row) {
@@ -1536,6 +1538,16 @@ class _FakeFirestoreService implements FirestoreService {
   Stream<List<CouponModel>> streamActiveCoupons() =>
       Stream.value(const <CouponModel>[]);
 
+  @override
+  Stream<List<CouponModel>> streamStoreCoupons(String restaurantId) => Stream.value(const []);
+  @override
+  Future<void> createStoreCoupon(RestaurantModel store, String code, String type, double value,
+      double minimum, int maxUses) async {}
+  @override
+  Future<void> setStoreCouponActive(String id, bool active) async {}
+  @override
+  Future<void> replyToReview(String id, String reply) async {}
+
 
 
   @override
@@ -1688,6 +1700,10 @@ class _FakeNavigationService implements ExternalNavigationService {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const links = MethodChannel('com.llfbandit.app_links/events');
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(links, (call) async => null);
   late _FakeAuthService fakeAuth;
   late _FakeFirestoreService fakeFirestore;
   late _FakeReceiptService fakeReceipts;
@@ -2274,18 +2290,22 @@ void main() {
       // e vê o card de cadastro de Motoboy Parceiro na tela inicial
       expect(find.text('ENTREGAR EM'), findsOneWidget);
       expect(find.byIcon(Icons.storefront_rounded), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('home_motoboy_register_card')), 300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('home_motoboy_register_card')),
         findsOneWidget,
       );
       expect(find.text('Seja um Motoboy Parceiro'), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.text('Lasanha da Nonna'),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Lasanha da Nonna'), findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 6000));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Lasanha da Nonna');
+      await tester.pumpAndSettle();
+      expect(find.byWidgetPredicate((w) => w is Text && w.data == 'Lasanha da Nonna'), findsOneWidget);
       expect(find.byType(Image), findsWidgets);
 
       // Faz pedido da Lasanha da Nonna e paga com PIX
@@ -4014,6 +4034,13 @@ void main() {
   test(
     'Modalidades de ganho editáveis pelo Admin (percent, fixed, percent_plus_fixed, free)',
     () {
+      final regional = PlatformConfig.fromMap(const {
+        'baseDeliveryFee': 6, 'minOrderValue': 25,
+        'baseDeliveryFeePt': 2, 'perKmFeePt': 0.95, 'minOrderValuePt': 0,
+      });
+      expect(DeliveryPricingService.calculateDeliveryFee(3, config: regional, region: AppRegion.pt), 4.85);
+      expect(DeliveryPricingService.calculateDeliveryFee(3, config: regional, region: AppRegion.br), 12);
+      expect(regional.tariffFor('PT').minOrder, 0);
       final cfg = PlatformConfig.fromMap(const {
         'customerFeeMode': 'free',
         'customerFeePercent': 10,

@@ -46,10 +46,44 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final TextEditingController _changeForController = TextEditingController();
 
   String _paymentMethod = AppServices.region.current.defaultPaymentMethod;
+  bool _saveCard = false;
+  List<Map<String, dynamic>> _cards = const [];
+  Map<String, dynamic>? _selectedCard;
+
+  String _cardLabel(Map<String, dynamic> card) {
+    final brand = card['brand'] as String;
+    return '${brand[0].toUpperCase()}${brand.substring(1)} •••• ${card['last4']}';
+  }
+
+  Future<void> _loadCards() async {
+    final user = AppServices.auth.currentUser;
+    if (user == null || user.isAnonymous) return;
+    final response = await AppServices.backend.stripeCheckout({
+      'action': 'wallet',
+    });
+    if (!mounted || AppServices.auth.currentUser?.uid != user.uid) return;
+    final cards = response?['cards'];
+    if (cards is List) {
+      setState(
+        () => _cards = cards
+            .whereType<Map<String, dynamic>>()
+            .where(
+              (card) =>
+                  card['brand'] is String &&
+                  (card['brand'] as String).isNotEmpty &&
+                  card['id'] is String &&
+                  RegExp(r'^\d{4}$').hasMatch('${card['last4']}'),
+            )
+            .toList(),
+      );
+    }
+  }
+
   String? _couponCode;
   CouponModel? _selectedCoupon;
   List<CouponModel> _availableCoupons = const [];
   PlatformConfig _platformConfig = DeliveryPricingService.currentConfig;
+  ({double base, double perKm, double minimum, double minOrder}) get _tariff => _platformConfig.tariffFor(AppServices.region.code);
   StreamSubscription<List<CouponModel>>? _couponsSub;
   StreamSubscription<PlatformConfig>? _configSub;
   double _courierTip = 0.0;
@@ -74,6 +108,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
   @override
   void initState() {
     super.initState();
+    _loadCards();
     if (!AppServices.region.current.acceptedPaymentMethods.contains(
       _paymentMethod,
     )) {
@@ -105,9 +140,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
     _couponsSub = AppServices.firestore.streamActiveCoupons().listen((list) {
       if (!mounted) return;
       setState(() {
-        _availableCoupons = list;
+        _availableCoupons = list
+            .where((c) => c.appliesTo(widget.restaurant.id))
+            .toList();
         if (_couponCode != null) {
-          for (final c in list) {
+          for (final c in _availableCoupons) {
             if (c.code == _couponCode) {
               _selectedCoupon = c;
               break;
@@ -204,6 +241,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
   PricingBreakdown get _pricing => DeliveryPricingService.calculateBreakdown(
     subtotal: _subtotal,
     discount: _discount,
+    restaurantDiscount: _selectedCoupon?.fundedBy == 'restaurante'
+        ? _couponDiscount
+        : 0,
     distanceKm: _distanceKm,
     courierTip: _courierTip,
     config: _platformConfig,
@@ -261,12 +301,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
       return;
     }
 
-    if (_platformConfig.minOrderValue > 0 &&
-        _subtotal < _platformConfig.minOrderValue) {
+    if (_tariff.minOrder > 0 &&
+        _subtotal < _tariff.minOrder) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${i18n.t('checkout_min')} • ${_formatPrice(_platformConfig.minOrderValue)}.',
+            '${i18n.t('checkout_min')} • ${_formatPrice(_tariff.minOrder)}.',
           ),
           backgroundColor: const Color(0xFFC62828),
           behavior: SnackBarBehavior.floating,
@@ -324,6 +364,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
               'destinationLat': widget.destination.point?.latitude,
               'destinationLng': widget.destination.point?.longitude,
               'paymentMethod': _paymentMethod,
+              if (_paymentMethod == PaymentMethod.creditCard &&
+                  _selectedCard != null) ...{
+                'savedCardId': _selectedCard!['id'],
+                'savedCardLabel': _cardLabel(_selectedCard!),
+              },
+              if (_paymentMethod == PaymentMethod.creditCard &&
+                  _selectedCard == null &&
+                  _saveCard)
+                'saveCard': true,
               if (_paymentMethod == PaymentMethod.cash)
                 'changeFor': _changeForController.text.trim(),
               'amountCents': (pricing.customerTotal * 100).round(),
@@ -596,7 +645,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               const SizedBox(height: 2),
                               Text(
                                 _isPlusFreeDelivery
-                                    ? 'Entrega GRÁTIS aplicada (até ${_platformConfig.plusFreeDeliveryMaxKm.toStringAsFixed(0)} km)${_isPlusZeroFee ? ' + Taxa de serviço zerada!' : '.'}'
+                                    ? 'Entrega GRÁTIS aplicada (até ${_platformConfig.plusFreeDeliveryMaxKm.toStringAsFixed(2)} km)${_isPlusZeroFee ? ' + Taxa de serviço zerada!' : '.'}'
                                     : _isPlusZeroFee
                                     ? 'Taxa de serviço zerada neste pedido!'
                                     : 'Membro Plus verificado.',
@@ -738,6 +787,35 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         title: i18n.t('stripe_card'),
                         subtitle: i18n.t('stripe_info'),
                       ),
+                      if (_paymentMethod == PaymentMethod.creditCard &&
+                          AppServices.auth.currentUser?.isAnonymous ==
+                              false) ...[
+                        for (final card in _cards)
+                          ListTile(
+                            selected: _selectedCard == card,
+                            leading: const Icon(Icons.credit_card_rounded),
+                            title: Text(_cardLabel(card)),
+                            trailing: Icon(
+                              _selectedCard == card
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_off,
+                            ),
+                            onTap: () => setState(() {
+                              _selectedCard = _selectedCard == card
+                                  ? null
+                                  : card;
+                              _saveCard = false;
+                            }),
+                          ),
+                        if (_selectedCard == null)
+                          CheckboxListTile(
+                            value: _saveCard,
+                            title: Text(i18n.t('wallet_save')),
+                            contentPadding: EdgeInsets.zero,
+                            onChanged: (v) =>
+                                setState(() => _saveCard = v == true),
+                          ),
+                      ],
                       _buildPaymentOption(
                         value: PaymentMethod.cash,
                         icon: Icons.payments_outlined,
@@ -885,7 +963,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       ],
                       const SizedBox(height: 6),
                       _buildPriceRow(
-                        '${i18n.t('checkout_delivery')} (${DeliveryPricingService.formatKm(_distanceKm)})${_platformConfig.isSurgeActive ? ' • ${_platformConfig.surgeMultiplier.toStringAsFixed(1)}x' : ''}',
+                        '${i18n.t('checkout_delivery')} (${DeliveryPricingService.formatKm(_distanceKm)})${_platformConfig.isSurgeActive ? ' • ${_platformConfig.surgeMultiplier.toStringAsFixed(2)}x' : ''}',
                         _isFreeShippingCoupon
                             ? '${i18n.t('checkout_free')} ($_couponCode)'
                             : _isPlusFreeDelivery
@@ -992,7 +1070,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  '${i18n.t('checkout_surge')} (${_platformConfig.surgeMultiplier.toStringAsFixed(1)}x)${_platformConfig.surgeLabel.isNotEmpty ? ' • ${_platformConfig.surgeLabel}' : ''}',
+                                  '${i18n.t('checkout_surge')} (${_platformConfig.surgeMultiplier.toStringAsFixed(2)}x)${_platformConfig.surgeLabel.isNotEmpty ? ' • ${_platformConfig.surgeLabel}' : ''}',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
@@ -1005,7 +1083,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         ),
                       ],
                       Text(
-                        '${i18n.t('checkout_rate')} (${_formatPrice(_platformConfig.baseDeliveryFee)} + ${_formatPrice(_platformConfig.perKmFee)}/km)',
+                        '${i18n.t('checkout_rate')} (${_formatPrice(_tariff.base)} + ${_formatPrice(_tariff.perKm)}/km)',
                         style: TextStyle(
                           fontSize: 11,
                           color: AppPalette.mutedOf(context),
@@ -1057,7 +1135,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: InkWell(
-        onTap: () => setState(() => _paymentMethod = value),
+        onTap: () => setState(() {
+          _paymentMethod = value;
+          _selectedCard = null;
+          _saveCard = false;
+        }),
         borderRadius: BorderRadius.circular(14),
         child: AnimatedContainer(
           duration: AppMotion.quick,
@@ -1098,8 +1180,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       title,
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight:
-                            selected ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
                         color: AppPalette.inkOf(context),
                       ),
                     ),

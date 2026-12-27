@@ -79,6 +79,7 @@ class _StripePaymentPageState extends State<StripePaymentPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _paymentMethod = widget.purchase?['paymentMethod'] as String?;
+    _elementController.savedCardId = widget.purchase?['savedCardId'] as String?;
     _customerName = widget.purchase?['customerName'] as String?;
     _countryCode = widget.purchase?['countryCode'] as String?;
     _amountCents = (widget.purchase?['amountCents'] as num?)?.toInt();
@@ -150,6 +151,8 @@ class _StripePaymentPageState extends State<StripePaymentPage>
 
   String _invalidMessageKey(Object? reason) {
     switch (reason) {
+      case 'wallet_unavailable':
+        return 'wallet_unavailable';
       case 'payment_method_unavailable':
         return 'stripe_method_unavailable';
       case 'store_closed':
@@ -217,6 +220,8 @@ class _StripePaymentPageState extends State<StripePaymentPage>
       purchase['restaurantId'] ?? '',
       purchase['countryCode'] ?? '',
       purchase['paymentMethod'] ?? '',
+      purchase['savedCardId'] ?? '',
+      purchase['saveCard'] ?? false,
       purchase['amountCents'] ?? '',
       purchase['couponCode'] ?? '',
       purchase['cashbackUsed'] ?? '',
@@ -1747,6 +1752,8 @@ class _StripePaymentPageState extends State<StripePaymentPage>
               const SizedBox(height: 14),
               Stack(
                 children: [
+                  if (_elementController.savedCardId != null)
+                    Text(widget.purchase?['savedCardLabel'] as String? ?? t('stripe_card')),
                   StripeInAppElement(
                     key: ValueKey('$_clientSecret-$isDark'),
                     controller: _elementController,
@@ -1757,7 +1764,9 @@ class _StripePaymentPageState extends State<StripePaymentPage>
                     customerName: _customerName ?? '',
                     customerEmail: userEmail,
                     onReady: () {
-                      if (mounted) setState(() => _elementReady = true);
+                      if (!mounted || _elementReady) return;
+                      setState(() => _elementReady = true);
+                      if (_elementController.savedCardId != null) _confirmInApp();
                     },
                     onConfirmed: _onElementConfirmed,
                     onError: _onElementError,

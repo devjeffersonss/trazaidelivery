@@ -15,6 +15,11 @@ export interface PlatformPricingConfig {
   baseDeliveryFee: number;
   perKmFee: number;
   minDeliveryFee: number;
+  minOrderValue?: number;
+  baseDeliveryFeePt?: number;
+  perKmFeePt?: number;
+  minDeliveryFeePt?: number;
+  minOrderValuePt?: number;
   surgeMultiplier: number;
   restaurantAcceptTimeoutMinutes: number;
 }
@@ -59,6 +64,23 @@ export interface ServerPricingBreakdown {
 
 export function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function regionalTariff(countryCode: string, config: Partial<PlatformPricingConfig>) {
+  if (countryCode.toUpperCase() === 'PT') {
+    return {
+      baseDeliveryFee: config.baseDeliveryFeePt ?? DEFAULT_PT_CONFIG.baseDeliveryFee,
+      perKmFee: config.perKmFeePt ?? DEFAULT_PT_CONFIG.perKmFee,
+      minDeliveryFee: config.minDeliveryFeePt ?? DEFAULT_PT_CONFIG.minDeliveryFee,
+      minOrderValue: config.minOrderValuePt ?? config.minOrderValue ?? 0,
+    };
+  }
+  return {
+    baseDeliveryFee: config.baseDeliveryFee ?? DEFAULT_BR_CONFIG.baseDeliveryFee,
+    perKmFee: config.perKmFee ?? DEFAULT_BR_CONFIG.perKmFee,
+    minDeliveryFee: config.minDeliveryFee ?? DEFAULT_BR_CONFIG.minDeliveryFee,
+    minOrderValue: config.minOrderValue ?? 0,
+  };
 }
 
 export function formatMoney(value: number, countryCode?: string): string {
@@ -112,13 +134,15 @@ export function calculateAuthoritativePricing(params: {
   countryCode?: string;
   config?: Partial<PlatformPricingConfig>;
   freeShipping?: boolean;
+  restaurantDiscount?: number;
   zeroCustomerFee?: boolean;
 }): ServerPricingBreakdown {
   const isPt = (params.countryCode || 'BR').toUpperCase() === 'PT';
   const baseDefaults = isPt ? DEFAULT_PT_CONFIG : DEFAULT_BR_CONFIG;
   const cfg: PlatformPricingConfig = {
     ...baseDefaults,
-    ...(params.config || {}),
+    ...params.config,
+    ...regionalTariff(params.countryCode ?? 'BR', params.config ?? {}),
   };
 
   const subtotal = Math.max(0, round2(params.subtotal));
@@ -138,7 +162,8 @@ export function calculateAuthoritativePricing(params: {
   const courierTip = Math.max(0, round2(params.courierTip || 0));
 
   const chargedDelivery = params.freeShipping ? 0 : deliveryFee;
-  const customerFeeBase = round2(Math.max(0, itemsBase + chargedDelivery));
+  const feeBase = round2(itemsBase + Math.min(totalDiscount, Math.max(0, params.restaurantDiscount ?? 0)));
+  const customerFeeBase = round2(Math.max(0, feeBase + chargedDelivery));
   const customerPlatformFee = params.zeroCustomerFee ? 0 : computePartyFee({
     base: customerFeeBase,
     mode: cfg.customerFeeMode,
@@ -147,7 +172,7 @@ export function calculateAuthoritativePricing(params: {
     capAtBase: false,
   });
   const restaurantPlatformFee = computePartyFee({
-    base: itemsBase,
+    base: feeBase,
     mode: cfg.restaurantFeeMode,
     percent: cfg.restaurantFeePercent,
     fixed: cfg.restaurantFeeFixed,

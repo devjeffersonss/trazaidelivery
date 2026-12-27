@@ -6,6 +6,7 @@ import 'services/app_services.dart';
 import 'services/i18n_service.dart';
 import 'services/navigation_service.dart';
 import 'services/region_service.dart';
+import 'services/pricing_service.dart';
 import 'terms_of_use_page.dart';
 import 'theme/app_motion.dart';
 import 'widgets/liquid_glass_ui.dart';
@@ -580,7 +581,9 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                           _buildRuleRow(
                             icon: Icons.local_shipping_rounded,
                             label: i18n.t('rule_delivery_tariff'),
-                            value: region.deliveryRuleSummary,
+                            value: region.deliveryRuleSummary(
+                              DeliveryPricingService.currentConfig,
+                            ),
                           ),
                         ],
                         if (widget.userRole == 'restaurante')
