@@ -1627,6 +1627,7 @@ service cloud.firestore {
 
     function isValidPlatformConfig(data) {
       let keys = data.keys();
+      // Validate defaults for absent fields to stay within the Firestore expression budget.
       return keys.hasOnly([
           'customerFeeMode', 'customerFeePercent', 'customerFeeFixed',
           'restaurantFeeMode', 'restaurantFeePercent', 'restaurantFeeFixed',
@@ -1644,43 +1645,44 @@ service cloud.firestore {
           'referralBonusBr', 'referralBonusPt',
           'updatedAt', 'updatedBy'
         ]) &&
-        'updatedAt' in data && data.updatedAt is timestamp &&
+        data.get('updatedAt', null) is timestamp &&
         isOptFeeMode(data.get('customerFeeMode', null)) &&
-        (!('customerFeePercent' in data) || isValidNumberRange(data.customerFeePercent, 0, 50)) &&
+        isValidNumberRange(data.get('customerFeePercent', 0), 0, 50) &&
         isOptNumberRange(data.get('customerFeeFixed', null), 0, 100) &&
         isOptFeeMode(data.get('restaurantFeeMode', null)) &&
-        (!('restaurantFeePercent' in data) || isValidNumberRange(data.restaurantFeePercent, 0, 50)) &&
+        isValidNumberRange(data.get('restaurantFeePercent', 0), 0, 50) &&
         isOptNumberRange(data.get('restaurantFeeFixed', null), 0, 100) &&
         isOptFeeMode(data.get('courierFeeMode', null)) &&
-        (!('courierFeePercent' in data) || isValidNumberRange(data.courierFeePercent, 0, 50)) &&
+        isValidNumberRange(data.get('courierFeePercent', 0), 0, 50) &&
         isOptNumberRange(data.get('courierFeeFixed', null), 0, 100) &&
         isOptNumberRange(data.get('baseDeliveryFeePt', null), 0, 100) &&
         isOptNumberRange(data.get('perKmFeePt', null), 0, 50) &&
         isOptNumberRange(data.get('minDeliveryFeePt', null), 0, 100) &&
         isOptNumberRange(data.get('minOrderValuePt', null), 0, 1000) &&
-        (!('baseDeliveryFee' in data) || isValidNumberRange(data.baseDeliveryFee, 0, 100)) &&
-        (!('perKmFee' in data) || isValidNumberRange(data.perKmFee, 0, 50)) &&
-        (!('minDeliveryFee' in data) || isValidNumberRange(data.minDeliveryFee, 0, 100)) &&
-        (!('surgeMultiplier' in data) || isValidNumberRange(data.surgeMultiplier, 1, 5)) &&
+        isValidNumberRange(data.get('baseDeliveryFee', 0), 0, 100) &&
+        isValidNumberRange(data.get('perKmFee', 0), 0, 50) &&
+        isValidNumberRange(data.get('minDeliveryFee', 0), 0, 100) &&
+        isValidNumberRange(data.get('surgeMultiplier', 1), 1, 5) &&
         isOptString(data.get('surgeLabel', null), 80) &&
-        (!('minOrderValue' in data) || isValidNumberRange(data.minOrderValue, 0, 1000)) &&
-        (!('maxDeliveryKm' in data) || isValidNumberRange(data.maxDeliveryKm, 1, 100)) &&
-        (!('restaurantAcceptTimeoutMinutes' in data) || isValidNumberRange(data.restaurantAcceptTimeoutMinutes, 1, 120)) &&
-        (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+        isValidNumberRange(data.get('minOrderValue', 0), 0, 1000) &&
+        isValidNumberRange(data.get('maxDeliveryKm', 1), 1, 100) &&
+        isValidNumberRange(data.get('restaurantAcceptTimeoutMinutes', 1), 1, 120) &&
+        data.get('maintenanceMode', false) is bool &&
         isOptString(data.get('maintenanceMessage', null), 300) &&
         isOptString(data.get('heroBadge', null), 60) &&
         isOptString(data.get('heroTitle', null), 120) &&
         isOptString(data.get('heroSubtitle', null), 200) &&
-        (!('featuredRestaurantIds' in data) || isValidList(data.featuredRestaurantIds, 30)) &&
-        (!('showMotoboyBanner' in data) || data.showMotoboyBanner is bool) &&
-        (data.get('dailyGoalDeliveries', null) == null || (data.dailyGoalDeliveries is int && data.dailyGoalDeliveries >= 1 && data.dailyGoalDeliveries <= 100)) &&
+        isValidList(data.get('featuredRestaurantIds', []), 30) &&
+        data.get('showMotoboyBanner', false) is bool &&
+        (data.get('dailyGoalDeliveries', null) == null ||
+          (data.dailyGoalDeliveries is int && data.dailyGoalDeliveries >= 1 && data.dailyGoalDeliveries <= 100)) &&
         isOptNumberRange(data.get('dailyGoalBonusBr', null), 0, 500) &&
         isOptNumberRange(data.get('dailyGoalBonusPt', null), 0, 500) &&
-        (data.get('plusEnabled', null) == null || data.plusEnabled is bool) &&
+        data.get('plusEnabled', true) in [null, true, false] &&
         isOptNumberRange(data.get('plusMonthlyPriceBr', null), 0, 500) &&
         isOptNumberRange(data.get('plusMonthlyPricePt', null), 0, 500) &&
         isOptNumberRange(data.get('plusFreeDeliveryMaxKm', null), 0, 50) &&
-        (data.get('plusZeroPlatformFee', null) == null || data.plusZeroPlatformFee is bool) &&
+        data.get('plusZeroPlatformFee', true) in [null, true, false] &&
         isOptNumberRange(data.get('referralBonusBr', null), 0, 200) &&
         isOptNumberRange(data.get('referralBonusPt', null), 0, 200) &&
         isOptString(data.get('updatedBy', null), 128);

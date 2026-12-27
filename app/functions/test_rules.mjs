@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
@@ -59,10 +59,37 @@ try {
   await assertSucceeds(getDoc(doc(verified, 'admins/admin')));
   const tariff = doc(verified, 'platform_config/default');
   await assertSucceeds(setDoc(tariff, {
-    baseDeliveryFeePt: 2.5, perKmFeePt: 0.95, minDeliveryFeePt: 3,
-    minOrderValuePt: 10, plusMonthlyPricePt: 4.99, updatedAt: serverTimestamp(),
+    customerFeeMode: 'percent', restaurantFeeMode: 'percent', courierFeeMode: 'percent',
+    customerFeePercent: 5, restaurantFeePercent: 5, courierFeePercent: 5,
+    customerFeeFixed: 0, restaurantFeeFixed: 0, courierFeeFixed: 0,
+    baseDeliveryFee: 4, perKmFee: 2, minDeliveryFee: 5, minOrderValue: 0,
+    surgeLabel: '', surgeMultiplier: 1, maxDeliveryKm: 25, restaurantAcceptTimeoutMinutes: 15,
+    heroTitle: 'Entrega', heroSubtitle: 'Ofertas', heroBadge: 'Plus',
+    featuredRestaurantIds: [], showMotoboyBanner: false,
+    dailyGoalDeliveries: 10, dailyGoalBonusBr: 10, dailyGoalBonusPt: 5,
+    maintenanceMode: false, maintenanceMessage: 'Em manutenção',
+    updatedAt: serverTimestamp(), updatedBy: 'admin@saborja.com',
   }));
+  await assertSucceeds(runTransaction(verified, async tx => {
+    const current = (await tx.get(tariff)).data();
+    const { heroTitle, heroSubtitle, heroBadge, featuredRestaurantIds, showMotoboyBanner,
+      restaurantAcceptTimeoutMinutes, ...settings } = current;
+    tx.set(tariff, {
+      ...settings, baseDeliveryFee: 2, perKmFee: 2.01, minDeliveryFee: 2,
+      baseDeliveryFeePt: 2.5, perKmFeePt: 0.9, minDeliveryFeePt: 3, minOrderValuePt: 0,
+      plusEnabled: true, plusFreeDeliveryMaxKm: 6, plusZeroPlatformFee: false,
+      plusMonthlyPriceBr: 19.9, plusMonthlyPricePt: 4.99,
+      referralBonusBr: 10, referralBonusPt: 5, updatedAt: serverTimestamp(),
+    }, { merge: true });
+  }));
+  const savedTariff = (await getDoc(tariff)).data();
+  assert.equal(savedTariff.perKmFee, 2.01);
+  assert.equal(savedTariff.heroTitle, 'Entrega');
   await assertFails(updateDoc(tariff, { perKmFeePt: -1 }));
+  await assertFails(updateDoc(tariff, { customerFeePercent: 51 }));
+  await assertFails(updateDoc(tariff, { baseDeliveryFee: null }));
+  await assertFails(updateDoc(tariff, { maintenanceMode: 'false' }));
+  await assertFails(updateDoc(tariff, { unexpectedField: 1 }));
   await assertFails(updateDoc(doc(client, 'platform_config/default'), { perKmFeePt: 1 }));
 
   await assertSucceeds(updateDoc(doc(verified, 'users/client'), { phoneVerified: true, updatedAt: serverTimestamp() }));
