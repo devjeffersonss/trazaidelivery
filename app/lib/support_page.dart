@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'services/app_services.dart';
+import 'services/image_picker_service.dart';
+import 'widgets/app_image.dart';
 import 'services/firestore_service.dart';
 import 'theme/app_motion.dart';
 import 'widgets/delivery_3d_card.dart';
@@ -23,6 +25,16 @@ class SupportPage extends StatefulWidget {
 }
 
 class _SupportPageState extends State<SupportPage> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialOrderId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openNewTicketSheet();
+      });
+    }
+  }
+
   static const List<String> _categories = [
     'Problema com pedido',
     'Pagamento / Reembolso',
@@ -91,7 +103,7 @@ class _SupportPageState extends State<SupportPage> {
     }
 
     final result = await showModalBottomSheet<
-        ({String category, String subject, String description})>(
+        ({String category, String subject, String description, String? photo})>(
       context: context,
       isScrollControlled: true,
       showDragHandle: false,
@@ -100,7 +112,10 @@ class _SupportPageState extends State<SupportPage> {
       builder: (_) => AppLiquidGlassSheet(
         borderRadius: 24,
         child: _NewSupportTicketSheet(
-          categories: _categories,
+          categories: widget.initialOrderId == null ? _categories : [
+            for (final key in ['help_missing', 'help_wrong', 'help_delay', 'help_payment'])
+              AppServices.i18n.t(key),
+          ],
           initialOrderId: widget.initialOrderId,
           initialOrderLabel: widget.initialOrderLabel,
         ),
@@ -130,6 +145,7 @@ class _SupportPageState extends State<SupportPage> {
         category: result.category,
         subject: result.subject,
         description: result.description,
+        photo: result.photo,
         status: SupportStatus.open,
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
@@ -158,6 +174,7 @@ class _SupportPageState extends State<SupportPage> {
               category: ticket.category,
               subject: ticket.subject,
               description: ticket.description,
+              photo: ticket.photo,
               status: SupportStatus.open,
               createdAt: ticket.createdAt,
               updatedAt: ticket.updatedAt,
@@ -548,13 +565,38 @@ class _NewSupportTicketSheetState extends State<_NewSupportTicketSheet> {
   final _subjectController = TextEditingController();
   final _descriptionController = TextEditingController();
   late String _selectedCategory;
+  String? _photo;
+  bool _picking = false;
+
+  Future<void> _attachPhoto() async {
+    setState(() => _picking = true);
+    try {
+      final photo = await AppServices.images.pickImageAsDataUrl(
+        source: AppImageSource.gallery,
+        storageScope: StorageUploadScope.supportPhoto,
+        maxWidth: 640,
+        maxHeight: 640,
+        imageQuality: 75,
+        maxChars: 200000,
+      );
+      if (mounted && photo != null) setState(() => _photo = photo);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppServices.i18n.t('help_photo_error'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _selectedCategory = widget.categories.first;
     if (widget.initialOrderLabel != null) {
-      _subjectController.text = 'Ajuda com pedido - ${widget.initialOrderLabel}';
+      _subjectController.text = _selectedCategory;
     }
   }
 
@@ -572,6 +614,7 @@ class _NewSupportTicketSheetState extends State<_NewSupportTicketSheet> {
       category: _selectedCategory,
       subject: _subjectController.text.trim(),
       description: _descriptionController.text.trim(),
+      photo: _photo,
     ));
   }
 
@@ -672,7 +715,10 @@ class _NewSupportTicketSheetState extends State<_NewSupportTicketSheet> {
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                       color: selected ? accentColor : inkColor,
                     ),
-                    onSelected: (_) => setState(() => _selectedCategory = cat),
+                    onSelected: (_) => setState(() {
+                      _selectedCategory = cat;
+                      if (widget.initialOrderId != null) _subjectController.text = cat;
+                    }),
                   );
                 }).toList(),
               ),
@@ -714,13 +760,22 @@ class _NewSupportTicketSheetState extends State<_NewSupportTicketSheet> {
                   return null;
                 },
               ),
+              if (widget.initialOrderId != null) ...[
+                if (_photo != null)
+                  AppImage(imageUrl: _photo, height: 140, fallback: const SizedBox.shrink()),
+                OutlinedButton.icon(
+                  onPressed: _picking ? null : _photo == null ? _attachPhoto : () => setState(() => _photo = null),
+                  icon: Icon(_photo == null ? Icons.add_photo_alternate_outlined : Icons.delete_outline),
+                  label: Text(AppServices.i18n.t(_photo == null ? 'help_attach' : 'help_remove')),
+                ),
+              ],
               const SizedBox(height: 16),
               MotionPressScale(
                 child: SizedBox(
                   height: 50,
                   child: FilledButton(
                     key: const Key('submit_support_ticket_button'),
-                    onPressed: _submit,
+                    onPressed: _picking ? null : _submit,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppPalette.crimsonDark,
                       foregroundColor: Colors.white,

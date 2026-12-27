@@ -9,6 +9,7 @@ import {
 import {
   calculateOrderDistanceKm,
   catalogItems,
+  inSaleWindow,
   parseCustomizedDishId,
   storeOpen,
 } from '../payments/checkoutQuote';
@@ -123,6 +124,18 @@ it('Checkout valida adicionais autoritativos, classifica erros do Stripe e faz f
   assert.equal(items[0].unitPrice, 31.5);
   assert.equal(items[0].name, 'Burger (Bem passado, Bacon extra)');
   assert.equal(items[1].unitPrice, 25);
+  const midnight = new Date('2026-01-15T00:30:00Z');
+  assert.equal(inSaleWindow({ countryCode: 'PT' }, '23:00-01:00', midnight), true);
+  assert.equal(inSaleWindow({ countryCode: 'BR' }, '23:00-01:00', midnight), false);
+  assert.equal(inSaleWindow({ countryCode: 'PT' }, '11:00-15:00', midnight), false);
+  const extra = catalogItems({ restaurantId: 'r1', items: [
+    { dishId: 'dish1_g0_1_o_0x2', quantity: 1, note: 'sem cebola' },
+  ] }, [dish], store)[0];
+  assert.equal(extra.unitPrice, 35.5);
+  assert.equal(extra.name, 'Burger (Bem passado, 2x Bacon extra)');
+  assert.equal(extra.note, 'sem cebola');
+  assert.throws(() => parseCustomizedDishId('dish1_o_0x11'));
+  assert.throws(() => parseCustomizedDishId('dish1_o_0-0'));
 
   // Estoque acumulado excedido entre duas variantes do mesmo prato
   assert.throws(() =>

@@ -3,6 +3,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/store_clock.dart';
 
+String catalogSearchKey(String text) => text
+    .trim()
+    .toLowerCase()
+    .replaceAll(RegExp(r'[áàãâä]'), 'a')
+    .replaceAll(RegExp(r'[éèêë]'), 'e')
+    .replaceAll(RegExp(r'[íìîï]'), 'i')
+    .replaceAll(RegExp(r'[óòõôö]'), 'o')
+    .replaceAll(RegExp(r'[úùûü]'), 'u')
+    .replaceAll('ç', 'c')
+    .replaceAll(RegExp(r'[\u0300-\u036f]'), '');
+
 class CategoryStyle {
   const CategoryStyle({
     required this.label,
@@ -445,6 +456,7 @@ class DishModel {
     this.options = const [],
     this.optionGroups = const [],
     this.stockQuantity,
+    this.saleWindow,
     this.createdAt,
     this.isCustom = true,
   });
@@ -466,10 +478,38 @@ class DishModel {
   final List<DishOption> options;
   final List<DishOptionGroup> optionGroups;
   final int? stockQuantity;
+  final String? saleWindow;
+
+  bool isOnMenu(RestaurantModel store, [DateTime? instant]) {
+    if (!isInStock || !store.effectiveIsOpen(instant)) return false;
+    final window = saleWindow;
+    if (window == null || window.isEmpty) return true;
+    final parts = window.split('-');
+    if (parts.length != 2) return false;
+    final start = RestaurantModel._parseMinutes(parts.first);
+    final end = RestaurantModel._parseMinutes(parts.last);
+    if (start == null || end == null || start == end) return false;
+    final local = store.localTime(instant);
+    final now = local.hour * 60 + local.minute;
+    return start < end ? now >= start && now < end : now >= start || now < end;
+  }
+
   final DateTime? createdAt;
   final bool isCustom;
 
   bool get isInStock => available && (stockQuantity == null || stockQuantity! > 0);
+  String get menuSection {
+    final text = catalogSearchKey('$name $category');
+    if (RegExp(r'combo|kit |menu ').hasMatch(text)) return 'menu_combos';
+    if (RegExp(r'sobremesa|doce|bolo|pudim|sorvete|gelado|acai|brigadeiro').hasMatch(text)) {
+      return 'menu_desserts';
+    }
+    if (RegExp(r'bebida|agua|cafe|suco|refrigerante|cerveja|vinho|sumo|cola').hasMatch(text)) {
+      return 'menu_drinks';
+    }
+    return category == 'Alimentação' ? 'menu_dishes' : 'menu_products';
+  }
+
   bool get hasPromo =>
       originalPrice != null && originalPrice! > price + 0.01 && price > 0;
   int get discountPercent =>
@@ -515,6 +555,7 @@ class DishModel {
       options: parsedOptions,
       optionGroups: parsedGroups,
       stockQuantity: parsedStock,
+      saleWindow: data['saleWindow'] as String?,
       createdAt:
           createdAtRaw is Timestamp ? createdAtRaw.toDate() : DateTime.now(),
       isCustom: true,

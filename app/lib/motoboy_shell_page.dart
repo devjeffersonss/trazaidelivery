@@ -42,6 +42,8 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
   double? _courierLng;
   final Map<String, RestaurantModel> _restaurantsById = {};
   final Set<String> _pickedUpOrderIds = {};
+  List<DeliveryOrder> _activeOrders = const [];
+  StreamSubscription<List<DeliveryOrder>>? _courierOrdersSub;
   final Set<String> _knownAvailableIds = {};
   final Set<String> _dismissedOfferIds = {};
   List<DeliveryOrder> _latestAvailableOrders = const [];
@@ -70,6 +72,20 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
     _loadCourierProfile();
     _listenRestaurants();
     _listenAvailableDeliveries();
+    final uid = AppServices.auth.currentUser?.uid;
+    if (uid != null) {
+      _courierOrdersSub = AppServices.firestore.streamCourierOrders(uid).listen((orders) {
+        if (!mounted) return;
+        final active = orders.where((o) => o.status == OrderStatus.onTheWay).toList()
+          ..sort((a, b) => (a.acceptedAt ?? a.createdAt).compareTo(b.acceptedAt ?? b.createdAt));
+        setState(() {
+          _activeOrders = active;
+          _pickedUpOrderIds.retainAll(active.map((o) => o.id));
+          _pickedUpOrderIds.addAll(active.where((o) => o.pickedUpAt != null).map((o) => o.id));
+          if (active.length >= 2) _incomingOfferOrder = null;
+        });
+      });
+    }
     _configSub = AppServices.firestore.streamPlatformConfig().listen((cfg) {
       DeliveryPricingService.currentConfig = cfg;
       if (mounted) setState(() => _platformConfig = cfg);
@@ -78,6 +94,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
 
   @override
   void dispose() {
+    _courierOrdersSub?.cancel();
     _availableAlertSub?.cancel();
     _restaurantsSub?.cancel();
     _configSub?.cancel();
@@ -334,8 +351,21 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
 
   Future<void> _markPickedUpAndNavigate(DeliveryOrder order) async {
     HapticFeedback.mediumImpact();
+    try {
+      await AppServices.firestore.markPickedUp(order.id);
+    } catch (_) {
+      if (mounted) _navigationNotice(AppServices.i18n.t('error'));
+      return;
+    }
+    if (!mounted) return;
     setState(() => _pickedUpOrderIds.add(order.id));
-    await _navigate(order, pickup: false);
+    final nextPickup = _activeOrders
+        .where((o) => !_pickedUpOrderIds.contains(o.id))
+        .firstOrNull;
+    await _navigate(
+      nextPickup ?? _activeOrders.firstOrNull ?? order,
+      pickup: nextPickup != null,
+    );
   }
 
   Future<void> _selectPreferredNavApp() async {
@@ -471,7 +501,29 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
   List<DeliveryOrder> _regionalOffers(List<DeliveryOrder> orders) {
     final uid = AppServices.auth.currentUser?.uid;
     final now = DateTime.now();
+    if (_activeOrders.length >= 2) return [];
     final filtered = orders.where((o) {
+      if (_activeOrders.length == 1) {
+        final first = _activeOrders.first;
+        final pickup = _pickupDistanceKm(o);
+        if (pickup == null ||
+            pickup > 4.5 ||
+            first.isExternalDispatch ||
+            o.isExternalDispatch ||
+            first.destinationLat == null ||
+            first.destinationLng == null ||
+            o.destinationLat == null ||
+            o.destinationLng == null) {
+          return false;
+        }
+        final distance = DeliveryPricingService.calculateDistanceKm(
+          restaurantLat: first.destinationLat,
+          restaurantLng: first.destinationLng,
+          customerLat: o.destinationLat,
+          customerLng: o.destinationLng,
+        );
+        if (distance > 4.5) return false;
+      }
       if (o.countryCode != AppServices.region.code) return false;
       if (uid != null && o.declinedCourierIds.contains(uid)) return false;
       final pickupKm = _pickupDistanceKm(o);
@@ -615,7 +667,8 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
       );
       return;
     }
-    await _navigate(order, pickup: true);
+    final next = _activeOrders.where((o) => !_pickedUpOrderIds.contains(o.id)).firstOrNull;
+    await _navigate(next ?? order, pickup: true);
   }
 
   void _startLiveGps(String orderId) {
@@ -710,6 +763,10 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
   Future<void> _completeDelivery(DeliveryOrder order) async {
     String? confirmedCode;
     String? proofImage;
+    if (order.acceptedAt != null && !_pickedUpOrderIds.contains(order.id)) {
+      _navigationNotice(AppServices.i18n.t('pickup_first'));
+      return;
+    }
     if (order.hasDeliveryCode) {
       final result = await showDialog<({String code, String? proofImage})>(
         context: context,
@@ -731,6 +788,9 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
         deliveryProofImage: proofImage,
       );
       _stopLiveGps(order.id);
+      if (!mounted) return;
+      final remaining = _activeOrders.where((o) => o.id != order.id).firstOrNull;
+      if (remaining != null) await _navigate(remaining, pickup: !_pickedUpOrderIds.contains(remaining.id));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -2029,14 +2089,12 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
               stream: AppServices.firestore.streamCourierOrders(courierId),
               builder: (context, snapshot) {
                 final orders = snapshot.data ?? const [];
-                final activeOrders = orders
-                    .where((o) => o.status == OrderStatus.onTheWay)
-                    .toList();
+                final activeOrders = _activeOrders;
                 final nearbySecondStops = activeOrders.length == 1 && _isOnline
                     ? _regionalOffers(_latestAvailableOrders).where((candidate) {
                         if (candidate.id == activeOrders.first.id) return false;
                         final d = _pickupDistanceKm(candidate);
-                        return d == null || d <= 4.5;
+                        return d != null && d <= 4.5;
                       }).toList()
                     : const <DeliveryOrder>[];
 
@@ -2077,7 +2135,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          '${AppServices.i18n.t('batch_route')} • ${activeOrders.length} paradas',
+                                          '${AppServices.i18n.t('batch_route')} • ${_formatPrice(activeOrders.fold<double>(0, (total, o) => total + _courierEarningFor(o)))}',
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.w800,
@@ -2088,19 +2146,23 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                                     ],
                                   ),
                                   const SizedBox(height: 6),
-                                  for (int i = 0; i < activeOrders.length; i++)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 3),
-                                      child: Text(
-                                        'Parada ${i + 1}: ${activeOrders[i].customerName} • ${activeOrders[i].customerAddress}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 12,
+                                  for (final pickup in [true, false])
+                                    for (final order in activeOrders)
+                                      if (!pickup || !_pickedUpOrderIds.contains(order.id))
+                                        ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: Icon(pickup ? Icons.storefront_outlined : Icons.location_on_outlined,
+                                            color: Colors.white),
+                                          title: Text(pickup ? order.restaurantName : order.customerAddress,
+                                            style: const TextStyle(color: Colors.white, fontSize: 13)),
+                                          subtitle: Text(AppServices.i18n.t(pickup ? 'route_pickup' : 'route_dropoff'),
+                                            style: const TextStyle(color: Colors.white70)),
+                                          trailing: IconButton(
+                                            tooltip: AppServices.i18n.t('route_navigate'),
+                                            icon: const Icon(Icons.directions_rounded, color: Colors.white),
+                                            onPressed: () => _navigate(order, pickup: pickup),
+                                          ),
                                         ),
-                                      ),
-                                    ),
                                 ],
                               ),
                             ),
@@ -2216,7 +2278,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                     final isActive = order.status == OrderStatus.onTheWay;
                     final isGpsRunning = _trackingOrderIds.contains(order.id) ||
                         _trackingOrderId == order.id;
-                    final isPickedUp = _pickedUpOrderIds.contains(order.id);
+                    final isPickedUp = order.pickedUpAt != null || _pickedUpOrderIds.contains(order.id);
                     final pickupStore = _restaurantsById[order.restaurantId];
                     final earning = _courierEarningFor(order);
 

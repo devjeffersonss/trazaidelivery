@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/catalog_models.dart';
+import 'app_services.dart';
 import '../models/delivery_address.dart';
 import '../models/order_models.dart';
 import '../models/platform_models.dart';
@@ -469,6 +470,8 @@ abstract class FirestoreService {
 
   Stream<List<DeliveryOrder>> streamCourierOrders(String courierId);
 
+  Future<void> markPickedUp(String orderId);
+
   Future<void> acceptDeliveryByMotoboy(
     String orderId, {
     required String courierId,
@@ -531,6 +534,7 @@ abstract class FirestoreService {
   Future<String> createDish(DishModel dish);
 
   Future<void> updateDish(DishModel dish);
+  Future<void> setSectionWindow(List<String> dishIds, String? window);
 
   Future<void> setDishAvailability(String dishId, bool available);
 
@@ -1066,16 +1070,18 @@ class CloudFirestoreService implements FirestoreService {
     double? courierLat,
     double? courierLng,
   }) async {
-    final now = FieldValue.serverTimestamp();
+    final result = await AppServices.backend.acceptDelivery({
+      'orderId': orderId, 'courierVehicle': courierVehicle,
+      'courierLat': courierLat, 'courierLng': courierLng,
+    });
+    if (result?['ok'] != true) throw StateError('delivery_unavailable');
+  }
+
+  @override
+  Future<void> markPickedUp(String orderId) async {
     await _ordersCol.doc(orderId).update({
-      'courierId': courierId,
-      'courierName': courierName.trim().isEmpty ? 'Motoboy' : courierName.trim(),
-      'courierVehicle': courierVehicle.trim(),
-      'courierLat': ?courierLat,
-      'courierLng': ?courierLng,
-      if (courierLat != null && courierLng != null) 'courierUpdatedAt': now,
-      'status': OrderStatus.onTheWay,
-      'updatedAt': now,
+      'pickedUpAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
@@ -1331,6 +1337,7 @@ class CloudFirestoreService implements FirestoreService {
       'options': dish.options.map((o) => o.toMap()).toList(),
       'optionGroups': dish.optionGroups.map((g) => g.toMap()).toList(),
       'stockQuantity': dish.stockQuantity,
+      'saleWindow': dish.saleWindow,
       'createdAt': now,
       'updatedAt': now,
     });
@@ -1354,8 +1361,21 @@ class CloudFirestoreService implements FirestoreService {
       'options': dish.options.map((o) => o.toMap()).toList(),
       'optionGroups': dish.optionGroups.map((g) => g.toMap()).toList(),
       'stockQuantity': dish.stockQuantity,
+      'saleWindow': dish.saleWindow,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  @override
+  Future<void> setSectionWindow(List<String> dishIds, String? window) async {
+    final batch = _db.batch();
+    for (final id in dishIds) {
+      batch.update(_dishesCol.doc(id), {
+        'saleWindow': window,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
   }
 
   @override
@@ -1383,6 +1403,7 @@ class CloudFirestoreService implements FirestoreService {
       'userRole': ticket.userRole,
       if (trimmedOrderId != null && trimmedOrderId.isNotEmpty)
         'orderId': trimmedOrderId,
+      if (ticket.photo != null) 'photo': ticket.photo,
       'category': ticket.category.trim(),
       'subject': ticket.subject.trim(),
       'description': ticket.description.trim(),

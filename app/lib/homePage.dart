@@ -65,6 +65,8 @@ class _HomePageState extends State<HomePage> {
   String _searchQuery = '';
   String _restaurantSort =
       'relevancia'; // relevancia | distancia | avaliacao | tempo
+  bool _filterFreeDelivery = false;
+  bool _filterCoupon = false;
   bool _filterOpenOnly = false;
   bool _filterTopRated = false;
   bool _filterFastDelivery = false;
@@ -287,6 +289,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     AppServices.region.addListener(_onRegionChanged);
+    _searchFocusNode.addListener(_onSearchFocus);
     _loadRecentSearches();
     if (kIsWeb) {
       _readStoreLink(Uri.base);
@@ -314,6 +317,10 @@ class _HomePageState extends State<HomePage> {
     _subscribeCatalog();
   }
 
+  void _onSearchFocus() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _loadRecentSearches() async {
     try {
       final list = await SharedPreferencesAsync().getStringList(
@@ -330,7 +337,7 @@ class _HomePageState extends State<HomePage> {
     if (term.length < 2) return;
     final next = [
       term,
-      ..._recentSearches.where((s) => s.toLowerCase() != term.toLowerCase()),
+      ..._recentSearches.where((s) => catalogSearchKey(s) != catalogSearchKey(term)),
     ].take(6).toList();
     if (mounted) setState(() => _recentSearches = next);
     try {
@@ -592,13 +599,11 @@ class _HomePageState extends State<HomePage> {
           .toList();
 
   List<DishModel> get _allAvailableDishes {
-    final activeIds = _approvedFirestoreRestaurants
-        .where((r) => r.effectiveIsOpen())
-        .map((r) => r.id)
-        .toSet();
+    final stores = {for (final store in _approvedFirestoreRestaurants) store.id: store};
+    final now = clock.now().toUtc();
     return [
       ..._firestoreDishes.where(
-        (d) => d.isInStock && activeIds.contains(d.restaurantId),
+        (d) => stores.containsKey(d.restaurantId) && d.isOnMenu(stores[d.restaurantId]!, now),
       ),
       if (AppServices.region.isBrazil) ..._defaultDishes,
     ];
@@ -609,29 +614,46 @@ class _HomePageState extends State<HomePage> {
     if (AppServices.region.isBrazil) ..._defaultRestaurants,
   ];
 
+  bool _matchesBenefits(RestaurantModel store) {
+    final coupons = _usableCoupons.where((c) => c.appliesTo(store.id));
+    if (_filterCoupon && coupons.isEmpty) return false;
+    if (!_filterFreeDelivery) return true;
+    final km = _distanceTo(store);
+    return DeliveryPricingService.calculateDeliveryFee(km) == 0 ||
+        (_isPlusMember &&
+            _platformConfig.plusEnabled &&
+            km <=
+                _platformConfig
+                    .tariffFor(store.countryCode)
+                    .plusFreeDeliveryMaxKm) ||
+        coupons.any((c) => c.type == 'free_shipping' && c.minOrderValue == 0);
+  }
+
   List<DishModel> get _filteredDishes {
     return _allAvailableDishes.where((dish) {
       final matchesCategory =
           _selectedCategory == 'Todos' || dish.category == _selectedCategory;
-      final query = _searchQuery.trim().toLowerCase();
+      final query = catalogSearchKey(_searchQuery);
       final matchesQuery =
           query.isEmpty ||
-          dish.name.toLowerCase().contains(query) ||
-          dish.restaurantName.toLowerCase().contains(query) ||
-          dish.category.toLowerCase().contains(query);
+          catalogSearchKey(dish.name).contains(query) ||
+          catalogSearchKey(dish.restaurantName).contains(query) ||
+          catalogSearchKey(dish.category).contains(query);
       final budgetCap = AppServices.region.isPortugal ? 15.0 : 30.0;
       final matchesBudget = !_filterBudget || dish.price <= budgetCap;
       final range = _priceRange;
       final store = _currentStore(dish.restaurantId);
-      return matchesCategory &&
+      return store != null &&
+          _matchesBenefits(store) &&
+          matchesCategory &&
           matchesQuery &&
           matchesBudget &&
           (range == null ||
               (dish.price >= range.start && dish.price <= range.end)) &&
           (!_filterOffers || dish.isFlashDeal || dish.hasPromo) &&
-          (!_filterCashback || store?.hasCashback == true) &&
-          (!_filterFastDelivery || (store != null && _fastStore(store))) &&
-          (!_filterTopRated || (store?.rating ?? 0) >= 4.5);
+          (!_filterCashback || store.hasCashback) &&
+          (!_filterFastDelivery || _fastStore(store)) &&
+          (!_filterTopRated || store.rating >= 4.5);
     }).toList();
   }
 
@@ -679,11 +701,11 @@ class _HomePageState extends State<HomePage> {
       final matchesCategory =
           _selectedCategory == 'Todos' ||
           restaurant.category == _selectedCategory;
-      final query = _searchQuery.trim().toLowerCase();
+      final query = catalogSearchKey(_searchQuery);
       final matchesQuery =
           query.isEmpty ||
-          restaurant.name.toLowerCase().contains(query) ||
-          restaurant.category.toLowerCase().contains(query);
+          catalogSearchKey(restaurant.name).contains(query) ||
+          catalogSearchKey(restaurant.category).contains(query);
       if (!matchesCategory ||
           (!matchesQuery && !matchingStores.contains(restaurant.id))) {
         return false;
@@ -697,6 +719,7 @@ class _HomePageState extends State<HomePage> {
       } else if (_filterOpenOnly) {
         return false;
       }
+      if (!_matchesBenefits(restaurant)) return false;
       if (_filterTopRated && restaurant.rating < 4.5) return false;
       if (_filterFastDelivery && parseMinutes(restaurant.deliveryTime) > 30) {
         return false;
@@ -758,7 +781,8 @@ class _HomePageState extends State<HomePage> {
           prepTime: store.deliveryTime,
           rating: store.rating,
         );
-        _cart[item.dishId] = _CartItem(dish: dish, quantity: item.quantity);
+        final line = _CartItem(dish: dish, quantity: item.quantity, note: item.note);
+        _cart[line.key] = line;
       }
       _selectedNavIndex = 0;
     });
@@ -822,8 +846,13 @@ class _HomePageState extends State<HomePage> {
     return false;
   }
 
-  Future<void> _addToCart(DishModel dish) async {
-    if (!_checkStoreOpen(_currentStore(dish.restaurantId))) return;
+  Future<void> _addToCart(DishModel dish, {int quantity = 1, String note = ''}) async {
+    final store = _currentStore(dish.restaurantId);
+    if (!_checkStoreOpen(store)) return;
+    if (!dish.isOnMenu(store!)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppServices.i18n.t('menu_unavailable'))));
+      return;
+    }
     if (_cart.isNotEmpty) {
       final currentRestaurantId = _cart.values.first.dish.restaurantId;
       final currentRestaurantName = _cart.values.first.dish.restaurantName;
@@ -858,11 +887,12 @@ class _HomePageState extends State<HomePage> {
     }
 
     setState(() {
-      final existing = _cart[dish.id];
+      final line = _CartItem(dish: dish, quantity: quantity, note: note);
+      final existing = _cart[line.key];
       if (existing != null) {
-        _cart[dish.id] = existing.copyWith(quantity: existing.quantity + 1);
+        _cart[line.key] = existing.copyWith(quantity: existing.quantity + quantity);
       } else {
-        _cart[dish.id] = _CartItem(dish: dish, quantity: 1);
+        _cart[line.key] = line;
       }
     });
 
@@ -946,6 +976,7 @@ class _HomePageState extends State<HomePage> {
           (item) => OrderLineItem(
             dishId: item.dish.id,
             name: item.dish.name,
+            note: item.note,
             restaurantName: item.dish.restaurantName,
             unitPrice: item.dish.price,
             quantity: item.quantity,
@@ -1238,14 +1269,24 @@ class _HomePageState extends State<HomePage> {
 
   void _openRestaurantSheet(RestaurantModel restaurant) {
     if (!_checkStoreOpen(_currentStore(restaurant.id))) return;
-    final exactMenuItems = _allAvailableDishes
-        .where((dish) => dish.restaurantId == restaurant.id)
-        .toList();
-    final menuItems = exactMenuItems.isNotEmpty || restaurant.isCustom
-        ? exactMenuItems
-        : _defaultDishes
-              .where((dish) => dish.category == restaurant.category)
-              .toList();
+    final items =
+        [..._firestoreDishes, if (!restaurant.isCustom) ..._defaultDishes]
+            .where(
+              (dish) => dish.restaurantId == restaurant.id && dish.isInStock,
+            )
+            .toList();
+    final point = _destination?.point;
+    final summary = restaurant.isCustom
+        ? AppServices.backend.storeMenu({
+            'restaurantId': restaurant.id,
+            'destinationLat': point?.latitude,
+            'destinationLng': point?.longitude,
+          })
+        : Future<Map<String, dynamic>?>.value();
+    final t = AppServices.i18n.t;
+    String? selected;
+    String query = '';
+    final sections = {for (final item in items) item.menuSection};
 
     showModalBottomSheet<void>(
       context: context,
@@ -1254,287 +1295,488 @@ class _HomePageState extends State<HomePage> {
       backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 620),
       builder: (sheetContext) {
-        return AppLiquidGlassSheet(
-          borderRadius: 26,
-          child: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          color: restaurant.brandColor.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: AppImage(
-                          imageUrl: restaurant.logoUrl,
-                          width: 52,
-                          height: 52,
-                          maxCacheDimension: 160,
-                          borderRadius: BorderRadius.circular(14),
-                          fallback: Icon(
-                            restaurant.icon,
-                            color: restaurant.brandColor,
-                            size: 28,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              restaurant.name,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${restaurant.category} • ★ ${restaurant.rating.toStringAsFixed(1)} • ${restaurant.deliveryTime}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppPalette.mutedOf(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (restaurant.description.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      restaurant.description,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppPalette.inkOf(context),
-                      ),
-                    ),
-                  ],
-                  if (restaurant.address.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.location_on_outlined,
-                          size: 15,
-                          color: AppPalette.mutedOf(context),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            restaurant.address,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppPalette.mutedOf(context),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  Text(
-                    'Catálogo de produtos',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppPalette.inkOf(context),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (menuItems.isEmpty)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppPalette.subtleSurfaceOf(context),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppPalette.borderOf(context)),
-                      ),
-                      child: Text(
-                        'Nenhum produto disponível neste estabelecimento no momento.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppPalette.mutedOf(context)),
-                      ),
+        return StoreHoursBuilder(
+          active: true,
+          builder: (_) => FutureBuilder<Map<String, dynamic>?>(
+            future: summary,
+            builder: (context, snapshot) => StatefulBuilder(
+              builder: (context, updateMenu) {
+                final data = snapshot.data;
+                final stars = (data?['stars'] as List? ?? [])
+                    .whereType<num>()
+                    .toList();
+                final count = stars.fold<num>(0, (a, b) => a + b);
+                final rating = count == 0
+                    ? restaurant.rating
+                    : stars.indexed.fold<num>(
+                            0,
+                            (a, b) => a + (b.$1 + 1) * b.$2,
+                          ) /
+                          count;
+                final fee = data?['deliveryFee'] as num?;
+                final menuItems = items
+                    .where(
+                      (dish) =>
+                          dish.isOnMenu(restaurant) &&
+                          (selected == null || selected == dish.menuSection) &&
+                          catalogSearchKey('${dish.name} ${dish.description}')
+                              .contains(query),
                     )
-                  else
-                    ...menuItems.map((dish) {
-                      final hasImage =
-                          dish.imageUrl != null &&
-                          dish.imageUrl!.trim().isNotEmpty;
-                      return InkWell(
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          _openDishDetailSheet(dish);
-                        },
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppPalette.surfaceOf(context),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: AppPalette.borderOf(context),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Row(
+                    .toList();
+                final ranked = (data?['popular'] as List? ?? [])
+                    .whereType<String>()
+                    .toList();
+                final popular = [
+                  for (final id in ranked)
+                    ...menuItems.where((dish) => dish.id == id),
+                ].take(5).toList();
+                return AppLiquidGlassSheet(
+                  borderRadius: 26,
+                  child: SafeArea(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        14,
+                        20,
+                        20 + MediaQuery.viewInsetsOf(context).bottom,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
                               Container(
-                                width: 64,
-                                height: 64,
-                                padding: const EdgeInsets.all(4),
+                                width: 52,
+                                height: 52,
                                 clipBehavior: Clip.antiAlias,
                                 decoration: BoxDecoration(
-                                  color: hasImage
-                                      ? Colors.white
-                                      : dish.accentColor.withValues(
-                                          alpha: 0.08,
-                                        ),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: AppPalette.borderOf(context).withValues(
-                                      alpha: 0.7,
-                                    ),
+                                  color: restaurant.brandColor.withValues(
+                                    alpha: 0.14,
                                   ),
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
                                 child: AppImage(
-                                  imageUrl: dish.imageUrl,
-                                  width: 56,
-                                  height: 56,
-                                  fit: BoxFit.contain,
-                                  maxCacheDimension: 180,
-                                  borderRadius: BorderRadius.circular(10),
+                                  imageUrl: restaurant.logoUrl,
+                                  width: 52,
+                                  height: 52,
+                                  maxCacheDimension: 160,
+                                  borderRadius: BorderRadius.circular(14),
                                   fallback: Icon(
-                                    dish.icon,
-                                    color: dish.accentColor,
+                                    restaurant.icon,
+                                    color: restaurant.brandColor,
                                     size: 28,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      dish.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 15,
-                                        color: AppPalette.inkOf(context),
+                                      restaurant.name,
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    if (dish.description.isNotEmpty) ...[
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        dish.description,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: AppPalette.mutedOf(context),
-                                          height: 1.3,
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 6),
-                                    Row(
+                                    const SizedBox(height: 4),
+                                    Wrap(
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 10,
                                       children: [
+                                        Text(restaurant.deliveryTime),
                                         Text(
-                                          _formatPrice(dish.price),
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 15,
-                                            color: AppPalette.crimsonTextOf(context),
-                                            letterSpacing: -0.2,
+                                          data?['outsideRadius'] == true
+                                              ? t('outside_radius')
+                                              : fee == null
+                                              ? t('menu_fee_pending')
+                                              : fee == 0
+                                              ? t('filter_free_delivery')
+                                              : _formatPrice(fee.toDouble()),
+                                        ),
+                                        TextButton.icon(
+                                          icon: const Icon(
+                                            Icons.star_rounded,
+                                            size: 18,
+                                          ),
+                                          label: Text(
+                                            rating.toStringAsFixed(1),
+                                          ),
+                                          onPressed: () => showDialog<void>(
+                                            context: context,
+                                            builder: (context) => AlertDialog(
+                                              title: Text(t('store_reviews')),
+                                              content: count == 0
+                                                  ? Text(t('store_no_reviews'))
+                                                  : Column(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        for (
+                                                          int i =
+                                                              stars.length - 1;
+                                                          i >= 0;
+                                                          i--
+                                                        )
+                                                          Row(
+                                                            children: [
+                                                              Text(
+                                                                (i + 1)
+                                                                    .toString(),
+                                                              ),
+                                                              const Icon(
+                                                                Icons
+                                                                    .star_rounded,
+                                                                size: 16,
+                                                              ),
+                                                              const SizedBox(
+                                                                width: 8,
+                                                              ),
+                                                              Expanded(
+                                                                child: LinearProgressIndicator(
+                                                                  value:
+                                                                      stars[i] /
+                                                                      count,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(
+                                                                width: 8,
+                                                              ),
+                                                              Text(
+                                                                stars[i]
+                                                                    .toString(),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                      ],
+                                                    ),
+                                            ),
                                           ),
                                         ),
-                                        if (dish.hasPromo) ...[
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            _formatPrice(dish.originalPrice!),
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: Colors.grey.shade500,
-                                              decoration:
-                                                  TextDecoration.lineThrough,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFB45309),
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                            child: Text(
-                                              '-${dish.discountPercent}%',
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
                                       ],
                                     ),
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              FilledButton(
-                                onPressed: () {
-                                  Navigator.pop(sheetContext);
-                                  _addToCart(dish);
-                                },
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppPalette.crimsonDark,
-                                  minimumSize: const Size(44, 38),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Pedir',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                              ),
                             ],
                           ),
-                        ),
-                      );
-                    }),
-                ],
-              ),
+                          if (restaurant.description.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              restaurant.description,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppPalette.inkOf(context),
+                              ),
+                            ),
+                          ],
+                          if (restaurant.address.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 15,
+                                  color: AppPalette.mutedOf(context),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    restaurant.address,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppPalette.mutedOf(context),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          TextField(
+                            key: const Key('store_menu_search'),
+                            onChanged: (value) => updateMenu(
+                              () => query = catalogSearchKey(value),
+                            ),
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              hintText: t('menu_search'),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final section in [null, ...sections])
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                      label: Text(t(section ?? 'menu_all')),
+                                      selected: selected == section,
+                                      onSelected: (_) =>
+                                          updateMenu(() => selected = section),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (query.isEmpty &&
+                              selected == null &&
+                              menuItems.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              t(
+                                popular.isEmpty ? 'highlights' : 'menu_popular',
+                              ),
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  for (final dish
+                                      in (popular.isEmpty ? menuItems : popular)
+                                          .take(5))
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 12),
+                                      child: ActionChip(
+                                        avatar: _buildCartItemThumbnail(
+                                          context,
+                                          dish,
+                                          size: 36,
+                                        ),
+                                        label: Text(dish.name),
+                                        onPressed: () =>
+                                            _openDishDetailSheet(dish),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          if (menuItems.isEmpty)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: AppPalette.subtleSurfaceOf(context),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppPalette.borderOf(context),
+                                ),
+                              ),
+                              child: Text(
+                                t('menu_empty'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppPalette.mutedOf(context),
+                                ),
+                              ),
+                            )
+                          else
+                            ...menuItems.map((dish) {
+                              final hasImage =
+                                  dish.imageUrl != null &&
+                                  dish.imageUrl!.trim().isNotEmpty;
+                              return InkWell(
+                                onTap: () {
+                                  _openDishDetailSheet(dish);
+                                },
+                                borderRadius: BorderRadius.circular(16),
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppPalette.surfaceOf(context),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: AppPalette.borderOf(context),
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.03,
+                                        ),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 64,
+                                        height: 64,
+                                        padding: const EdgeInsets.all(4),
+                                        clipBehavior: Clip.antiAlias,
+                                        decoration: BoxDecoration(
+                                          color: hasImage
+                                              ? Colors.white
+                                              : dish.accentColor.withValues(
+                                                  alpha: 0.08,
+                                                ),
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                          border: Border.all(
+                                            color: AppPalette.borderOf(context)
+                                                .withValues(alpha: 0.7),
+                                          ),
+                                        ),
+                                        child: AppImage(
+                                          imageUrl: dish.imageUrl,
+                                          width: 56,
+                                          height: 56,
+                                          fit: BoxFit.contain,
+                                          maxCacheDimension: 180,
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          fallback: Icon(
+                                            dish.icon,
+                                            color: dish.accentColor,
+                                            size: 28,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              dish.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 15,
+                                                color: AppPalette.inkOf(
+                                                  context,
+                                                ),
+                                              ),
+                                            ),
+                                            if (dish
+                                                .description
+                                                .isNotEmpty) ...[
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                dish.description,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: AppPalette.mutedOf(
+                                                    context,
+                                                  ),
+                                                  height: 1.3,
+                                                ),
+                                              ),
+                                            ],
+                                            const SizedBox(height: 6),
+                                            Row(
+                                              children: [
+                                                Text(
+                                                  _formatPrice(dish.price),
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 15,
+                                                    color:
+                                                        AppPalette.crimsonTextOf(
+                                                          context,
+                                                        ),
+                                                    letterSpacing: -0.2,
+                                                  ),
+                                                ),
+                                                if (dish.hasPromo) ...[
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    _formatPrice(
+                                                      dish.originalPrice!,
+                                                    ),
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      color:
+                                                          Colors.grey.shade500,
+                                                      decoration: TextDecoration
+                                                          .lineThrough,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(
+                                                        0xFFB45309,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            6,
+                                                          ),
+                                                    ),
+                                                    child: Text(
+                                                      '-${dish.discountPercent}%',
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      FilledButton(
+                                        onPressed: () {
+                                          _openDishDetailSheet(dish);
+                                        },
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor:
+                                              AppPalette.crimsonDark,
+                                          minimumSize: const Size(44, 38),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          t('menu_order'),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         );
@@ -1600,7 +1842,7 @@ class _HomePageState extends State<HomePage> {
         .toList();
     int rank(DishModel dish) {
       final complementary = RegExp(
-        'bebida|drink|acompanhamento|side|suco|refrigerante|água|batata',
+        'bebida|drink|acompanhamento|side|suco|refrigerante|água|batata|sobremesa|dessert|bolo|pudim|gelado|sorvete|doce',
         caseSensitive: false,
       ).hasMatch('${dish.category} ${dish.name}');
       return (complementary ? 2 : 0) +
@@ -1834,13 +2076,13 @@ class _HomePageState extends State<HomePage> {
                                     children: [
                                       Text(
                                         item.dish.name,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           fontWeight: FontWeight.w700,
                                           color: AppPalette.inkOf(context),
                                         ),
                                       ),
+                                      if (item.note.isNotEmpty)
+                                        Text(item.note, style: TextStyle(color: AppPalette.mutedOf(context))),
                                       Text(
                                         _formatPrice(
                                           item.dish.price * item.quantity,
@@ -1855,7 +2097,7 @@ class _HomePageState extends State<HomePage> {
                                 ),
                                 IconButton(
                                   onPressed: () {
-                                    _updateCartQuantity(item.dish.id, -1);
+                                    _updateCartQuantity(item.key, -1);
                                     setModalState(() {});
                                   },
                                   icon: Icon(
@@ -1872,7 +2114,7 @@ class _HomePageState extends State<HomePage> {
                                 ),
                                 IconButton(
                                   onPressed: () {
-                                    _updateCartQuantity(item.dish.id, 1);
+                                    _updateCartQuantity(item.key, 1);
                                     setModalState(() {});
                                   },
                                   icon: const Icon(
@@ -2194,6 +2436,7 @@ class _HomePageState extends State<HomePage> {
                             child: TextField(
                               controller: _searchController,
                               focusNode: _searchFocusNode,
+                              onSubmitted: _recordSearchQuery,
                               onChanged: (value) {
                                 setState(() {
                                   _searchQuery = value;
@@ -2401,7 +2644,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildCatalog({double? desktopWidth}) => StoreHoursBuilder(
-    active: _approvedFirestoreRestaurants.any(
+    active: _firestoreDishes.any((dish) => dish.saleWindow != null) || _approvedFirestoreRestaurants.any(
       (r) => r.isOpen && r.usesSchedule,
     ),
     builder: (_) => desktopWidth == null
@@ -2448,7 +2691,7 @@ class _HomePageState extends State<HomePage> {
 
                 // 1. Categorias limpas e soltas no topo (estilo Uber Eats / DoorDash)
                 _buildDesktopCategoriesSection(),
-                if (_recentSearches.isNotEmpty) ...[
+                if (_searchFocusNode.hasFocus || _recentSearches.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   _buildRecentSearchesStrip(),
                 ],
@@ -3816,7 +4059,7 @@ class _HomePageState extends State<HomePage> {
             padding: EdgeInsets.symmetric(horizontal: 20),
           ),
         ),
-        if (_recentSearches.isNotEmpty && _searchFocusNode.hasFocus)
+        if (_searchFocusNode.hasFocus)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -4356,6 +4599,34 @@ class _HomePageState extends State<HomePage> {
             ],
             icon: const Icon(Icons.tune_rounded),
           ),
+        for (final (key, icon, enabled, change) in [
+          (
+            'filter_free_delivery',
+            Icons.delivery_dining_rounded,
+            _filterFreeDelivery,
+            (bool v) => _filterFreeDelivery = v,
+          ),
+          (
+            'filter_active_coupon',
+            Icons.local_offer_outlined,
+            _filterCoupon,
+            (bool v) => _filterCoupon = v,
+          ),
+          (
+            'sort_nearest',
+            Icons.near_me_outlined,
+            _restaurantSort == 'distancia',
+            (bool v) => _restaurantSort = v ? 'distancia' : 'relevancia',
+          ),
+        ])
+          FilterChip(
+            key: Key('quick_$key'),
+            avatar: Icon(icon, size: 16),
+            label: Text(i18n.t(key), style: const TextStyle(fontSize: 12)),
+            selected: enabled,
+            selectedColor: AppPalette.selectedChipOf(context),
+            onSelected: (v) => setState(() => change(v)),
+          ),
         FilterChip(
           key: const Key('quick_filter_open_only'),
           avatar: const Icon(Icons.storefront_outlined, size: 15),
@@ -4465,28 +4736,41 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildRecentSearchesStrip() {
+    final query = catalogSearchKey(_searchQuery);
+    final recent = _recentSearches
+        .where((s) => catalogSearchKey(s).contains(query))
+        .toList();
+    final seen = recent.map(catalogSearchKey).toSet();
+    final suggestions = _searchFocusNode.hasFocus
+        ? [
+            ..._filteredDishes.map((d) => d.name),
+            ..._filteredRestaurants.map((r) => r.name),
+          ].where((name) => seen.add(catalogSearchKey(name))).take(4)
+        : const <String>[];
+    if (recent.isEmpty && suggestions.isEmpty) return const SizedBox.shrink();
     final muted = AppPalette.mutedOf(context);
     return Wrap(
       spacing: 8,
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.history_rounded, size: 15, color: muted),
-            const SizedBox(width: 4),
-            Text(
-              AppServices.i18n.t('recent_searches'),
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: muted,
+        if (recent.isNotEmpty)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.history_rounded, size: 15, color: muted),
+              const SizedBox(width: 4),
+              Text(
+                AppServices.i18n.t('recent_searches'),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: muted,
+                ),
               ),
-            ),
-          ],
-        ),
-        for (final term in _recentSearches)
+            ],
+          ),
+        for (final term in [...recent, ...suggestions])
           ActionChip(
             visualDensity: VisualDensity.compact,
             backgroundColor: AppPalette.surfaceOf(context),
@@ -4500,6 +4784,8 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             onPressed: () {
+              _searchFocusNode.unfocus();
+              _recordSearchQuery(term);
               _searchController.text = term;
               setState(() => _searchQuery = term);
             },
@@ -4662,12 +4948,58 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _optionCounter(
+    DishOption option,
+    int index,
+    List<int> chosen,
+    int limit,
+    StateSetter update, {
+    int? group,
+  }) {
+    final count = chosen.where((i) => i == index).length;
+    final id = group == null ? 'extra_$index' : 'group_${group}_$index';
+    return Row(
+      children: [
+        Expanded(
+          child: Text('${option.name} · ${_formatPrice(option.extraPrice)}'),
+        ),
+        IconButton(
+          key: Key('remove_$id'),
+          tooltip: AppServices.i18n.t('item_decrease'),
+          onPressed: count == 0
+              ? null
+              : () => update(() => chosen.remove(index)),
+          icon: const Icon(Icons.remove_rounded),
+        ),
+        Text('$count', style: const TextStyle(fontWeight: FontWeight.w800)),
+        IconButton(
+          key: Key('add_$id'),
+          tooltip: AppServices.i18n.t('item_increase'),
+          onPressed: (group == null ? count : chosen.length) >= limit
+              ? null
+              : () => update(() => chosen.add(index)),
+          icon: const Icon(Icons.add_rounded),
+        ),
+      ],
+    );
+  }
+
   void _openDishDetailSheet(DishModel dish) {
     final restaurant = _currentStore(dish.restaurantId);
     int quantity = 1;
-    final Set<int> selectedOptionIndices = {};
-    final Map<int, Set<int>> selectedGroupItems = {
-      for (int gi = 0; gi < dish.optionGroups.length; gi++) gi: <int>{},
+    String note = '';
+    final List<int> selectedOptionIndices = [];
+    String encodeOptions(List<int> values) => values
+        .toSet()
+        .map((index) {
+          final count = values.where((i) => i == index).length;
+          return count == 1 ? '$index' : '${index}x$count';
+        })
+        .join('-');
+    String optionName(DishOption option, int count) =>
+        count == 1 ? option.name : '${count}x ${option.name}';
+    final Map<int, List<int>> selectedGroupItems = {
+      for (int gi = 0; gi < dish.optionGroups.length; gi++) gi: <int>[],
     };
 
     showModalBottomSheet<void>(
@@ -4686,7 +5018,7 @@ class _HomePageState extends State<HomePage> {
             var groupsExtra = 0.0;
             for (int gi = 0; gi < dish.optionGroups.length; gi++) {
               final g = dish.optionGroups[gi];
-              for (final ii in selectedGroupItems[gi] ?? const <int>{}) {
+              for (final ii in selectedGroupItems[gi] ?? const <int>[]) {
                 groupsExtra += g.items[ii].extraPrice;
               }
             }
@@ -4706,7 +5038,12 @@ class _HomePageState extends State<HomePage> {
               borderRadius: 28,
               child: SafeArea(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    14,
+                    20,
+                    22 + MediaQuery.viewInsetsOf(context).bottom,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4975,48 +5312,64 @@ class _HomePageState extends State<HomePage> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: dish.optionGroups[gi].items
-                                .asMap()
-                                .entries
-                                .map((entry) {
-                                  final ii = entry.key;
-                                  final opt = entry.value;
-                                  final chosen = selectedGroupItems[gi]!;
-                                  final selected = chosen.contains(ii);
-                                  final extraLabel = opt.extraPrice > 0
-                                      ? ' (+${_formatPrice(opt.extraPrice)})'
-                                      : '';
-                                  return FilterChip(
-                                    key: Key('dish_group_${gi}_item_$ii'),
-                                    label: Text('${opt.name}$extraLabel'),
-                                    selected: selected,
-                                    selectedColor: AppPalette.selectedChipOf(
-                                      context,
-                                    ),
-                                    onSelected: (val) {
-                                      setModalState(() {
-                                        if (val) {
-                                          if (dish.optionGroups[gi].maxSelect ==
-                                              1) {
-                                            chosen
-                                              ..clear()
-                                              ..add(ii);
-                                          } else if (chosen.length <
-                                              dish.optionGroups[gi].maxSelect) {
-                                            chosen.add(ii);
+                          if (dish.optionGroups[gi].maxSelect > 1)
+                            for (final entry
+                                in dish.optionGroups[gi].items.asMap().entries)
+                              _optionCounter(
+                                entry.value,
+                                entry.key,
+                                selectedGroupItems[gi]!,
+                                dish.optionGroups[gi].maxSelect,
+                                setModalState,
+                                group: gi,
+                              )
+                          else
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: dish.optionGroups[gi].items
+                                  .asMap()
+                                  .entries
+                                  .map((entry) {
+                                    final ii = entry.key;
+                                    final opt = entry.value;
+                                    final chosen = selectedGroupItems[gi]!;
+                                    final selected = chosen.contains(ii);
+                                    final extraLabel = opt.extraPrice > 0
+                                        ? ' (+${_formatPrice(opt.extraPrice)})'
+                                        : '';
+                                    return FilterChip(
+                                      key: Key('dish_group_${gi}_item_$ii'),
+                                      label: Text('${opt.name}$extraLabel'),
+                                      selected: selected,
+                                      selectedColor: AppPalette.selectedChipOf(
+                                        context,
+                                      ),
+                                      onSelected: (val) {
+                                        setModalState(() {
+                                          if (val) {
+                                            if (dish
+                                                    .optionGroups[gi]
+                                                    .maxSelect ==
+                                                1) {
+                                              chosen
+                                                ..clear()
+                                                ..add(ii);
+                                            } else if (chosen.length <
+                                                dish
+                                                    .optionGroups[gi]
+                                                    .maxSelect) {
+                                              chosen.add(ii);
+                                            }
+                                          } else {
+                                            chosen.remove(ii);
                                           }
-                                        } else {
-                                          chosen.remove(ii);
-                                        }
-                                      });
-                                    },
-                                  );
-                                })
-                                .toList(),
-                          ),
+                                        });
+                                      },
+                                    );
+                                  })
+                                  .toList(),
+                            ),
                         ],
                       ],
                       if (dish.options.isNotEmpty) ...[
@@ -5030,35 +5383,26 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: dish.options.asMap().entries.map((entry) {
-                            final idx = entry.key;
-                            final opt = entry.value;
-                            final selected = selectedOptionIndices.contains(
-                              idx,
-                            );
-                            final extraLabel = opt.extraPrice > 0
-                                ? ' (+${_formatPrice(opt.extraPrice)})'
-                                : '';
-                            return FilterChip(
-                              label: Text('${opt.name}$extraLabel'),
-                              selected: selected,
-                              selectedColor: AppPalette.selectedChipOf(context),
-                              onSelected: (val) {
-                                setModalState(() {
-                                  if (val) {
-                                    selectedOptionIndices.add(idx);
-                                  } else {
-                                    selectedOptionIndices.remove(idx);
-                                  }
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
+                        for (final entry in dish.options.asMap().entries)
+                          _optionCounter(
+                            entry.value,
+                            entry.key,
+                            selectedOptionIndices,
+                            10,
+                            setModalState,
+                          ),
                       ],
+                      const SizedBox(height: 16),
+                      TextField(
+                        key: const Key('dish_note_field'),
+                        maxLength: 180,
+                        maxLines: 2,
+                        onChanged: (value) => note = value,
+                        decoration: InputDecoration(
+                          labelText: AppServices.i18n.t('item_note'),
+                          hintText: AppServices.i18n.t('item_note_example'),
+                        ),
+                      ),
                       const SizedBox(height: 18),
                       Row(
                         children: [
@@ -5125,13 +5469,22 @@ class _HomePageState extends State<HomePage> {
                                             gi++
                                           )
                                             for (final ii
-                                                in selectedGroupItems[gi]!)
-                                              dish
-                                                  .optionGroups[gi]
-                                                  .items[ii]
-                                                  .name,
-                                          for (final i in selectedOptionIndices)
-                                            dish.options[i].name,
+                                                in selectedGroupItems[gi]!
+                                                    .toSet())
+                                              optionName(
+                                                dish.optionGroups[gi].items[ii],
+                                                selectedGroupItems[gi]!
+                                                    .where((i) => i == ii)
+                                                    .length,
+                                              ),
+                                          for (final i
+                                              in selectedOptionIndices.toSet())
+                                            optionName(
+                                              dish.options[i],
+                                              selectedOptionIndices
+                                                  .where((j) => j == i)
+                                                  .length,
+                                            ),
                                         ];
                                         final groupSuffix = [
                                           for (
@@ -5141,9 +5494,9 @@ class _HomePageState extends State<HomePage> {
                                           )
                                             if (selectedGroupItems[gi]!
                                                 .isNotEmpty)
-                                              'g${gi}_${selectedGroupItems[gi]!.join("-")}',
+                                              'g${gi}_${encodeOptions(selectedGroupItems[gi]!)}',
                                           if (selectedOptionIndices.isNotEmpty)
-                                            'o_${selectedOptionIndices.join("-")}',
+                                            'o_${encodeOptions(selectedOptionIndices)}',
                                         ].join('_');
                                         final customized = chosenNames.isEmpty
                                             ? dish
@@ -5166,10 +5519,13 @@ class _HomePageState extends State<HomePage> {
                                                 optionGroups: dish.optionGroups,
                                                 stockQuantity:
                                                     dish.stockQuantity,
+                                                saleWindow: dish.saleWindow,
                                               );
-                                        for (int i = 0; i < quantity; i++) {
-                                          _addToCart(customized);
-                                        }
+                                        _addToCart(
+                                          customized,
+                                          quantity: quantity,
+                                          note: note.trim(),
+                                        );
                                       },
                                 child: Text(
                                   !allRequiredSatisfied
@@ -5558,7 +5914,7 @@ class _HomePageState extends State<HomePage> {
     final accent = AppPalette.isDark(context)
         ? const Color(0xFFFF8892)
         : AppPalette.crimsonDark;
-    final featured = _firestoreDishes
+    final featured = _allAvailableDishes
         .where(
           (d) =>
               d.restaurantId == restaurant.id &&
@@ -6235,7 +6591,7 @@ class _HomePageState extends State<HomePage> {
                               ),
                               Expanded(
                                 child: Text(
-                                  item.name,
+                                  item.displayName,
                                   style: TextStyle(
                                     fontWeight: FontWeight.w500,
                                     color: AppPalette.inkOf(context),
@@ -7434,12 +7790,14 @@ class _HomePageState extends State<HomePage> {
 }
 
 class _CartItem {
-  const _CartItem({required this.dish, required this.quantity});
+  const _CartItem({required this.dish, required this.quantity, this.note = ''});
+  final String note;
+  String get key => note.isEmpty ? dish.id : '${dish.id}\u0000$note';
 
   final DishModel dish;
   final int quantity;
 
   _CartItem copyWith({int? quantity}) {
-    return _CartItem(dish: dish, quantity: quantity ?? this.quantity);
+    return _CartItem(dish: dish, quantity: quantity ?? this.quantity, note: note);
   }
 }

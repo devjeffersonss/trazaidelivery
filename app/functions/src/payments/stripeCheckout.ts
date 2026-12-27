@@ -6,7 +6,7 @@ import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import Stripe from 'stripe';
 import { REGION } from '../config';
-import { availableCredit, parseCustomizedDishId, quote, requireValid, storeOpen } from './checkoutQuote';
+import { inSaleWindow, availableCredit, parseCustomizedDishId, quote, requireValid, storeOpen } from './checkoutQuote';
 import { stripeCurrency } from './paymentUtils';
 import { syncSubscriptionStateFromStripe } from './plusSubscription';
 
@@ -131,7 +131,8 @@ async function finalizeOrderInTx(
   for (const [baseDishId, neededQty] of stockQtyByDish.entries()) {
     const snap = dishSnapshots.get(baseDishId);
     const data = snap?.data();
-    if (data && data.stockQuantity != null && Number(data.stockQuantity) < neededQty) {
+    if (!data || !store || data.available === false || !inSaleWindow(store, data.saleWindow) ||
+        (data.stockQuantity != null && Number(data.stockQuantity) < neededQty)) {
       outOfStock = true;
       break;
     }

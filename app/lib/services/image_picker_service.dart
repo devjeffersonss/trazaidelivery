@@ -18,6 +18,7 @@ enum StorageUploadScope {
   dishPhoto,
   courierKyc,
   deliveryProof,
+  supportPhoto,
 }
 
 String buildStorageObjectPath({
@@ -47,6 +48,8 @@ String buildStorageObjectPath({
       return 'dishes/$uid/photos/$fileName';
     case StorageUploadScope.courierKyc:
       return 'kyc/$uid/$fileName';
+    case StorageUploadScope.supportPhoto:
+      throw ArgumentError('Support photos are stored in the private ticket.');
     case StorageUploadScope.deliveryProof:
       return 'orders/$uid/proofs/$fileName';
   }
@@ -62,6 +65,8 @@ String _defaultScopePrefix(StorageUploadScope scope) {
       return 'dish';
     case StorageUploadScope.courierKyc:
       return 'kyc_doc';
+    case StorageUploadScope.supportPhoto:
+      return 'support';
     case StorageUploadScope.deliveryProof:
       return 'proof';
   }
@@ -184,6 +189,16 @@ class DeviceImagePickerService implements ImagePickerService {
         );
       }
 
+      if (storageScope == StorageUploadScope.supportPhoto) {
+        final image = img.decodeImage(bytes);
+        if (image == null) throw const ImagePickFailure('catalog_image_invalid');
+        final resized = img.copyResize(img.bakeOrientation(image),
+            width: image.width >= image.height ? 640 : null,
+            height: image.height > image.width ? 640 : null);
+        final encoded = 'data:image/jpeg;base64,${base64Encode(img.encodeJpg(resized, quality: 70))}';
+        if (encoded.length > maxChars) throw const ImagePickFailure('catalog_image_large');
+        return encoded;
+      }
       final mimeType = _inferMimeType(file.path, file.mimeType);
       final extension = _extensionForMime(mimeType);
 

@@ -379,7 +379,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
               'countryCode': AppServices.region.code,
               'items': [
                 for (final item in widget.items)
-                  {'dishId': item.dishId, 'quantity': item.quantity},
+                  {'dishId': item.dishId, 'quantity': item.quantity, if (item.note.isNotEmpty) 'note': item.note},
               ],
               'customerName': widget.customerName,
               'customerAddress': widget.deliveryAddress,
@@ -700,7 +700,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                   color: Color(0xFFEA1D2C),
                                 ),
                               ),
-                              Expanded(child: Text(item.name)),
+                              Expanded(child: Text(item.displayName)),
                               Text(
                                 _formatPrice(item.unitPrice * item.quantity),
                                 style: const TextStyle(

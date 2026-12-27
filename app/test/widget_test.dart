@@ -47,6 +47,11 @@ class _CashBackend extends FirebaseBackendApiService {
   final _FakeFirestoreService store;
 
   @override
+  Future<Map<String, dynamic>?> storeMenu(Map<String, dynamic> data) async => {
+    'deliveryFee': 2.5, 'popular': ['menu-cafe'], 'stars': [0, 0, 0, 0, 2],
+  };
+
+  @override
   Future<Map<String, dynamic>> stripeCheckout(Map<String, dynamic> data) async {
     if (data['action'] == 'wallet') return {'cards': const []};
     expect(data['paymentMethod'], PaymentMethod.cash);
@@ -1114,6 +1119,9 @@ class _FakeFirestoreService implements FirestoreService {
   }
 
   @override
+  Future<void> markPickedUp(String orderId) async {}
+
+  @override
   Future<void> acceptDeliveryByMotoboy(
     String orderId, {
     required String courierId,
@@ -1420,6 +1428,7 @@ class _FakeFirestoreService implements FirestoreService {
         prepTime: dish.prepTime,
         rating: dish.rating,
         imageUrl: dish.imageUrl,
+        saleWindow: dish.saleWindow,
         available: dish.available,
         createdAt: DateTime.now(),
       ),
@@ -1433,6 +1442,26 @@ class _FakeFirestoreService implements FirestoreService {
     final index = _dishes.indexWhere((d) => d.id == dish.id);
     if (index == -1) return;
     _dishes[index] = dish;
+    _emitDishes();
+  }
+
+  @override
+  Future<void> setSectionWindow(List<String> dishIds, String? window) async {
+    for (final id in dishIds) {
+      final index = _dishes.indexWhere((d) => d.id == id);
+      final current = _dishes[index];
+      _dishes[index] = DishModel.fromMap(id, {
+        'ownerId': current.ownerId, 'restaurantId': current.restaurantId,
+        'restaurantName': current.restaurantName, 'name': current.name,
+        'description': current.description, 'category': current.category,
+        'price': current.price, 'prepTime': current.prepTime, 'rating': current.rating,
+        'imageUrl': current.imageUrl, 'available': current.available,
+        'saleWindow': window, 'stockQuantity': current.stockQuantity,
+        'originalPrice': current.originalPrice, 'isFlashDeal': current.isFlashDeal,
+        'options': current.options.map((o) => o.toMap()).toList(),
+        'optionGroups': current.optionGroups.map((g) => g.toMap()).toList(),
+      });
+    }
     _emitDishes();
   }
 
@@ -1474,6 +1503,7 @@ class _FakeFirestoreService implements FirestoreService {
       userEmail: ticket.userEmail,
       userRole: ticket.userRole,
       orderId: ticket.orderId,
+      photo: ticket.photo,
       category: ticket.category,
       subject: ticket.subject,
       description: ticket.description,
@@ -1788,6 +1818,62 @@ void main() {
     AppMotion.enableAmbientLoops = true;
     fakeFirestore.dispose();
     AppServices.resetDefaults();
+  });
+
+  testWidgets('Busca sem acento, cardápio e adicionais com observação', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await fakeAuth.signInAnonymously();
+    AppServices.region.setRegion(AppRegion.pt);
+    final storeId = await fakeFirestore.createRestaurant(RestaurantModel.fromMap('', {
+      'ownerId': 'owner', 'name': 'Casa do Açaí', 'countryCode': 'PT',
+    }));
+    fakeFirestore._dishes.add(DishModel.fromMap('menu-cafe', {
+      'restaurantId': storeId, 'restaurantName': 'Casa do Açaí',
+      'name': 'Café', 'price': 3, 'category': 'Bebidas',
+      'options': [{'name': 'Leite extra', 'extraPrice': 1}],
+    }));
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.lightTheme, home: const HomePage()));
+    await tester.pumpAndSettle();
+    final query = find.byType(TextField).first;
+    await tester.enterText(query, 'acai');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Casa do Açaí'), findsOneWidget);
+    await tester.ensureVisible(find.text('Casa do Açaí'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Casa do Açaí'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mais pedidos'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('store_menu_search')), 'cafe');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pedir'));
+    await tester.pumpAndSettle();
+    final plus = find.byKey(const Key('add_extra_0'));
+    await tester.ensureVisible(plus);
+    await tester.pumpAndSettle();
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('dish_note_field')), 'sem açúcar');
+    await tester.pumpAndSettle();
+    final add = find.byKey(const Key('dish_detail_add_button'));
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.shopping_bag_outlined).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2x Leite extra'), findsWidgets);
+    expect(find.textContaining('sem açúcar'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Fotos do catálogo cabem no celular com selos e texto ampliado', (

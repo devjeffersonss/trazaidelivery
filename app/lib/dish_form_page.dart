@@ -5,6 +5,7 @@ import 'services/app_services.dart';
 import 'services/image_picker_service.dart';
 import 'theme/app_motion.dart';
 import 'widgets/app_image.dart';
+import 'widgets/sale_window.dart';
 import 'widgets/delivery_3d_card.dart';
 import 'widgets/liquid_glass_ui.dart';
 
@@ -33,6 +34,7 @@ class _DishFormPageState extends State<DishFormPage> {
 
   late String _selectedCategory;
   late bool _available;
+  String? _saleWindow;
   late bool _isFlashDeal;
   late List<DishOption> _options;
   late List<DishOptionGroup> _optionGroups;
@@ -68,6 +70,7 @@ class _DishFormPageState extends State<DishFormPage> {
     );
     _selectedCategory = existing?.category ?? widget.restaurant.category;
     _available = existing?.available ?? true;
+    _saleWindow = existing?.saleWindow;
     _isFlashDeal = existing?.isFlashDeal ?? false;
     _options = List<DishOption>.from(existing?.options ?? const []);
     _optionGroups =
@@ -402,6 +405,7 @@ class _DishFormPageState extends State<DishFormPage> {
           options: _options,
           optionGroups: _optionGroups,
           stockQuantity: parsedStock,
+          saleWindow: _saleWindow,
           createdAt: widget.dish!.createdAt,
         );
         await AppServices.firestore.updateDish(updated);
@@ -424,6 +428,7 @@ class _DishFormPageState extends State<DishFormPage> {
           options: _options,
           optionGroups: _optionGroups,
           stockQuantity: parsedStock,
+          saleWindow: _saleWindow,
         );
         await AppServices.firestore.createDish(created);
       }
@@ -1213,6 +1218,32 @@ class _DishFormPageState extends State<DishFormPage> {
                                 ),
                               ),
                               const SizedBox(height: 10),
+                              ListTile(
+                                key: const Key('dish_sale_window'),
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(Icons.schedule_rounded),
+                                title: Text(AppServices.i18n.t('menu_window')),
+                                subtitle: Text(
+                                  _saleWindow ??
+                                      AppServices.i18n.t('window_all'),
+                                ),
+                                trailing: const Icon(Icons.edit_outlined),
+                                onTap: _isSaving
+                                    ? null
+                                    : () async {
+                                        final value = await chooseSaleWindow(
+                                          context,
+                                          _saleWindow,
+                                        );
+                                        if (mounted && value != null) {
+                                          setState(
+                                            () => _saleWindow = value.isEmpty
+                                                ? null
+                                                : value,
+                                          );
+                                        }
+                                      },
+                              ),
                               Material(
                                 type: MaterialType.transparency,
                                 child: SwitchListTile(

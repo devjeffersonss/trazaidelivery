@@ -10,6 +10,7 @@ class OrderLineItem {
     required this.restaurantName,
     required this.unitPrice,
     required this.quantity,
+    this.note = '',
   });
 
   final String dishId;
@@ -17,6 +18,8 @@ class OrderLineItem {
   final String restaurantName;
   final double unitPrice;
   final int quantity;
+  final String note;
+  String get displayName => note.isEmpty ? name : '$name\n$note';
 
   factory OrderLineItem.fromMap(Map<String, dynamic> data) {
     return OrderLineItem(
@@ -25,6 +28,7 @@ class OrderLineItem {
       restaurantName: data['restaurantName'] as String? ?? '',
       unitPrice: (data['unitPrice'] as num?)?.toDouble() ?? 0.0,
       quantity: (data['quantity'] as num?)?.toInt() ?? 1,
+      note: data['note'] as String? ?? '',
     );
   }
 
@@ -35,6 +39,7 @@ class OrderLineItem {
       'restaurantName': restaurantName,
       'unitPrice': unitPrice,
       'quantity': quantity,
+      if (note.isNotEmpty) 'note': note,
     };
   }
 }
@@ -190,6 +195,8 @@ class DeliveryOrder {
     this.courierLat,
     this.courierLng,
     this.courierUpdatedAt,
+    this.acceptedAt,
+    this.pickedUpAt,
     this.destinationLat,
     this.destinationLng,
     this.deliveryCode,
@@ -257,6 +264,8 @@ class DeliveryOrder {
   final double? courierLat;
   final double? courierLng;
   final DateTime? courierUpdatedAt;
+  final DateTime? acceptedAt;
+  final DateTime? pickedUpAt;
   final double? destinationLat;
   final double? destinationLng;
   final String? deliveryCode;
@@ -419,6 +428,8 @@ class DeliveryOrder {
       ratedAt: data['ratedAt'] is Timestamp
           ? (data['ratedAt'] as Timestamp).toDate()
           : null,
+      acceptedAt: (data['acceptedAt'] as Timestamp?)?.toDate(),
+      pickedUpAt: (data['pickedUpAt'] as Timestamp?)?.toDate(),
       courierId: data['courierId'] as String?,
       courierName: data['courierName'] as String?,
       courierVehicle: data['courierVehicle'] as String?,

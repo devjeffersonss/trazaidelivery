@@ -112,7 +112,47 @@ try {
       livemode: false, mode: 'payment', currency: 'eur', amount_total: 1500,
       status: 'complete', payment_status: 'unpaid', payment_intent: 'pi_mock',
     };
-    await db.doc('restaurants/store').set({ isOpen: true, ownerId: 'demo' });
+    await db.doc('restaurants/store').set({ isOpen: true, ownerId: 'demo', latitude: -23.55, longitude: -46.63 });
+    const { acceptDelivery } = require('./lib/courierDispatch.js');
+    const rider = env.authenticatedContext('rider').firestore();
+    await db.doc('users/rider').set({ accountType: 'motoboy', approvalStatus: 'aprovado', countryCode: 'BR' });
+    const ready = { ...order, status: 'pronto_para_entrega', countryCode: 'BR',
+      destinationLat: -23.55, destinationLng: -46.63, deliveryCode: '1234' };
+    for (const id of ['a', 'b', 'c']) {
+      await db.doc('orders/' + id).set({ ...ready, createdAt: new Date(), updatedAt: new Date() });
+    }
+    await assertFails(updateDoc(doc(rider, 'orders/a'), {
+      status: 'a_caminho', courierId: 'rider', updatedAt: serverTimestamp(),
+    }));
+    const accept = orderId => acceptDelivery.run({
+      auth: {uid: 'rider', token: {}}, data: {orderId, courierLat: -23.55, courierLng: -46.63},
+    });
+    const results = await Promise.allSettled(['a', 'b', 'c'].map(accept));
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, 2, results.map(r => r.reason?.message).join(' | '));
+    const assigned = (await db.collection('orders').where('courierId', '==', 'rider').get()).docs;
+    assert.equal(assigned.length, 2);
+    const assignedRef = doc(rider, 'orders/' + assigned[0].id);
+    await assertFails(updateDoc(assignedRef, {status: 'entregue', deliveryCodeConfirmed: '1234', updatedAt: serverTimestamp()}));
+    await assertSucceeds(updateDoc(assignedRef, {pickedUpAt: serverTimestamp(), updatedAt: serverTimestamp()}));
+    await assertFails(updateDoc(assignedRef, {pickedUpAt: serverTimestamp(), updatedAt: serverTimestamp()}));
+    await assertFails(getDoc(doc(rider, 'courier_dispatch/rider')));
+    const ticket = {userId: 'client', userName: 'Cliente', userEmail: '', userRole: 'cliente',
+      category: 'Atraso', subject: 'Atraso', description: 'Pedido atrasado', status: 'aberto',
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(), orderId: 'a',
+      photo: 'data:image/jpeg;base64,AAAA'};
+    await assertSucceeds(setDoc(doc(client, 'support_tickets/own'), ticket));
+    await assertFails(getDoc(doc(rider, 'support_tickets/own')));
+    await assertFails(setDoc(doc(client, 'support_tickets/invalid'), {...ticket, orderId: 'other'}));
+    await assertFails(setDoc(doc(client, 'support_tickets/remote'), {...ticket, photo: 'https://example.org/a.jpg'}));
+    await db.doc('dishes/window').set({ownerId: 'demo', restaurantId: 'store', restaurantName: 'Loja',
+      name: 'Café', description: '', category: 'Bebidas', price: 5, prepTime: '10 min', rating: 5,
+      available: true, createdAt: new Date(), updatedAt: new Date()});
+    const owner = env.authenticatedContext('demo').firestore();
+    await db.doc('users/demo').set({ accountType: 'restaurante', approvalStatus: 'aprovado' });
+    const dishRef = doc(owner, 'dishes/window');
+    await assertSucceeds(updateDoc(dishRef, {saleWindow: '23:00-03:00', updatedAt: serverTimestamp()}));
+    await assertFails(updateDoc(dishRef, {saleWindow: '25:00-03:00', updatedAt: serverTimestamp()}));
+    await assertFails(updateDoc(doc(client, 'dishes/window'), {saleWindow: null, updatedAt: serverTimestamp()}));
     await db.doc('coupons/offer').set({ usedCount: 0, maxUses: 10 });
     await db.doc('users/merchant').set({ accountType: 'restaurante', approvalStatus: 'aprovado' });
     await db.doc('restaurants/merchant-store').set({ ownerId: 'merchant', isOpen: true });

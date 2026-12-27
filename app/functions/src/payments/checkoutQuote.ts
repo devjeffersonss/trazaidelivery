@@ -40,9 +40,21 @@ export interface ParsedDishKey {
   optionSelections: number[];
 }
 
+function optionIndices(value: string): number[] {
+  const seen = new Set<number>();
+  const result: number[] = [];
+  for (const token of value.split('-')) {
+    const [index, count = 1] = token.split('x').map(Number);
+    requireValid(!seen.has(index) && count >= 1 && count <= 10, 'invalid_options');
+    seen.add(index);
+    for (let n = 0; n < count; n++) result.push(index);
+  }
+  return result;
+}
+
 export function parseCustomizedDishId(raw: unknown): ParsedDishKey {
   const rawDishId = docId(raw);
-  const match = rawDishId.match(/^([\w-]+?)((?:_g\d+_\d+(?:-\d+)*)+)?(?:_o_(\d+(?:-\d+)*))?$/);
+  const match = rawDishId.match(/^([\w-]+?)((?:_g\d+_\d+(?:x\d+)?(?:-\d+(?:x\d+)?)*)+)?(?:_o_(\d+(?:x\d+)?(?:-\d+(?:x\d+)?)*))?$/);
   const groupsPart = match?.[2] ?? '';
   const optionsPart = match?.[3] ?? '';
   if (!match || (!groupsPart && !optionsPart)) {
@@ -55,16 +67,14 @@ export function parseCustomizedDishId(raw: unknown): ParsedDishKey {
   }
   const groupSelections = new Map<number, number[]>();
   if (groupsPart) {
-    for (const groupMatch of groupsPart.matchAll(/_g(\d+)_(\d+(?:-\d+)*)/g)) {
+    for (const groupMatch of groupsPart.matchAll(/_g(\d+)_(\d+(?:x\d+)?(?:-\d+(?:x\d+)?)*)/g)) {
       const gi = Number(groupMatch[1]);
       requireValid(!groupSelections.has(gi), 'invalid_options');
-      const indices = groupMatch[2].split('-').map(Number);
-      requireValid(new Set(indices).size === indices.length, 'invalid_options');
+      const indices = optionIndices(groupMatch[2]);
       groupSelections.set(gi, indices);
     }
   }
-  const optionSelections = optionsPart ? optionsPart.split('-').map(Number) : [];
-  requireValid(new Set(optionSelections).size === optionSelections.length, 'invalid_options');
+  const optionSelections = optionsPart ? optionIndices(optionsPart) : [];
   return {
     rawDishId,
     baseDishId: match[1],
@@ -73,10 +83,7 @@ export function parseCustomizedDishId(raw: unknown): ParsedDishKey {
   };
 }
 
-export function storeOpen(store: Data, now = new Date()): boolean {
-  if (!store || store.isOpen === false || (store.approvalStatus ?? 'aprovado') !== 'aprovado') return false;
-  const schedule = store.weeklySchedule;
-  if (!store.autoScheduleEnabled || !schedule || !Object.keys(schedule).length) return true;
+function storeClock(store: Data, now: Date) {
   const hasCoords =
     typeof store.latitude === 'number' && Number.isFinite(store.latitude) && Math.abs(store.latitude) <= 90 &&
     typeof store.longitude === 'number' && Number.isFinite(store.longitude) && Math.abs(store.longitude) <= 180;
@@ -87,6 +94,24 @@ export function storeOpen(store: Data, now = new Date()): boolean {
     timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(now);
   const get = (type: string) => local.find(p => p.type === type)?.value;
+  return get;
+}
+
+export function inSaleWindow(store: Data, window: unknown, now = new Date()): boolean {
+  if (window == null) return true;
+  if (typeof window !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$/.test(window)) return false;
+  const get = storeClock(store, now);
+  const minute = Number(get('hour')) * 60 + Number(get('minute'));
+  const [start, end] = window.split('-').map(t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
+  if (start === end) return false;
+  return start < end ? minute >= start && minute < end : minute >= start || minute < end;
+}
+
+export function storeOpen(store: Data, now = new Date()): boolean {
+  if (!store || store.isOpen === false || (store.approvalStatus ?? 'aprovado') !== 'aprovado') return false;
+  const schedule = store.weeklySchedule;
+  if (!store.autoScheduleEnabled || !schedule || !Object.keys(schedule).length) return true;
+  const get = storeClock(store, now);
   const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   const day = days.indexOf(get('weekday')!.toLowerCase());
   const minute = Number(get('hour')) * 60 + Number(get('minute'));
@@ -168,11 +193,14 @@ export function catalogItems(input: Data, dishes: Data[], store: Data) {
   const qtyByBaseDish = new Map<string, number>();
   return dishes.map((dish, index) => {
     const { dishId, quantity } = input.items[index];
+    const note = clean(input.items[index].note ?? '', 180);
+    const lineKey = JSON.stringify([dishId, note]);
     const parsed = parseCustomizedDishId(dishId);
-    requireValid(!seen.has(dishId) && dish?.restaurantId === input.restaurantId &&
+    requireValid(!seen.has(lineKey) && dish?.restaurantId === input.restaurantId &&
       dish.available !== false && Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 99 &&
       Number.isFinite(dish.price) && dish.price >= 0, 'invalid_item');
-    seen.add(dishId);
+    requireValid(inSaleWindow(store, dish.saleWindow), 'item_unavailable');
+    seen.add(lineKey);
     const totalBaseQty = (qtyByBaseDish.get(parsed.baseDishId) ?? 0) + quantity;
     requireValid(dish.stockQuantity == null || dish.stockQuantity >= totalBaseQty, 'out_of_stock');
     qtyByBaseDish.set(parsed.baseDishId, totalBaseQty);
@@ -188,13 +216,14 @@ export function catalogItems(input: Data, dishes: Data[], store: Data) {
       const groupItems = Array.isArray(group?.items) ? group.items : [];
       const maxSelect = Math.max(1, Number(group?.maxSelect ?? 1));
       requireValid(indices.length <= maxSelect, 'invalid_options');
-      for (const ii of indices) {
+      for (const ii of new Set(indices)) {
         requireValid(ii >= 0 && ii < groupItems.length, 'invalid_options');
         const opt = groupItems[ii];
         const add = Number(opt?.extraPrice ?? 0);
         requireValid(Number.isFinite(add) && add >= 0, 'invalid_options');
-        extraPrice += add;
-        if (typeof opt?.name === 'string' && opt.name.trim()) chosenNames.push(opt.name.trim());
+        const count = indices.filter(i => i === ii).length;
+        extraPrice += add * count;
+        if (typeof opt?.name === 'string' && opt.name.trim()) chosenNames.push((count > 1 ? count + 'x ' : '') + opt.name.trim());
       }
     }
     for (let gi = 0; gi < groups.length; gi++) {
@@ -205,18 +234,19 @@ export function catalogItems(input: Data, dishes: Data[], store: Data) {
         requireValid((parsed.groupSelections.get(gi)?.length ?? 0) >= minSelect, 'invalid_options');
       }
     }
-    for (const oi of parsed.optionSelections) {
+    for (const oi of new Set(parsed.optionSelections)) {
       requireValid(oi >= 0 && oi < flatOptions.length, 'invalid_options');
       const opt = flatOptions[oi];
       const add = Number(opt?.extraPrice ?? 0);
       requireValid(Number.isFinite(add) && add >= 0, 'invalid_options');
-      extraPrice += add;
-      if (typeof opt?.name === 'string' && opt.name.trim()) chosenNames.push(opt.name.trim());
+      const count = parsed.optionSelections.filter(i => i === oi).length;
+      extraPrice += add * count;
+      if (typeof opt?.name === 'string' && opt.name.trim()) chosenNames.push((count > 1 ? count + 'x ' : '') + opt.name.trim());
     }
 
     const unitPrice = round2(Number(dish.price) + extraPrice);
     const name = chosenNames.length > 0 ? `${dish.name} (${chosenNames.join(', ')})` : dish.name;
-    return { dishId, name, restaurantName: store.name, unitPrice, quantity };
+    return { dishId, name, restaurantName: store.name, unitPrice, quantity, ...(note ? {note} : {}) };
   });
 }
 

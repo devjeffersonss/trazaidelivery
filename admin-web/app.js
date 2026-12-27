@@ -2129,6 +2129,10 @@ function openSupportModal(ticket) {
   }
   state.activeSupportTicketId = ticket.id;
   updateSupportModalHeader(ticket);
+  const photo = $('support-photo');
+  photo.hidden = typeof ticket.photo !== 'string' || !ticket.photo.startsWith('data:image/jpeg;base64,');
+  if (photo.hidden) photo.removeAttribute('src');
+  else photo.src = ticket.photo;
   $('support-reply-input').value = '';
   $('support-chat-messages').innerHTML =
     '<div style="text-align:center;color:#666a73;padding:24px;">Carregando conversa...</div>';

@@ -5,6 +5,7 @@ import 'models/catalog_models.dart';
 import 'services/app_services.dart';
 import 'theme/app_motion.dart';
 import 'widgets/app_image.dart';
+import 'widgets/sale_window.dart';
 import 'widgets/liquid_glass_ui.dart';
 
 class RestaurantMenuPage extends StatelessWidget {
@@ -14,6 +15,32 @@ class RestaurantMenuPage extends StatelessWidget {
 
   String _formatPrice(double value) {
     return AppServices.region.formatPrice(value);
+  }
+
+  Future<void> _changeSection(
+    BuildContext context,
+    List<DishModel> dishes,
+    String section,
+  ) async {
+    final t = AppServices.i18n.t;
+    final items = dishes.where((d) => d.menuSection == section).toList();
+    final value = await chooseSaleWindow(context, items.first.saleWindow);
+    if (!context.mounted || value == null) return;
+    try {
+      await AppServices.firestore.setSectionWindow(
+        items.map((d) => d.id).toList(),
+        value.isEmpty ? null : value,
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(t('window_saved'))));
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(t('error'))));
+      }
+    }
   }
 
   Future<void> _confirmDeleteDish(BuildContext context, DishModel dish) async {
@@ -261,6 +288,17 @@ class RestaurantMenuPage extends StatelessWidget {
                               spacing: spacing,
                               runSpacing: spacing,
                               children: [
+                                SizedBox(
+                                  width: availableWidth,
+                                  child: Wrap(spacing: 8, runSpacing: 8, children: [
+                                    for (final section in dishes.map((d) => d.menuSection).toSet())
+                                      OutlinedButton.icon(
+                                        icon: const Icon(Icons.schedule_rounded, size: 18),
+                                        label: Text(AppServices.i18n.t(section)),
+                                        onPressed: () => _changeSection(context, dishes, section),
+                                      ),
+                                  ]),
+                                ),
                                 for (int index = 0;
                                     index < dishes.length;
                                     index++)

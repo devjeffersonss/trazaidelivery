@@ -38,6 +38,7 @@ class SupportTicket {
     required this.createdAt,
     required this.updatedAt,
     this.orderId,
+    this.photo,
     this.adminReply,
   });
 
@@ -47,6 +48,7 @@ class SupportTicket {
   final String userEmail;
   final String userRole;
   final String? orderId;
+  final String? photo;
   final String category;
   final String subject;
   final String description;
@@ -71,6 +73,7 @@ class SupportTicket {
       userEmail: data['userEmail'] as String? ?? '',
       userRole: data['userRole'] as String? ?? 'cliente',
       orderId: data['orderId'] as String?,
+      photo: data['photo'] as String?,
       category: data['category'] as String? ?? 'Outro',
       subject: data['subject'] as String? ?? '',
       description: data['description'] as String? ?? '',

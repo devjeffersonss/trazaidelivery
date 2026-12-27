@@ -57,6 +57,8 @@ class PaymentChargeResult {
 }
 
 abstract class BackendApiService {
+  Future<Map<String, dynamic>?> storeMenu(Map<String, dynamic> data);
+  Future<Map<String, dynamic>?> acceptDelivery(Map<String, dynamic> data);
   Future<Map<String, dynamic>?> stripeCheckout(Map<String, dynamic> data);
   Future<Map<String, dynamic>?> managePlusSubscription(
     Map<String, dynamic> data,
@@ -100,6 +102,14 @@ class FirebaseBackendApiService implements BackendApiService {
   @override
   Future<Map<String, dynamic>?> requestPayout(Map<String, dynamic> data) =>
       _callFunction('requestPayout', data);
+  @override
+  Future<Map<String, dynamic>?> storeMenu(Map<String, dynamic> data) =>
+      _callFunction('storeMenu', data);
+
+  @override
+  Future<Map<String, dynamic>?> acceptDelivery(Map<String, dynamic> data) =>
+      _callFunction('acceptDelivery', data);
+
   final http.Client? client;
   final Duration timeout;
 

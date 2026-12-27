@@ -332,7 +332,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                             size: 18,
                           ),
                           label: Text(
-                            i18n.t('help_sac_short'),
+                            i18n.t('help_order'),
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -544,7 +544,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                         ),
                         Expanded(
                           child: Text(
-                            item.name,
+                            item.displayName,
                             style: TextStyle(
                               color: inkColor,
                               fontWeight: FontWeight.w500,

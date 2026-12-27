@@ -1064,7 +1064,7 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
                   ),
                   Expanded(
                     child: Text(
-                      item.name,
+                      item.displayName,
                       style: TextStyle(color: ink, fontWeight: FontWeight.w500),
                     ),
                   ),
