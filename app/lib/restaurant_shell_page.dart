@@ -1350,7 +1350,9 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
                                     ),
                                   ),
                                   subtitle: Text(
-                                    p.isPaid ? 'Pago via PIX' : 'Pendente',
+                                    AppServices.i18n.t(p.status == 'duplicado'
+                                              ? 'payout_duplicate'
+                                              : p.isPaid ? 'payout_paid' : 'payout_pending'),
                                     style: TextStyle(
                                       color: p.isPaid
                                           ? AppPalette.selectedChipOf(

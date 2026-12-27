@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:math';
+
+import 'package:printing/printing.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -326,12 +329,63 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
     noteController.dispose();
   }
 
+  bool _loadingReceipt = false;
+
+  Widget _receiptButton(String id, {bool manual = false}) {
+    return TextButton.icon(
+      onPressed: _loadingReceipt ? null : () => _openReceipt(id, manual),
+      icon: const Icon(Icons.receipt_long_rounded, size: 17),
+      label: Text(_t('receipt')),
+    );
+  }
+
+  Future<void> _openReceipt(String id, bool manual) async {
+    setState(() => _loadingReceipt = true);
+    try {
+      final result = await AppServices.backend.requestPayout({
+        'action': 'readReceipt',
+        'payoutId': id,
+        'manual': manual,
+      });
+      if (!mounted) return;
+      if (result?['ok'] != true) throw const FormatException();
+      final bytes = base64Decode(result!['base64'] as String);
+      if (result['mimeType'] == 'application/pdf') {
+        await Printing.sharePdf(bytes: bytes, filename: 'trazai-repasse.pdf');
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(_t('receipt')),
+            content: InteractiveViewer(
+              child: Image.memory(bytes, fit: BoxFit.contain),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_t('receipt_error'))));
+      }
+    } finally {
+      if (mounted) setState(() => _loadingReceipt = false);
+    }
+  }
+
   Color _statusColor(String status) {
     switch (status) {
       case 'pago':
         return const Color(0xFF16A34A);
       case 'aprovado':
         return const Color(0xFF2563EB);
+      case 'duplicado':
       case 'rejeitado':
         return const Color(0xFFDC2626);
       default:
@@ -345,6 +399,8 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
         return _t('paid');
       case 'aprovado':
         return _t('approved');
+      case 'duplicado':
+        return _t('duplicate');
       case 'rejeitado':
         return _t('rejected');
       default:
@@ -384,15 +440,17 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
                     r.requesterRole == widget.role,
               )
               .toList();
-          final pendingOrApproved =
+          final pending =
               manual
                   .where((p) => p.status == 'pendente')
                   .fold<double>(0, (s, p) => s + p.amount) +
               requests
-                  .where(
-                    (r) => r.status == 'pendente' || r.status == 'aprovado',
-                  )
+                  .where((r) => r.status == 'pendente')
                   .fold<double>(0.0, (s, r) => s + r.amount);
+          final approved = requests
+              .where((r) => r.status == 'aprovado')
+              .fold<double>(0, (s, r) => s + r.amount);
+          final pendingOrApproved = pending + approved;
           final alreadyPaid =
               manual
                   .where((p) => p.isPaid)
@@ -476,46 +534,86 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _WalletMetricTile(
-                        label: _t('available'),
-                        value: _formatPrice(available),
-                        accent: isDark
-                            ? const Color(0xFF4ADE80)
-                            : const Color(0xFF15803D),
-                        background: subtle,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _WalletMetricTile(
-                        label: _t('pending'),
-                        value: _formatPrice(pendingOrApproved),
-                        accent: isDark
-                            ? const Color(0xFFFBBF24)
-                            : const Color(0xFFD97706),
-                        background: subtle,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _WalletMetricTile(
-                        label: _t('paid'),
-                        value: _formatPrice(alreadyPaid),
-                        accent: ink,
-                        background: subtle,
-                      ),
-                    ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = constraints.maxWidth < 560 ? 2 : 4;
+                    final width =
+                        (constraints.maxWidth - 10 * (columns - 1)) / columns;
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final (label, amount, accent) in [
+                          (
+                            'available',
+                            available,
+                            isDark
+                                ? const Color(0xFF4ADE80)
+                                : const Color(0xFF15803D),
+                          ),
+                          (
+                            'pending',
+                            pending,
+                            isDark
+                                ? const Color(0xFFFBBF24)
+                                : const Color(0xFFD97706),
+                          ),
+                          (
+                            'approved',
+                            approved,
+                            isDark
+                                ? const Color(0xFF93C5FD)
+                                : const Color(0xFF2563EB),
+                          ),
+                          ('paid', alreadyPaid, ink),
+                        ])
+                          SizedBox(
+                            width: width,
+                            child: _WalletMetricTile(
+                              label: _t(label),
+                              value: _formatPrice(amount),
+                              accent: accent,
+                              background: subtle,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
+                if (available < minPayout)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      '${_t('minimum_balance')} • ${_formatPrice(minPayout)}',
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ),
+                if (approved > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _t('awaiting_transfer'),
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ),
                 if (alreadyPaid + pendingOrApproved >
                     widget.totalDeliveredEarnings + 0.001)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(_t('review'), style: TextStyle(color: ink)),
                   ),
+                if (manual.any((p) => p.hasReceipt))
+                  for (final p in manual.where((p) => p.hasReceipt))
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${p.periodLabel} • ${_formatPrice(p.amount)}',
+                          ),
+                        ),
+                        _receiptButton(p.id, manual: true),
+                      ],
+                    ),
                 if (requests.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   Divider(color: border, height: 1),
@@ -565,6 +663,7 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
                                       color: muted,
                                     ),
                                   ),
+                                  if (req.hasReceipt) _receiptButton(req.id),
                                   if (req.adminNote.isNotEmpty)
                                     Text(
                                       req.adminNote,

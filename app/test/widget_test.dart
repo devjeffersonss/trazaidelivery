@@ -1788,7 +1788,7 @@ void main() {
 
   testWidgets('Carteira desconta repasses e reservas por país', (tester) async {
     fakeFirestore.transfers.add(const PayoutModel(
-      id: 'legacy', recipientId: 'driver', recipientName: 'Parceiro',
+      id: 'legacy', recipientId: 'driver', recipientName: 'Parceiro', hasReceipt: true,
       recipientRole: 'motoboy', amount: 10, periodLabel: 'Semana', status: 'pago',
     ));
     for (final (country, status) in [('BR', 'aprovado'), ('BR', 'rejeitado'), ('PT', 'pendente')]) {
@@ -1802,6 +1802,22 @@ void main() {
     ))));
     await tester.pumpAndSettle();
     expect(find.text(r'R$ 15,00'), findsOneWidget);
+    expect(find.text('Últimas solicitações'), findsOneWidget);
+    expect(find.text('Comprovante'), findsOneWidget);
+    expect(find.text('Pedidos entregues e pagos online'), findsOneWidget);
+    expect(find.text('Aprovado'), findsNWidgets(2));
+    expect(find.text(r'R$ 5,00'), findsWidgets);
+    expect(find.text('Aprovado, aguardando transferência'), findsOneWidget);
+    expect(find.text(r'R$ 0,00'), findsOneWidget);
+    expect(find.text('undefined'), findsNothing);
+    for (final (language, heading) in const [
+      (AppLanguage.ptPt, 'Últimos pedidos'),
+      (AppLanguage.en, 'Recent requests'),
+    ]) {
+      final i18n = LocalizationService()..setLanguage(language);
+      expect(i18n.t('payout_recent'), heading);
+      expect(i18n.t('payout_review'), isNot(heading));
+    }
     expect(find.text(r'R$ 10,00'), findsOneWidget);
     await tester.tap(find.byKey(const Key('open_payout_modal_button')));
     await tester.pumpAndSettle();

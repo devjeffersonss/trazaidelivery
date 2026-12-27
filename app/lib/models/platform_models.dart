@@ -378,6 +378,7 @@ class PayoutModel {
     required this.periodLabel,
     required this.status,
     this.pixKey,
+    this.hasReceipt = false,
     this.notes,
     this.paidAt,
     this.createdAt,
@@ -390,8 +391,9 @@ class PayoutModel {
   final String countryCode;
   final double amount;
   final String periodLabel;
-  final String status; // pendente | pago
+  final String status; // pendente | pago | duplicado
   final String? pixKey;
+  final bool hasReceipt;
   final String? notes;
   final DateTime? paidAt;
   final DateTime? createdAt;
@@ -411,6 +413,7 @@ class PayoutModel {
       periodLabel: data['periodLabel'] as String? ?? '',
       status: data['status'] as String? ?? 'pendente',
       pixKey: data['pixKey'] as String?,
+      hasReceipt: data['receipt'] is Map,
       notes: data['notes'] as String?,
       paidAt: paidRaw is Timestamp ? paidRaw.toDate() : null,
       createdAt: createdRaw is Timestamp ? createdRaw.toDate() : null,

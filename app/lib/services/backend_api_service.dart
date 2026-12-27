@@ -137,7 +137,7 @@ class FirebaseBackendApiService implements BackendApiService {
                 : timeout,
           );
       if (response.statusCode != 200) {
-        if (name == 'requestPayout') {
+        if (name == 'requestPayout' && data['action'] != 'readReceipt') {
           final error = jsonDecode(response.body)['error'];
           return {'ok': false, 'reason': error?['details']?['reason']};
         }

@@ -112,6 +112,7 @@ class PayoutRequest {
     required this.amount,
     required this.payoutMethod,
     required this.payoutDestination,
+    this.hasReceipt = false,
     required this.status,
     this.note = '',
     this.adminNote = '',
@@ -128,6 +129,7 @@ class PayoutRequest {
   final double amount;
   final String payoutMethod;
   final String payoutDestination;
+  final bool hasReceipt;
   final String status;
   final String note;
   final String adminNote;
@@ -154,6 +156,7 @@ class PayoutRequest {
       amount: (data['amount'] as num?)?.toDouble() ?? 0.0,
       payoutMethod: data['payoutMethod'] as String? ?? 'pix',
       payoutDestination: data['payoutDestination'] as String? ?? '',
+      hasReceipt: data['receipt'] is Map,
       status: data['status'] as String? ?? 'pendente',
       note: data['note'] as String? ?? '',
       adminNote: data['adminNote'] as String? ?? '',

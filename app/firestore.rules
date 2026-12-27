@@ -337,7 +337,9 @@ service cloud.firestore {
     // Fields:
     //   - recipientId: string (required, 1..128), recipientName: string (required, 1..120), recipientRole: string (required, enum: restaurante|motoboy)
     //   - pixKey: string (optional, <= 140) or null, amount: number (required, 0..10000000), ordersCount: number (required, 0..100000)
-    //   - periodLabel: string (required, 1..80), status: string (required, enum: pendente|pago)
+    //   - periodLabel: string (required, 1..80), status: pendente|pago|duplicado
+    //   - Both payout collections can contain orderShares, receipt metadata and correction history.
+    //     These fields are server-only. Clients cannot modify any payout document.
     //   - notes: string (optional, <= 300) or null, paidAt: timestamp (optional) or null
     //   - createdAt: timestamp (required), updatedAt: timestamp (required), createdBy: string (optional, <= 128) or null
     //
@@ -355,7 +357,7 @@ service cloud.firestore {
     //   - amount: number (required, > 0, immutable) - Requested withdrawal amount
     //   - payoutMethod: string (required, enum: pix|iban, immutable) - Payout rail
     //   - payoutDestination: string (required, 1..140, immutable) - PIX key or IBAN (PII)
-    //   - status: string (required, enum: pendente|aprovado|pago|rejeitado) - Processing state
+    //   - status: string (required, enum: pendente|aprovado|pago|rejeitado|duplicado) - Processing state
     //   - note: string (optional, <= 180, immutable) - Partner note
     //   - adminNote: string (optional, <= 240) or null - Admin moderation note
     //   - processedBy: string (optional, <= 128) or null - Admin UID/email who processed the request

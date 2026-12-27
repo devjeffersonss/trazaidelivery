@@ -497,6 +497,25 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   }
 }
 
+
+#payout-review {
+  width: min(590px, 94vw);
+  max-width: 590px;
+  max-height: 90vh;
+  overflow: auto;
+  margin: auto;
+  border: 0;
+  color: var(--text);
+  background: #fff;
+}
+#payout-review::backdrop { background: rgb(15 17 23 / 55%); }
+#payout-review [hidden] { display: none; }
+#payout-review .mgmt-form { padding: 18px; }
+#review-duplicate { border-top: 1px solid var(--border); }
+#review-orders { max-height: 190px; overflow: auto; }
+#review-orders .list-row { padding: 8px 0; }
+#review-status { color: #b31124; }
+#review-correction { overflow-wrap: anywhere; }
 .kyc-photo-card {
   background: #fff;
   border: 1px solid #e2e8f0;
@@ -2102,6 +2121,24 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   accent-color: var(--brand);
 }
 
+.ops-map-tools, .ops-map-legend, .ops-map-legend span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.ops-map-tools { margin-bottom: 12px; }
+.ops-map-legend { margin-right: auto; gap: 16px; }
+.ops-map-legend i { width: 10px; height: 10px; border-radius: 50%; }
+.ops-map-legend .map-store { background: #ea1d2c; }
+.ops-map-legend .map-courier { background: #16a34a; }
+.ops-map-legend .map-destination { background: #2563eb; }
+.ops-map-legend .map-route { background: #ea1d2c; width: 22px; height: 3px; border-radius: 2px; }
+#map-style { border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px; }
+#map-notice { margin-top: 10px; font-size: 13px; color: var(--text); }
+.ops-map-canvas .leaflet-control-attribution { font-size: 10px; }
+.ops-map-canvas .leaflet-popup-content { font-family: inherit; overflow-wrap: anywhere; }
 .ops-map-canvas {
   width: 100%;
   height: clamp(380px, 58vh, 740px);
@@ -2121,24 +2158,6 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   font-weight: 700;
 }
 
-.ops-map-tools, .ops-map-legend, .ops-map-legend span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-.ops-map-tools { margin-bottom: 12px; }
-.ops-map-legend { margin-right: auto; gap: 16px; }
-.ops-map-legend i { width: 10px; height: 10px; border-radius: 50%; }
-.ops-map-legend .map-store { background: #ea1d2c; }
-.ops-map-legend .map-courier { background: #16a34a; }
-.ops-map-legend .map-destination { background: #2563eb; }
-.ops-map-legend .map-route { background: #ea1d2c; width: 22px; height: 3px; border-radius: 2px; }
-#map-style { border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px; }
-#map-notice { margin-top: 10px; font-size: 13px; color: var(--text); }
-.ops-map-canvas .leaflet-control-attribution { font-size: 10px; }
-.ops-map-canvas .leaflet-popup-content { font-family: inherit; overflow-wrap: anywhere; }
 .risk-low {
   background: #ecfdf3;
   color: #15803d;

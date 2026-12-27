@@ -101,7 +101,7 @@ try {
   await assertFails(getDoc(doc(client, 'stripe_checkouts/attempt')));
   const require = createRequire(import.meta.url);
   const admin = require('firebase-admin');
-  const app = admin.initializeApp({ projectId: 'demo-trazai' });
+  const app = admin.initializeApp({ projectId: 'demo-trazai', storageBucket: 'demo-trazai.appspot.com' });
   const db = admin.firestore();
   try {
     const { settle, recordRefund } = require('./lib/payments/stripeCheckout.js');
@@ -265,6 +265,20 @@ try {
     await assert.rejects(processRequest(second.id, 'rejeitado'));
     assert.equal((await computePartnerWallet(db, 'storeOwner', 'restaurante', 'PT')).availableBalance, 5);
     assert.equal((await computePartnerWallet(db, 'storeOwner', 'restaurante', 'BR')).availableBalance, 50);
+    const paid = (await db.doc('payout_requests/' + second.id).get()).data();
+    assert.deepEqual(paid.orderShares, [{ orderId: 'walletPT', amount: 10 }]);
+    const attach = data => processPayoutRequest.run({ auth: adminAuth, data: {
+      action: 'attachReceipt', payoutId: second.id, base64: data,
+    } });
+    await assert.rejects(attach('bad'));
+    if (process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
+      const file = Buffer.from('%PDF-1.4\n% test fixture\n%%EOF').toString('base64');
+      await attach(file);
+      await assert.rejects(attach(file));
+      const read = uid => submit(uid, { action: 'readReceipt', payoutId: second.id });
+      assert.equal((await read('storeOwner')).base64, file);
+      await assert.rejects(read('driver'));
+    }
     const manual = await processPayoutRequest.run({ auth: adminAuth, data: {
       ...br, action: 'manual', recipientId: 'storeOwner', periodLabel: 'Teste', status: 'pendente',
     } });
@@ -276,6 +290,23 @@ try {
       ...br, action: 'manual', recipientId: 'storeOwner', periodLabel: 'Teste', status: 'pago',
     } }), error => error.code === 'already-exists');
     await assertFails(updateDoc(doc(verified, 'payouts/' + manual.id), { amount: 99 }));
+    const previous = (await db.doc('payouts/' + manual.id).get()).data();
+    await db.doc('payouts/dup').set(previous);
+    const correction = {
+      action: 'correctDuplicate', manual: true, payoutId: 'dup', keepId: manual.id,
+      keepManual: true, reason: 'Mesma transferência registrada duas vezes', confirmed: true,
+    };
+    const correct = data => processPayoutRequest.run({ auth: adminAuth, data });
+    await assert.rejects(correct({ ...correction, confirmed: false }));
+    await assert.rejects(correct({ ...correction, keepId: 'legacy' }));
+    await correct(correction);
+    await assert.rejects(correct(correction));
+    const fixed = (await db.doc('payouts/dup').get()).data();
+    assert.equal(fixed.status, 'duplicado');
+    assert.equal(fixed.correction.previousStatus, 'pago');
+    assert.equal(fixed.correction.keptPath, 'payouts/' + manual.id);
+    assert.equal((await computePartnerWallet(db, 'storeOwner', 'restaurante', 'BR')).availableBalance, 35);
+    assert.equal((await db.collection('admin_logs').where('targetId', '==', 'dup').get()).size, 1);
     await assertFails(deleteDoc(doc(verified, 'payouts/' + manual.id)));
 
     console.log('Regras, confirmação pendente, moeda, valor, ambiente, payout_requests e campos de usuário validados.');

@@ -1,6 +1,7 @@
 import * as admin from 'firebase-admin';
 import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { REGION, round2 } from '../config';
+import { attachReceipt, correctDuplicate, readReceipt } from './payoutReview';
 import { sendLocalizedPushToUser } from '../utils/fcm';
 
 const ADMIN_EMAILS = new Set(['admin@saborja.com', '582jeffersons@gmail.com']);
@@ -39,7 +40,7 @@ function orderEarnings(order: Data, role: Role): number {
 
 export async function computePartnerWallet(
   db: FirebaseFirestore.Firestore, uid: string, role: Role, countryCode: string,
-  tx?: Transaction,
+  tx?: Transaction, allocation?: { amount: number; shares: { orderId: string; amount: number }[] },
 ): Promise<WalletSummary> {
   const orderField = role === 'restaurante' ? 'restaurantOwnerId' : 'courierId';
   const read = (collection: string, key: string) => {
@@ -51,10 +52,17 @@ export async function computePartnerWallet(
   ]);
   let earnedCents = 0;
   let reservedCents = 0;
+  const eligible: { id: string; date: number; cents: number }[] = [];
+  const allocated = new Map<string, number>();
+  let legacyCents = 0;
   for (const doc of orders.docs) {
     const order = doc.data();
     if ((order.countryCode ?? 'BR') === countryCode) {
-      earnedCents += Math.round(orderEarnings(order, role) * 100);
+      const cents = Math.round(orderEarnings(order, role) * 100);
+      earnedCents += cents;
+      if (allocation && cents > 0) {
+        eligible.push({ id: doc.id, date: order.createdAt?.toMillis?.() ?? 0, cents });
+      }
     }
   }
   for (const doc of [...requests.docs, ...transfers.docs]) {
@@ -62,7 +70,30 @@ export async function computePartnerWallet(
     if ((payout.countryCode ?? 'BR') !== countryCode ||
         (payout.requesterRole ?? payout.recipientRole) !== role ||
         !['pendente', 'aprovado', 'pago'].includes(payout.status)) continue;
-    reservedCents += Math.round(Math.max(0, Number(payout.amount)) * 100);
+    const cents = Math.round(Math.max(0, Number(payout.amount)) * 100);
+    reservedCents += cents;
+    if (allocation && Array.isArray(payout.orderShares)) {
+      for (const share of payout.orderShares) {
+        allocated.set(share.orderId, (allocated.get(share.orderId) ?? 0) + Math.round(share.amount * 100));
+      }
+    } else {
+      legacyCents += cents;
+    }
+  }
+  if (allocation && earnedCents - reservedCents >= Math.round(allocation.amount * 100)) {
+    // Older transfers had no per-order breakdown. Consume their balance first.
+    let remaining = Math.round(allocation.amount * 100);
+    eligible.sort((a, b) => a.date - b.date || a.id.localeCompare(b.id));
+    for (const order of eligible) {
+      const free = Math.max(0, order.cents - (allocated.get(order.id) ?? 0));
+      const used = Math.min(free, legacyCents);
+      legacyCents -= used;
+      const share = Math.min(remaining, free - used);
+      if (share > 0) allocation.shares.push({ orderId: order.id, amount: share / 100 });
+      remaining -= share;
+      if (!remaining) break;
+    }
+    if (remaining > 0) throw new HttpsError('failed-precondition', 'Confira os pedidos da carteira.');
   }
   const isPt = countryCode === 'PT';
   return {
@@ -138,13 +169,16 @@ async function reserve(
         throw new HttpsError('already-exists', 'Repasse já registrado para este período.');
       }
     }
-    const wallet = await computePartnerWallet(db, uid, role, country, tx);
+    const allocation = { amount, shares: [] };
+    const wallet = await computePartnerWallet(db, uid, role, country, tx, allocation);
     if (amount > wallet.availableBalance) {
       throw new HttpsError('failed-precondition', 'Saldo insuficiente.', { reason: 'balance' });
     }
     const now = admin.firestore.FieldValue.serverTimestamp();
     const name = String(profile.name || 'Parceiro TrazAi').trim().slice(0, 120);
-    const common = { countryCode: country, amount, createdAt: now, updatedAt: now };
+    const common = {
+      countryCode: country, amount, createdAt: now, updatedAt: now, orderShares: allocation.shares,
+    };
     // Serialize reservations from both channels even when the payout queries are empty.
     tx.update(userRef, { updatedAt: now });
     if (actor) {
@@ -170,6 +204,7 @@ async function reserve(
 export const requestPayout = onCall(options, async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Login obrigatório.');
+  if (request.data?.action === 'readReceipt') return readReceipt(admin.firestore(), request.data, uid);
   return reserve(admin.firestore(), uid, request.data ?? {});
 });
 
@@ -188,6 +223,9 @@ export const processPayoutRequest = onCall(options, async request => {
   const db = admin.firestore();
   const actor = await requireAdmin(db, request);
   const input = request.data ?? {};
+  if (input.action === 'correctDuplicate') return correctDuplicate(db, input, request.auth!.uid, actor);
+  if (input.action === 'attachReceipt') return attachReceipt(db, input, request.auth!.uid, actor);
+  if (input.action === 'readReceipt') return readReceipt(db, input);
   if (input.action === 'manual') {
     const recipient = String(input.recipientId ?? '');
     if (!recipient || recipient.includes('/')) throw new HttpsError('invalid-argument', 'Parceiro inválido.');

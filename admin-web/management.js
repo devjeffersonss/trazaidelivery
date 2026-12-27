@@ -1216,19 +1216,152 @@ export function createManagementController({
       await processPayout(data);
       return true;
     } catch (error) {
-      const message = error.code === 'functions/already-exists'
-        ? 'Já existe um repasse com esse valor e período. Confira o histórico.'
-        : error.details?.reason === 'destination'
+      const errors = {
+        'functions/already-exists': 'Já existe um repasse com esse valor e período. Confira o histórico.',
+        'functions/failed-precondition': 'Confira o saldo disponível e o status do repasse.',
+        'functions/permission-denied': 'A conta precisa de permissão de administrador para processar o saque.',
+        'functions/unauthenticated': 'A sessão expirou. Entre novamente no painel.',
+        'functions/not-found': 'Solicitação não encontrada. Atualize a página.',
+      };
+      const message = error.details?.reason === 'destination'
         ? 'Confira o formato da chave PIX ou do IBAN.'
-        : error.code === 'functions/failed-precondition'
-          ? 'Confira o saldo disponível e o status do repasse.'
-          : 'Não foi possível registrar. Confira o histórico antes de tentar novamente.';
+        : errors[error.code] || 'Não foi possível registrar. Confira o histórico antes de tentar novamente.';
       showToast(message, 'error');
       return false;
     } finally {
       processing.delete(key);
     }
   }
+
+  const recordKey = record => (record.recipientId ? 'payouts/' : 'payout_requests/') + record.id;
+  const recordData = record => ({ payoutId: record.id, manual: Boolean(record.recipientId) });
+  const allTransfers = () => [...mgmtState.payouts, ...mgmtState.payoutRequests];
+  const describeTransfer = record => [
+    record.recipientName || record.requesterName, fmtAmount(record),
+    formatDate(record.createdAt), record.id.slice(-8),
+  ].join(' • ');
+
+  function duplicateCandidates(record) {
+    if (!['pendente', 'aprovado', 'pago'].includes(record.status) || record.duplicatesCorrected) return [];
+    return allTransfers().filter(other =>
+      recordKey(other) !== recordKey(record) &&
+      (other.recipientId || other.requesterUid) === (record.recipientId || record.requesterUid) &&
+      (other.recipientRole || other.requesterRole) === (record.recipientRole || record.requesterRole) &&
+      (other.countryCode || 'BR') === (record.countryCode || 'BR') &&
+      other.amount === record.amount &&
+      (!other.periodLabel || !record.periodLabel || other.periodLabel === record.periodLabel) &&
+      ['pendente', 'aprovado', 'pago'].includes(other.status) &&
+      (record.status !== 'pago' || other.status === 'pago'));
+  }
+
+  function reviewButton(record) {
+    const label = record.receipt ? 'Comprovante' : 'Conferir';
+    return `<button type="button" class="btn btn-outline btn-sm" data-review="${escapeHtml(recordKey(record))}">
+      ${gIcon('receipt_long')} ${label}</button>`;
+  }
+
+  const review = $('payout-review');
+  let selectedTransfer;
+  function openReview(record) {
+    selectedTransfer = record;
+    $('review-summary').textContent = describeTransfer(record);
+    $('review-status').textContent = '';
+    $('review-file').value = '';
+    $('review-receipt').hidden = record.status !== 'pago' || Boolean(record.receipt);
+    $('review-download').hidden = !record.receipt;
+    $('review-duplicate').reset();
+    const candidates = duplicateCandidates(record);
+    $('review-duplicate').hidden = !candidates.length;
+    $('review-keep').replaceChildren(new Option('Selecione o registro a manter', ''));
+    for (const candidate of candidates) {
+      $('review-keep').add(new Option(describeTransfer(candidate), recordKey(candidate)));
+    }
+    const correction = record.correction;
+    $('review-correction').textContent = correction
+      ? `Corrigido por ${correction.by} em ${formatDate(correction.at)}. Registro mantido ${correction.keptPath.slice(-8)}. ${correction.reason}`
+      : '';
+    const shares = record.orderShares ?? [];
+    $('review-orders').innerHTML = shares.length
+      ? '<strong>Pedidos que compõem o repasse</strong>' + shares.map(share =>
+          `<div class="list-row"><span>#${escapeHtml(share.orderId.slice(-8))}</span>
+          <strong>${formatPrice(share.amount, record.countryCode || 'BR')}</strong></div>`).join('')
+      : 'Registro anterior à vinculação de pedidos.';
+    if (!review.open) review.showModal();
+  }
+
+  $('review-close').addEventListener('click', () => review.close());
+  for (const id of ['payout-requests-table-body', 'payouts-table-body']) {
+    $(id).addEventListener('click', event => {
+      const button = event.target.closest('[data-review]');
+      if (!button) return;
+      const record = allTransfers().find(item => recordKey(item) === button.dataset.review);
+      if (record) openReview(record);
+    });
+  }
+
+  async function reviewAction(callback) {
+    if (review.inert) return;
+    review.inert = true;
+    $('review-status').textContent = 'Processando…';
+    try {
+      await callback(selectedTransfer);
+    } catch (error) {
+      $('review-status').textContent = error.code === 'functions/failed-precondition'
+        ? 'O registro mudou. Feche a janela e confira o histórico.'
+        : 'Não foi possível concluir. Confira o arquivo e o registro antes de tentar novamente.';
+    } finally {
+      review.inert = false;
+    }
+  }
+
+  $('review-upload').addEventListener('click', () => reviewAction(async record => {
+    const file = $('review-file').files[0];
+    if (!file || !file.size || file.size > 3 * 1024 * 1024 ||
+        !['image/png', 'image/jpeg', 'application/pdf'].includes(file.type)) {
+      $('review-status').textContent = 'Escolha um PDF, PNG ou JPG de até 3 MB.';
+      return;
+    }
+    const base64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    await processPayout({ action: 'attachReceipt', ...recordData(record), base64 });
+    review.close();
+    showToast('Comprovante anexado.', 'success');
+  }));
+
+  $('review-download').addEventListener('click', () => reviewAction(async record => {
+    const { data } = await processPayout({ action: 'readReceipt', ...recordData(record) });
+    const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' }[data.mimeType];
+    if (!extension) throw new Error('receipt-type');
+    const blob = new Blob([Uint8Array.from(atob(data.base64), c => c.charCodeAt(0))], { type: data.mimeType });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `comprovante-${record.id.slice(-8)}.${extension}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    $('review-status').textContent = '';
+  }));
+
+  $('review-duplicate').addEventListener('submit', event => {
+    event.preventDefault();
+    reviewAction(async record => {
+      const keep = duplicateCandidates(record).find(item => recordKey(item) === $('review-keep').value);
+      const reason = $('review-reason').value.trim();
+      if (!keep || !reason || !$('review-confirm').checked) {
+        $('review-status').textContent = 'Informe o motivo e confirme o registro a manter.';
+        return;
+      }
+      await processPayout({
+        action: 'correctDuplicate', ...recordData(record), keepId: keep.id,
+        keepManual: Boolean(keep.recipientId), confirmed: true, reason,
+      });
+      review.close();
+      showToast('Duplicidade corrigida e registrada na auditoria.', 'success');
+    });
+  });
 
   function renderPayoutRequests() {
     const tbody = $('payout-requests-table-body');
@@ -1242,7 +1375,7 @@ export function createManagementController({
     const statusBadgeClass = (st) => {
       if (st === 'pago') return 'status-aprovado';
       if (st === 'aprovado') return 'status-a_caminho';
-      if (st === 'rejeitado') return 'status-recusado';
+      if (st === 'rejeitado' || st === 'duplicado') return 'status-recusado';
       return 'status-pendente';
     };
 
@@ -1250,6 +1383,7 @@ export function createManagementController({
       if (st === 'pago') return 'Pago';
       if (st === 'aprovado') return 'Aprovado';
       if (st === 'rejeitado') return 'Recusado';
+      if (st === 'duplicado') return 'Duplicado';
       return 'Pendente';
     };
 
@@ -1271,6 +1405,8 @@ export function createManagementController({
         <td style="font-size:12px;color:#64748b;">${formatDate(req.createdAt)}</td>
         <td>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${reviewButton(req)}
+            ${duplicateCandidates(req).length ? '<span class="status-recusado">Possível duplicidade</span>' : ''}
             ${
               req.status === 'pendente'
                 ? `<button class="btn btn-outline btn-sm" data-req-action="aprovado" data-req-id="${escapeHtml(req.id)}" type="button">${gIcon('thumb_up')} Aprovar</button>`
@@ -1301,19 +1437,20 @@ export function createManagementController({
           if (reason === null) return;
           adminNote = reason.trim().slice(0, 240);
         }
+        if (nextStatus === 'pago' && !confirm(`Confirma que já transferiu ${fmtAmount(item)} ao parceiro?`)) return;
+        const buttons = btn.closest('tr').querySelectorAll('[data-req-action]');
+        buttons.forEach(button => { button.disabled = true; });
         try {
-          if (nextStatus === 'pago' && !confirm(`Confirma que já transferiu ${fmtAmount(item)} ao parceiro?`)) return;
           if (!await submitPayout(reqId, { payoutId: reqId, status: nextStatus, adminNote })) return;
+          showToast(`Saque atualizado para "${statusText(nextStatus)}"!`, 'success');
           await writeAuditLog({
             action: `Atualizou saque parceiro para ${nextStatus}`,
             targetType: 'saque',
             targetId: reqId,
             targetName: `${item.requesterName || 'Parceiro'} (${fmtAmount(item)})`,
           });
-          showToast(`Saque atualizado para "${statusText(nextStatus)}"!`, 'success');
-        } catch (err) {
-          console.error(err);
-          showToast('Erro ao atualizar solicitação de saque.', 'error');
+        } finally {
+          buttons.forEach(button => { button.disabled = false; });
         }
       });
     });
@@ -1389,11 +1526,12 @@ export function createManagementController({
           (x.recipientId || x.requesterUid) === p.id && (x.recipientRole || x.requesterRole) === p.accountType &&
           (x.countryCode || 'BR') === country);
         const paid = round2(records.filter(x => x.status === 'pago').reduce((s, x) => s + x.amount, 0));
-        const pending = round2(records.filter(x => ['pendente', 'aprovado'].includes(x.status))
+        const approved = round2(records.filter(x => x.status === 'aprovado').reduce((s, x) => s + x.amount, 0));
+        const pending = round2(records.filter(x => x.status === 'pendente')
           .reduce((s, x) => s + x.amount, 0));
-        const due = round2(earned - paid - pending);
-        return { partner: p, country, earned, paid, pending, due };
-      })).filter(it => it.earned || it.paid || it.pending || it.partner.countryCode === it.country);
+        const due = round2(earned - paid - pending - approved);
+        return { partner: p, country, earned, paid, pending, approved, due };
+      })).filter(it => it.earned || it.paid || it.pending || it.approved || it.partner.countryCode === it.country);
 
       if (items.length === 0) {
         balancesEl.innerHTML = '<div class="empty-state">Nenhum parceiro cadastrado.</div>';
@@ -1406,7 +1544,7 @@ export function createManagementController({
               <div class="list-row-title">${escapeHtml(it.partner.name || it.partner.email)}</div>
               <div class="list-row-meta">
                 ${it.partner.accountType === 'motoboy' ? 'Motoboy' : 'Estabelecimento'} •
-                ${it.country} • Ganho: ${formatPrice(it.earned, it.country)} • Pago: ${formatPrice(it.paid, it.country)} • Reservado: ${formatPrice(it.pending, it.country)}
+                ${it.country} • Ganho: ${formatPrice(it.earned, it.country)} • Pago: ${formatPrice(it.paid, it.country)} • Em análise: ${formatPrice(it.pending, it.country)} • Aprovado: ${formatPrice(it.approved, it.country)}
               </div>
             </div>
             ${it.due < 0
@@ -1452,19 +1590,18 @@ export function createManagementController({
         <td><strong>${escapeHtml(p.recipientName)}</strong></td>
         <td>${p.recipientRole === 'motoboy' ? 'Motoboy' : 'Estabelecimento'}</td>
         <td>${escapeHtml(p.periodLabel || '—')}
-          ${mgmtState.payouts.some(other => other.id !== p.id && other.recipientId === p.recipientId &&
-            other.periodLabel === p.periodLabel && other.amount === p.amount &&
-            (other.countryCode || 'BR') === (p.countryCode || 'BR'))
+          ${duplicateCandidates(p).length
             ? '<div class="status-recusado">Possível duplicidade</div>' : ''}
         </td>
         <td>${escapeHtml(p.countryCode || 'BR')} • ${escapeHtml(p.pixKey || '—')}</td>
         <td><strong>${fmtAmount(p)}</strong></td>
-        <td><span class="status-badge ${p.status === 'pago' ? 'status-aprovado' : 'status-pendente'}">${p.status === 'pago' ? 'Pago' : 'Pendente'}</span></td>
+        <td><span class="status-badge ${p.status === 'pago' ? 'status-aprovado' : p.status === 'duplicado' ? 'status-recusado' : 'status-pendente'}">${p.status === 'pago' ? 'Pago' : p.status === 'duplicado' ? 'Duplicado' : 'Pendente'}</span></td>
         <td>
+          ${reviewButton(p)}
           ${
-            p.status !== 'pago'
+            p.status === 'pendente'
               ? `<button class="btn btn-success btn-sm" data-mark-paid="${escapeHtml(p.id)}" type="button">${gIcon('check_circle')} Marcar Pago</button>`
-              : `<span style="font-size:12px;color:#16a34a;font-weight:700;">Quitado</span>`
+              : ''
           }
         </td>
       </tr>
