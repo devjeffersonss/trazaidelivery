@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:image/image.dart' as img;
+import 'package:app/widgets/app_image.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
@@ -1611,6 +1615,11 @@ class _FakeImagePickerService implements ImagePickerService {
   static const String samplePngDataUrl =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
+  @override
+  Future<String> importCatalogImage(String url, {required StorageUploadScope scope}) async {
+    return samplePngDataUrl;
+  }
+
   StorageUploadScope? lastScope;
   String? lastPrefix;
 
@@ -1701,6 +1710,44 @@ class _FakeNavigationService implements ExternalNavigationService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Catálogo preserva proporção e limita fotos e logotipos', () {
+    final vertical = img.encodeJpg(img.Image(width: 600, height: 1200));
+    final normalized = prepareCatalogImage(vertical, logo: false);
+    final product = img.decodeImage(normalized.bytes)!;
+    expect((product.width, product.height), (480, 960));
+    final logo = prepareCatalogImage(
+      img.encodePng(img.Image(width: 1024, height: 512, numChannels: 4)),
+      logo: true,
+    );
+    final decodedLogo = img.decodeImage(logo.bytes)!;
+    expect((decodedLogo.width, decodedLogo.height), (512, 256));
+    expect(decodedLogo.hasAlpha, isTrue);
+    expect(() => prepareCatalogImage(Uint8List(20), logo: false),
+        throwsA(isA<ImagePickFailure>()));
+    expect(() => prepareCatalogImage(Uint8List(8 * 1024 * 1024 + 1), logo: false),
+        throwsA(isA<ImagePickFailure>()));
+  });
+
+  testWidgets('Foto de catálogo cabe inteira em um cartão horizontal', (tester) async {
+    final bytes = img.encodePng(img.Image(width: 100, height: 200));
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: AppImage(
+          width: 350,
+          height: 142,
+          imageUrl: 'data:image/png;base64,${base64Encode(bytes)}',
+          fallback: const SizedBox.shrink(),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final rendered = tester.widget<RawImage>(find.byType(RawImage));
+    expect(rendered.fit, BoxFit.contain);
+    expect(tester.getSize(find.byType(AppImage)), const Size(350, 142));
+    expect(tester.takeException(), isNull);
+  });
+
   const links = MethodChannel('com.llfbandit.app_links/events');
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(links, (call) async => null);

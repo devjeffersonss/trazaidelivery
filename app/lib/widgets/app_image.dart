@@ -38,7 +38,7 @@ class AppImage extends StatelessWidget {
     required this.fallback,
     this.width,
     this.height,
-    this.fit = BoxFit.cover,
+    this.fit = BoxFit.contain,
     this.borderRadius,
     this.maxCacheDimension = 420,
   });
@@ -154,6 +154,7 @@ class AppAvatar extends StatelessWidget {
           color: backgroundColor,
           child: AppImage(
             imageUrl: photoUrl,
+            fit: BoxFit.cover,
             width: size,
             height: size,
             maxCacheDimension: 200,

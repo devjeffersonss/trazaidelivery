@@ -90,7 +90,7 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
         maxWidth: 512,
         maxHeight: 512,
         imageQuality: 80,
-        maxChars: 280000,
+        maxChars: catalogMaxChars,
         storageScope: StorageUploadScope.restaurantLogo,
         filePrefix: 'store_logo',
       );
@@ -100,7 +100,7 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.message),
+          content: Text(AppServices.i18n.t(e.message)),
           backgroundColor: const Color(0xFFC62828),
           behavior: SnackBarBehavior.floating,
         ),
@@ -116,8 +116,22 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
       title: 'Link da logo do estabelecimento',
       initialUrl: _logoUrl,
     );
-    if (!mounted || url == null) return;
-    setState(() => _logoUrl = url);
+    if (!mounted || url == null || _isPickingLogo || _isSaving) return;
+    setState(() => _isPickingLogo = true);
+    try {
+      final image = await AppServices.images.importCatalogImage(
+        url, scope: StorageUploadScope.restaurantLogo,
+      );
+      if (mounted) setState(() => _logoUrl = image);
+    } on ImagePickFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppServices.i18n.t(e.message))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingLogo = false);
+    }
   }
 
   Future<void> _fillAddressWithGps() async {
@@ -159,7 +173,7 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
   }
 
   Future<void> _save() async {
-    if (_isSaving || _isLocating) return;
+    if (_isSaving || _isLocating || _isPickingLogo) return;
     if (!_formKey.currentState!.validate()) {
       _shakeController.trigger();
       return;
@@ -400,6 +414,7 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
                                             )
                                           : AppImage(
                                               imageUrl: _logoUrl,
+                                              fit: BoxFit.contain,
                                               width: 78,
                                               height: 78,
                                               borderRadius:
@@ -465,7 +480,7 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
                                         if (_logoUrl != null &&
                                             _logoUrl!.trim().isNotEmpty)
                                           TextButton.icon(
-                                            onPressed: _isSaving
+                                            onPressed: _isSaving || _isPickingLogo
                                                 ? null
                                                 : () => setState(
                                                       () => _logoUrl = null,
@@ -1035,7 +1050,7 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
                         height: 50,
                         child: MotionPressScale(
                           child: FilledButton(
-                            onPressed: _isSaving ? null : _save,
+                            onPressed: _isSaving || _isPickingLogo ? null : _save,
                             style: FilledButton.styleFrom(
                               backgroundColor: AppPalette.crimson,
                               padding: const EdgeInsets.symmetric(

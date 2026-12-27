@@ -305,9 +305,9 @@ class _DishFormPageState extends State<DishFormPage> {
       final dataUrl = await AppServices.images.pickImageAsDataUrl(
         source: source,
         maxWidth: 960,
-        maxHeight: 720,
+        maxHeight: 960,
         imageQuality: 80,
-        maxChars: 360000,
+        maxChars: catalogMaxChars,
         storageScope: StorageUploadScope.dishPhoto,
         filePrefix: 'dish',
       );
@@ -317,7 +317,7 @@ class _DishFormPageState extends State<DishFormPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.message),
+          content: Text(AppServices.i18n.t(e.message)),
           backgroundColor: const Color(0xFFC62828),
           behavior: SnackBarBehavior.floating,
         ),
@@ -333,12 +333,26 @@ class _DishFormPageState extends State<DishFormPage> {
       title: 'Link da foto do produto',
       initialUrl: _imageUrl,
     );
-    if (!mounted || url == null) return;
-    setState(() => _imageUrl = url);
+    if (!mounted || url == null || _isPickingImage || _isSaving) return;
+    setState(() => _isPickingImage = true);
+    try {
+      final image = await AppServices.images.importCatalogImage(
+        url, scope: StorageUploadScope.dishPhoto,
+      );
+      if (mounted) setState(() => _imageUrl = image);
+    } on ImagePickFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppServices.i18n.t(e.message))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingImage = false);
+    }
   }
 
   Future<void> _save() async {
-    if (_isSaving) return;
+    if (_isSaving || _isPickingImage) return;
     if (!_formKey.currentState!.validate()) {
       _shakeController.trigger();
       return;
@@ -547,6 +561,7 @@ class _DishFormPageState extends State<DishFormPage> {
                                         )
                                       : AppImage(
                                           imageUrl: _imageUrl,
+                                          fit: BoxFit.contain,
                                           width: double.infinity,
                                           height: 164,
                                           borderRadius:
@@ -574,6 +589,11 @@ class _DishFormPageState extends State<DishFormPage> {
                                           ),
                                         ),
                                 ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                AppServices.i18n.t('catalog_image_hint'),
+                                style: TextStyle(color: muted, fontSize: 12),
                               ),
                               const SizedBox(height: 12),
                               Wrap(
@@ -615,7 +635,7 @@ class _DishFormPageState extends State<DishFormPage> {
                                   ),
                                   if (hasImage)
                                     TextButton.icon(
-                                      onPressed: _isSaving
+                                      onPressed: _isSaving || _isPickingImage
                                           ? null
                                           : () =>
                                               setState(() => _imageUrl = null),
@@ -1254,7 +1274,7 @@ class _DishFormPageState extends State<DishFormPage> {
                         height: 50,
                         child: MotionPressScale(
                           child: FilledButton(
-                            onPressed: _isSaving ? null : _save,
+                            onPressed: _isSaving || _isPickingImage ? null : _save,
                             style: FilledButton.styleFrom(
                               backgroundColor: AppPalette.crimson,
                               padding: const EdgeInsets.symmetric(

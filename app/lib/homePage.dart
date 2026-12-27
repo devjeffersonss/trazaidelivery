@@ -5597,12 +5597,13 @@ class _HomePageState extends State<HomePage> {
             fit: BoxFit.cover,
             excludeFromSemantics: true,
           )
-        : AppImage(
-            imageUrl: featured?.imageUrl,
-            maxCacheDimension: 900,
-            fallback: ColoredBox(
-              color: AppPalette.subtleSurfaceOf(context),
-              child: Center(
+        : ColoredBox(
+            color: AppPalette.subtleSurfaceOf(context),
+            child: AppImage(
+              imageUrl: featured?.imageUrl,
+              fit: BoxFit.contain,
+              maxCacheDimension: 900,
+              fallback: Center(
                 child: AppImage(
                   imageUrl: restaurant.logoUrl,
                   width: 82,
@@ -5645,6 +5646,7 @@ class _HomePageState extends State<HomePage> {
               width: double.infinity,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(15),
+                clipBehavior: Clip.antiAlias,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
