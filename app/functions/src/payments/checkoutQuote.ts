@@ -121,14 +121,20 @@ function validLatLng(lat: unknown, lng: unknown): boolean {
 }
 
 export async function calculateOrderDistanceKm(store: Data, input: Data): Promise<number> {
+  const storeHasCoords = validLatLng(store.latitude, store.longitude);
   const destProvided = input.destinationLat != null || input.destinationLng != null;
-  if (destProvided) {
-    requireValid(validLatLng(input.destinationLat, input.destinationLng), 'missing_location');
-  }
-  const hasAllCoords =
-    validLatLng(store.latitude, store.longitude) &&
-    validLatLng(input.destinationLat, input.destinationLng);
-  if (!hasAllCoords) {
+  const destHasCoords = validLatLng(input.destinationLat, input.destinationLng);
+  if (storeHasCoords) {
+    // Loja com GPS cadastrado exige coordenadas reais do destino para impedir
+    // pedidos fora do raio máximo (maxDeliveryKm) ou frete artificial de 2,5 km.
+    requireValid(destHasCoords, 'missing_location');
+  } else {
+    if (destProvided) {
+      requireValid(destHasCoords, 'missing_location');
+    }
+    logger.warn('checkoutQuote.missing_store_coordinates', {
+      restaurantName: String(store.name ?? ''),
+    });
     return parseDistanceKm(store.distance) ?? 2.5;
   }
 

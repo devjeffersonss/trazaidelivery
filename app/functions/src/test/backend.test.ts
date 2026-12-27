@@ -203,6 +203,13 @@ it('Checkout valida adicionais autoritativos, classifica erros do Stripe e faz f
   await assert.rejects(() =>
     calculateOrderDistanceKm(store, { destinationLat: Number.NaN, destinationLng: -46.6 }),
   );
+  // Loja com coordenadas cadastradas exige coordenadas válidas do cliente (impede bypass de frete/raio)
+  await assert.rejects(() =>
+    calculateOrderDistanceKm(
+      { ...store, latitude: -15.7939, longitude: -47.8828 },
+      { destinationLat: null, destinationLng: null },
+    ),
+  );
 });
 
 it('Stripe exige correspondência entre cobrança, pedido e evento em BRL e EUR', () => {
