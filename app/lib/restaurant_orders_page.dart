@@ -458,6 +458,193 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
     );
   }
 
+  Future<void> _openQuickStockSheet(String ownerId) async {
+    final stores = await AppServices.firestore
+        .streamOwnerRestaurants(ownerId)
+        .first;
+    final store = stores.isEmpty ? null : stores.first;
+    if (!mounted) return;
+    if (store == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Cadastre sua loja para gerenciar o estoque rápido.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    String query = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      backgroundColor: AppPalette.surfaceOf(context),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * 0.72,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.inventory_2_rounded,
+                          color: AppPalette.crimson,
+                          size: 22,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Estoque rápido • ${store.name}',
+                                style: TextStyle(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppPalette.inkOf(ctx),
+                                ),
+                              ),
+                              Text(
+                                'Pause ou reative itens esgotados em 1 toque sem sair do KDS.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppPalette.mutedOf(ctx),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      decoration: InputDecoration(
+                        hintText: 'Filtrar produto…',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        isDense: true,
+                        filled: true,
+                        fillColor: AppPalette.subtleSurfaceOf(ctx),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(
+                            color: AppPalette.borderOf(ctx),
+                          ),
+                        ),
+                      ),
+                      onChanged: (v) =>
+                          setSheetState(() => query = v.trim().toLowerCase()),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: StreamBuilder<List<DishModel>>(
+                        stream: AppServices.firestore.streamRestaurantDishes(
+                          store.id,
+                        ),
+                        builder: (context, snap) {
+                          final all = snap.data ?? const <DishModel>[];
+                          final filtered = query.isEmpty
+                              ? all
+                              : all
+                                    .where(
+                                      (d) => d.name.toLowerCase().contains(
+                                        query,
+                                      ),
+                                    )
+                                    .toList();
+                          if (snap.connectionState == ConnectionState.waiting &&
+                              all.isEmpty) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          if (filtered.isEmpty) {
+                            return Center(
+                              child: Text(
+                                'Nenhum produto encontrado.',
+                                style: TextStyle(
+                                  color: AppPalette.mutedOf(ctx),
+                                ),
+                              ),
+                            );
+                          }
+                          final pausedCount = all
+                              .where((d) => !d.available)
+                              .length;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${all.length} itens • $pausedCount pausado${pausedCount == 1 ? '' : 's'}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppPalette.mutedOf(ctx),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Expanded(
+                                child: ListView.separated(
+                                  itemCount: filtered.length,
+                                  separatorBuilder: (_, _) =>
+                                      const Divider(height: 1),
+                                  itemBuilder: (_, index) {
+                                    final dish = filtered[index];
+                                    return SwitchListTile(
+                                      key: Key('quick_stock_switch_${dish.id}'),
+                                      contentPadding: EdgeInsets.zero,
+                                      value: dish.available,
+                                      activeTrackColor: const Color(0xFF15803D),
+                                      title: Text(
+                                        dish.name,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: dish.available
+                                              ? AppPalette.inkOf(ctx)
+                                              : AppPalette.mutedOf(ctx),
+                                          decoration: dish.available
+                                              ? null
+                                              : TextDecoration.lineThrough,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        '${AppServices.region.formatPrice(dish.price)} • ${dish.available ? 'Disponível' : 'Pausado (esgotado)'}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: dish.available
+                                              ? AppPalette.mutedOf(ctx)
+                                              : AppPalette.crimsonTextOf(ctx),
+                                        ),
+                                      ),
+                                      onChanged: (next) async {
+                                        await AppServices.firestore
+                                            .setDishAvailability(dish.id, next);
+                                      },
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = AppServices.auth.currentUser;
@@ -478,6 +665,16 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
             ),
           ),
           actions: [
+            if (user != null)
+              IconButton(
+                key: const Key('kds_quick_stock_button'),
+                tooltip: 'Pausa rápida de estoque',
+                onPressed: () => _openQuickStockSheet(user.uid),
+                icon: const Icon(
+                  Icons.inventory_2_rounded,
+                  color: Colors.white,
+                ),
+              ),
             if (isWide) ...[
               TextButton.icon(
                 key: const Key('toggle_auto_print_button'),

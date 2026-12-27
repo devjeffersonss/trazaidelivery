@@ -958,6 +958,19 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
               : [courierPoint, destinationPoint])
         : const <LatLng>[];
 
+    final double? liveDistanceKm = destinationPoint == null
+        ? null
+        : (_liveRoute?.distanceKm ??
+              const Distance().as(
+                LengthUnit.Kilometer,
+                courierPoint,
+                destinationPoint,
+              ));
+    final isCourierArriving =
+        order.status == OrderStatus.onTheWay &&
+        liveDistanceKm != null &&
+        liveDistanceKm <= 0.30;
+
     return AppLiquidGlassSurface(
       key: const Key('live_motoboy_tracking_card'),
       borderRadius: 20,
@@ -965,6 +978,67 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (isCourierArriving) ...[
+            Container(
+              key: const Key('tracking_courier_arriving_banner'),
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: AppPalette.selectedChipOf(
+                  context,
+                  light: const Color(0xFFECFDF5),
+                  dark: const Color(0xFF064E3B),
+                ),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.55),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.notifications_active_rounded,
+                    color: Color(0xFF10B981),
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Seu entregador está chegando! (< 300 m)',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppPalette.selectedChipOf(
+                              context,
+                              light: const Color(0xFF065F46),
+                              dark: const Color(0xFFA7F3D0),
+                            ),
+                          ),
+                        ),
+                        if (order.hasDeliveryCode)
+                          Text(
+                            'Tenha o código ${order.deliveryCode} em mãos para receber.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppPalette.selectedChipOf(
+                                context,
+                                light: const Color(0xFF047857),
+                                dark: const Color(0xFF6EE7B7),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           Row(
             children: [
               CircleAvatar(

@@ -5,7 +5,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import Stripe from 'stripe';
 import { REGION } from '../config';
 import { stripeCurrency } from './paymentUtils';
-import { sendPushToUser } from '../utils/fcm';
+import { sendLocalizedPushToUser } from '../utils/fcm';
 
 const key = defineSecret('STRIPE_SECRET_KEY');
 const emulator = process.env.FUNCTIONS_EMULATOR === 'true';
@@ -58,11 +58,32 @@ export async function syncSubscriptionStateFromStripe(
   await db.collection('users').doc(uid).set(updatePayload, { merge: true });
 
   if (active && !sub.cancel_at_period_end) {
-    await sendPushToUser(uid, {
-      title: 'TrazAi Plus ativo!',
-      body: 'Seus benefícios de frete grátis e taxa zero já estão liberados.',
-      data: { type: 'plus_active' },
-    }).catch(() => {});
+    const cc = String(sub.metadata?.countryCode ?? 'BR').toUpperCase();
+    await sendLocalizedPushToUser(
+      uid,
+      (locale) => {
+        if (locale === 'en') {
+          return {
+            title: 'TrazAi Plus is active!',
+            body: 'Free delivery and zero platform fee are now unlocked on your account.',
+            data: { type: 'plus_active' },
+          };
+        }
+        if (locale === 'pt-PT') {
+          return {
+            title: 'TrazAi Plus ativo!',
+            body: 'As suas vantagens de entrega grátis e taxa zero já estão disponíveis.',
+            data: { type: 'plus_active' },
+          };
+        }
+        return {
+          title: 'TrazAi Plus ativo!',
+          body: 'Seus benefícios de frete grátis e taxa zero já estão liberados.',
+          data: { type: 'plus_active' },
+        };
+      },
+      cc,
+    ).catch(() => {});
   }
   return { uid, isPlusMember: active, status: sub.status };
 }

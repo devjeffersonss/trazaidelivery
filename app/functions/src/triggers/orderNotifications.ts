@@ -27,6 +27,51 @@ export interface OrderStatusPushContext {
   rejectionReason?: string;
 }
 
+export const ARRIVING_RADIUS_KM = 0.3;
+
+export function buildCourierArrivingNotification(
+  ctx: OrderStatusPushContext,
+  locale: PushLocale = 'pt-BR',
+): PushPayload {
+  const { orderId, shortCode } = ctx;
+  const deliveryCode = (ctx.deliveryCode || '').trim();
+  const courierName =
+    (ctx.courierName || '').trim() ||
+    (locale === 'en' ? 'Your courier' : locale === 'pt-PT' ? 'O seu estafeta' : 'Seu entregador');
+
+  if (locale === 'en') {
+    return {
+      title: `Courier arriving • #${shortCode}`,
+      body: deliveryCode
+        ? `${courierName} is less than 300 m away! Have code ${deliveryCode} ready.`
+        : `${courierName} is less than 300 m away!`,
+      channelId: 'trazai_orders',
+      tag: `order_arriving_${orderId}`,
+      data: { type: 'courier_arriving', orderId, deliveryCode },
+    };
+  }
+  if (locale === 'pt-PT') {
+    return {
+      title: `Estafeta a chegar • #${shortCode}`,
+      body: deliveryCode
+        ? `${courierName} está a menos de 300 m! Tenha o código ${deliveryCode} à mão.`
+        : `${courierName} está a menos de 300 m da sua morada!`,
+      channelId: 'trazai_orders',
+      tag: `order_arriving_${orderId}`,
+      data: { type: 'courier_arriving', orderId, deliveryCode },
+    };
+  }
+  return {
+    title: `Entregador chegando • #${shortCode}`,
+    body: deliveryCode
+      ? `${courierName} está a menos de 300 m! Tenha o código ${deliveryCode} em mãos.`
+      : `${courierName} está a menos de 300 m do seu endereço!`,
+    channelId: 'trazai_orders',
+    tag: `order_arriving_${orderId}`,
+    data: { type: 'courier_arriving', orderId, deliveryCode },
+  };
+}
+
 /**
  * Monta título e corpo localizados (`pt-BR`, `pt-PT`, `en`) para cada mudança de status
  * do pedido, incluindo o código seguro de 4 dígitos no aceite e na saída para entrega.
@@ -473,6 +518,55 @@ export const onOrderUpdated = onDocumentUpdated(
         }),
         cc,
       );
+      return;
+    }
+
+    // 3. Aviso automático "Entregador chegando" quando o GPS entra no raio de 300 m
+    if (
+      after.status === 'a_caminho' &&
+      after.arrivingNotified !== true &&
+      typeof after.courierLat === 'number' &&
+      typeof after.courierLng === 'number' &&
+      typeof after.destinationLat === 'number' &&
+      typeof after.destinationLng === 'number'
+    ) {
+      const distKm = haversineKm(
+        after.courierLat,
+        after.courierLng,
+        after.destinationLat,
+        after.destinationLng,
+      );
+      const customerId = String(after.customerId || '');
+      if (distKm <= ARRIVING_RADIUS_KM && customerId) {
+        const orderRef = admin.firestore().collection('orders').doc(orderId);
+        const claimed = await admin.firestore().runTransaction(async (tx) => {
+          const snap = await tx.get(orderRef);
+          const cur = snap.data();
+          if (!cur || cur.status !== 'a_caminho' || cur.arrivingNotified === true) {
+            return false;
+          }
+          tx.update(orderRef, { arrivingNotified: true });
+          return true;
+        }).catch(() => false);
+
+        if (claimed) {
+          await sendLocalizedPushToUser(
+            customerId,
+            (locale) =>
+              buildCourierArrivingNotification(
+                {
+                  orderId,
+                  shortCode: code,
+                  restaurantName,
+                  courierName: String(after.courierName || ''),
+                  deliveryCode: String(after.deliveryCode || ''),
+                },
+                locale,
+              ),
+            cc,
+          );
+        }
+      }
     }
   },
 );

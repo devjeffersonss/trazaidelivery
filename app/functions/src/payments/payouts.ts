@@ -263,8 +263,9 @@ export const processPayoutRequest = onCall(options, async request => {
       { status, adminNote: note, processedBy: actor, processedAt: now, updatedAt: now });
     return data;
   });
-  if (!manual) {
-    await sendLocalizedPushToUser(payout.requesterUid, locale => {
+  const targetUid = String(payout.requesterUid ?? payout.recipientId ?? '').trim();
+  if (targetUid) {
+    await sendLocalizedPushToUser(targetUid, locale => {
       const amount = new Intl.NumberFormat(locale, {
         style: 'currency', currency: payout.countryCode === 'PT' ? 'EUR' : 'BRL',
       }).format(payout.amount);

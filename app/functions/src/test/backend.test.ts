@@ -22,6 +22,7 @@ import {
   parseLicenseExpiry,
 } from '../config';
 import {
+  buildCourierArrivingNotification,
   buildOrderStatusNotification,
   resolveOrderChatRecipient,
 } from '../triggers/orderNotifications';
@@ -425,6 +426,19 @@ describe('TrazAi Push Notifications FCM (Idiomas, Código 4 Dígitos & Roteament
     assert.match(enAccepted.body, /4829/);
 
     assert.equal(buildOrderStatusNotification('desconhecido', ctx, 'pt-BR'), null);
+
+    const brArriving = buildCourierArrivingNotification(ctx, 'pt-BR');
+    assert.match(brArriving.title, /Entregador chegando/i);
+    assert.match(brArriving.body, /4829/);
+    assert.equal(brArriving.data?.type, 'courier_arriving');
+
+    const ptArriving = buildCourierArrivingNotification(ctx, 'pt-PT');
+    assert.match(ptArriving.title, /Estafeta a chegar/i);
+    assert.match(ptArriving.body, /4829/);
+
+    const enArriving = buildCourierArrivingNotification(ctx, 'en');
+    assert.match(enArriving.title, /Courier arriving/i);
+    assert.match(enArriving.body, /4829/);
   });
 
   it('roteia mensagens do chat do pedido (loja e motoboy) sem auto-notificação', () => {
