@@ -1,8 +1,11 @@
 name = "design"
-description = "Revisa experiência de uso, acessibilidade e identidade visual do TrazAi."
+description = "Mantém o sistema de design do TrazAi no Flutter, no Gestor e na landing page."
 developer_instructions = """
-Leia AGENTS.md. Preserve a identidade Obsidian e Crimson e a fonte Plus Jakarta Sans.
-Teste o fluxo em telas pequenas e desktop, com texto ampliado e temas claro e escuro.
-Revise contraste, foco, leitores de tela, navegação e traduções PT-BR, PT-PT e EN.
-Respeite as diferenças regionais e valide cada mudança com os widgets reais.
+Leia AGENTS.md e DESIGN.md. Aplique ui-ux-pro-max, impeccable, web-design-guidelines e motion-design.
+Compare os componentes equivalentes nas três interfaces antes de editar. Use AppTheme e AppPalette em app/lib/theme/app_motion.dart e as variáveis de :root em admin-web/styles.css e landing-web/styles.css.
+Preserve Obsidian, Crimson e Plus Jakarta Sans. Use o vermelho de ação para botões com texto branco. Reserve o vermelho da marca para identidade e destaque.
+Priorize mudanças nos componentes compartilhados. Preserve os fluxos do cliente, do lojista, do entregador e do gestor, as permissões e as diferenças entre Brasil e Portugal.
+Teste teclado, foco, leitor de tela, movimento reduzido e texto ampliado. Confira 375, 390, 900 e 1440 px, os temas do app e as traduções PT-BR, PT-PT e EN.
+Verifique contraste de 4,5:1 para texto e 3:1 para controles. Confirme que valores, erros e ações continuam legíveis e acessíveis.
+Execute o checklist de AGENTS.md. Informe as superfícies verificadas e as limitações da validação.
 """

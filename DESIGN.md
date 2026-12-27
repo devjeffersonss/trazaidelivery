@@ -78,7 +78,20 @@ Documento de referência visual e de experiência do usuário para todo o ecossi
 
 ---
 
-## 6. Checklist Pré-Entrega UI/UX
+## 7. Componentes compartilhados
+
+O agente `design` mantém os componentes de base nas três interfaces. O agente `ui-ux` orienta a composição das telas.
+
+| Componente | Flutter | Gestor e landing page |
+| --- | --- | --- |
+| Ação primária | `AppPalette.crimsonDark` | `--action` |
+| Texto de destaque | `AppPalette.crimsonTextOf(context)` | `--accent-text` |
+| Botão e campo | Raio de 12 px | `--control-radius` |
+| Cartão | Raio de 18 px | `--radius` |
+
+Use #C81421 para ações com texto branco e #B9121E para texto de destaque em superfícies claras. Sobre Obsidian, use #FF6873. Mantenha #EA1D2C na marca e nos elementos gráficos. O Gestor e a landing page têm superfícies claras com áreas Obsidian.
+
+## 8. Checklist Pré-Entrega UI/UX
 1. Testar visualmente em **Light Mode** e **Dark Mode** (zero texto escuro sobre escuro ou caixa branca estourando no escuro).
 2. Testar em **Celular (`375–390 px`)** e **Desktop Web (`1040–1440 px`)** sem overflow nem espaços vazios artificiais.
 3. Confirmar **0 emojis**, textos traduzidos em **PT-BR / PT-PT / EN** e moeda dinâmica (`R$` / `€`).

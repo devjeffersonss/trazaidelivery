@@ -1,17 +1,21 @@
 :root {
+  --action: #c81421;
+  --accent-text: #b9121e;
+  --control-radius: 12px;
+  --radius: 18px;
   --bg: #ffffff;
-  --stone: #f3f5fa;
+  --stone: #f4f5f9;
   --surface: #ffffff;
   --charcoal: #0f1117;
   --charcoal-2: #1b2030;
   --ink: #14171f;
   --muted: #4e5565;
   --subtle: #4b5262;
-  --line: #dfe3ee;
+  --line: #e5e7ef;
   --line-strong: #c8cfdf;
   --brand: #ea1d2c;
-  --brand-hover: #c81421;
-  --brand-text: #b9121e;
+  --brand-hover: var(--accent-text);
+  --brand-text: var(--accent-text);
   --green: #15803d;
   --green-bright: #16a34a;
   --amber: #b45309;
@@ -315,6 +319,7 @@ img {
 }
 
 .country-btn {
+  min-height: 44px;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -354,6 +359,7 @@ img {
    BUTTONS
    ============================================================ */
 .btn {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -362,7 +368,7 @@ img {
   font-weight: 700;
   font-size: 14px;
   text-decoration: none;
-  border-radius: 11px;
+  border-radius: var(--control-radius);
   border: 1px solid transparent;
   padding: 11px 18px;
   cursor: pointer;
@@ -389,13 +395,13 @@ img {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #ea1d2c 0%, #c81421 100%);
+  background: var(--action);
   color: #fff;
   box-shadow: 0 8px 20px -6px rgba(234, 29, 44, 0.45);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #f12736 0%, #b9111d 100%);
+  background: var(--accent-text);
   box-shadow: 0 12px 26px -6px rgba(234, 29, 44, 0.56);
   transform: translateY(-1px);
 }
@@ -753,6 +759,7 @@ img {
 }
 
 .role-tab {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -766,6 +773,10 @@ img {
   border-radius: 11px;
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-snappy), border-color var(--dur-fast) var(--ease-snappy), color var(--dur-fast) var(--ease-snappy), box-shadow var(--dur-fast) var(--ease-snappy);
+}
+
+.role-tab .dyn-couriers {
+  text-transform: capitalize;
 }
 
 .role-tab:hover {
@@ -846,7 +857,7 @@ img {
   backdrop-filter: var(--lg-blur);
   -webkit-backdrop-filter: var(--lg-blur);
   border: 1px solid rgba(255, 255, 255, 0.88);
-  border-radius: 20px;
+  border-radius: var(--radius);
   padding: 22px;
   box-shadow: var(--lg-rim-light), var(--shadow-md);
 }
@@ -1131,7 +1142,7 @@ img {
 .kt-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .kt-btn.accept { background: var(--green); }
 .kt-btn.accept:hover:not(:disabled) { background: #166534; }
-.kt-btn.dispatch { background: var(--brand); }
+.kt-btn.dispatch { background: var(--action); }
 .kt-btn.dispatch:hover:not(:disabled) { background: var(--brand-hover); }
 .kt-btn.done { background: var(--charcoal); }
 .kt-btn.done:hover:not(:disabled) { background: var(--charcoal-2); }
@@ -1517,6 +1528,21 @@ img {
 }
 
 @media (max-width: 640px) {
+  .nav-inner,
+  .nav-actions {
+    gap: 6px;
+  }
+  .nav-inner .brand-wordmark {
+    height: clamp(18px, 6vw, 26px);
+  }
+  .nav-actions .btn-sm,
+  .country-btn {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .nav-actions .btn-sm {
+    white-space: nowrap;
+  }
   .hero {
     padding: 32px 0 48px;
   }
@@ -1531,6 +1557,15 @@ img {
   }
   .nav-link-btn {
     display: none;
+  }
+}
+
+@media (max-width: 365px) {
+  .nav-inner {
+    height: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-block: 8px;
   }
 }
 

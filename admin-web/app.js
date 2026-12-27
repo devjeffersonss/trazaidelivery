@@ -861,6 +861,33 @@ function startSubscriptions() {
   mgmt.subscribeAll(state.unsubscribers);
 }
 
+const mobileMenu = window.matchMedia('(max-width: 820px)');
+const menuToggle = $('btn-toggle-menu');
+
+function setMenuOpen(open) {
+  const sidebar = $('sidebar');
+  const visible = open && mobileMenu.matches;
+  sidebar.classList.toggle('open', visible);
+  sidebar.inert = mobileMenu.matches && !visible;
+  document.querySelector('.main-area').inert = visible;
+  $('menu-backdrop').hidden = !visible;
+  menuToggle.setAttribute('aria-expanded', String(visible));
+  if (visible) sidebar.querySelector('.nav-item.active')?.focus();
+}
+
+function closeMenu() {
+  setMenuOpen(false);
+  menuToggle.focus();
+}
+
+setMenuOpen(false);
+mobileMenu.addEventListener('change', () => setMenuOpen(false));
+menuToggle.addEventListener('click', () => setMenuOpen(true));
+$('menu-backdrop').addEventListener('click', closeMenu);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && $('sidebar').classList.contains('open')) closeMenu();
+});
+
 onAuthStateChanged(auth, (user) => {
   initGsapDefaults();
   state.user = user;
@@ -879,6 +906,7 @@ onAuthStateChanged(auth, (user) => {
     });
   } else {
     clearSubscriptions();
+    setMenuOpen(false);
     state.animatedOnce = false;
     $('app-view').classList.add('hidden');
     $('auth-view').classList.remove('hidden');
@@ -915,7 +943,10 @@ function navigateTo(section) {
   state.currentSection = section;
   sessionStorage.setItem('trazai-section', section);
   document.querySelectorAll('.nav-item').forEach((item) => {
-    item.classList.toggle('active', item.dataset.section === section);
+    const current = item.dataset.section === section;
+    item.classList.toggle('active', current);
+    if (current) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
   });
   document.querySelectorAll('.page-section').forEach((sec) => {
     sec.classList.toggle('active', sec.id === `section-${section}`);
@@ -923,7 +954,11 @@ function navigateTo(section) {
   const [title, sub] = sectionMeta[section] || ['Gestão', ''];
   $('page-title').textContent = title;
   $('page-subtitle').textContent = sub;
-  $('sidebar').classList.remove('open');
+  const fromMenu = $('sidebar').classList.contains('open');
+  setMenuOpen(false);
+  document.querySelector('.content-scroll').scrollTop = 0;
+  window.scrollTo(0, 0);
+  if (fromMenu) $('page-title').focus({ preventScroll: true });
   if (section === 'dashboard') {
     requestAnimationFrame(ensureDashboardScene);
   }
@@ -939,10 +974,6 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
 
 document.querySelectorAll('[data-goto]').forEach((btn) => {
   btn.addEventListener('click', () => navigateTo(btn.dataset.goto));
-});
-
-$('btn-toggle-menu').addEventListener('click', () => {
-  $('sidebar').classList.toggle('open');
 });
 
 function bindFilterPills(containerId, key, renderFn) {

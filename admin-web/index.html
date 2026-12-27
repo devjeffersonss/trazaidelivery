@@ -145,7 +145,7 @@
   <!-- MAIN ADMIN SHELL -->
   <div id="app-view" class="app-shell hidden">
     <!-- SIDEBAR -->
-    <aside id="sidebar" class="sidebar">
+    <aside id="sidebar" class="sidebar" aria-label="Navegação do Gestor">
       <div class="sidebar-header">
         <img src="./assets/TrazAi-icone.png" alt="TrazAi" class="brand-logo-img small" />
         <div>
@@ -154,8 +154,8 @@
         </div>
       </div>
 
-      <nav class="sidebar-nav">
-        <button class="nav-item active" data-section="dashboard">
+      <nav class="sidebar-nav" aria-label="Seções do painel">
+        <button class="nav-item active" data-section="dashboard" aria-current="page">
           <span class="material-symbols-rounded nav-icon">dashboard</span>
           <span>Dashboard</span>
         </button>
@@ -245,15 +245,17 @@
       </div>
     </aside>
 
+    <div id="menu-backdrop" hidden></div>
+
     <!-- CONTENT -->
     <main class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="btn-toggle-menu" class="menu-toggle" type="button" aria-label="Menu">
+          <button id="btn-toggle-menu" class="menu-toggle" type="button" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">
             <span class="material-symbols-rounded">menu</span>
           </button>
           <div>
-            <h2 id="page-title">Dashboard</h2>
+            <h2 id="page-title" tabindex="-1">Dashboard</h2>
             <p id="page-subtitle">Painel executivo em tempo real da operação TrazAi</p>
           </div>
         </div>
@@ -336,7 +338,7 @@
                 <span class="kpi-label">Receita Líquida TrazAi</span>
                 <span class="dash-kpi-icon kpi-ic-green"><span class="material-symbols-rounded">payments</span></span>
               </div>
-              <div id="kpi-platform-revenue" class="kpi-value" style="color:#16a34a;">R$ 0,00</div>
+              <div id="kpi-platform-revenue" class="kpi-value" style="color:var(--green);">R$ 0,00</div>
               <div id="kpi-orders-sub" class="kpi-sub">0 pedidos • Margem 0%</div>
             </div>
 
@@ -574,21 +576,23 @@
             />
           </div>
           <div class="panel table-panel">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Estabelecimento</th>
-                  <th>Motoboy</th>
-                  <th>Pagamento</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th>Intervenção</th>
-                </tr>
-              </thead>
-              <tbody id="orders-table-body"></tbody>
-            </table>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Pedidos">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Pedido</th>
+                    <th>Cliente</th>
+                    <th>Estabelecimento</th>
+                    <th>Motoboy</th>
+                    <th>Pagamento</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Intervenção</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-table-body"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -625,22 +629,24 @@
           </div>
 
           <div class="panel table-panel">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Pedido</th>
-                  <th>Distância</th>
-                  <th>Total Cliente</th>
-                  <th>Repasse Loja</th>
-                  <th>Repasse Motoboy</th>
-                  <th>Taxa Cliente</th>
-                  <th>Taxa Loja</th>
-                  <th>Taxa Motoboy</th>
-                  <th>Ganho Plataforma</th>
-                </tr>
-              </thead>
-              <tbody id="finance-table-body"></tbody>
-            </table>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Ganhos da plataforma">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Pedido</th>
+                    <th>Distância</th>
+                    <th>Total Cliente</th>
+                    <th>Repasse Loja</th>
+                    <th>Repasse Motoboy</th>
+                    <th>Taxa Cliente</th>
+                    <th>Taxa Loja</th>
+                    <th>Taxa Motoboy</th>
+                    <th>Ganho Plataforma</th>
+                  </tr>
+                </thead>
+                <tbody id="finance-table-body"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -768,20 +774,22 @@
                 Exportar Saques CSV
               </button>
             </div>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Parceiro</th>
-                  <th>Perfil</th>
-                  <th>País / Destino</th>
-                  <th>Valor</th>
-                  <th>Status</th>
-                  <th>Data</th>
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody id="payout-requests-table-body"></tbody>
-            </table>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Solicitações de saque">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Parceiro</th>
+                    <th>Perfil</th>
+                    <th>País / Destino</th>
+                    <th>Valor</th>
+                    <th>Status</th>
+                    <th>Data</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="payout-requests-table-body"></tbody>
+              </table>
+            </div>
           </div>
 
           <div class="dashboard-grid" style="margin-bottom:18px;">
@@ -862,20 +870,22 @@
                 <p>Marque repasses pendentes como pagos após efetuar o PIX</p>
               </div>
             </div>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Parceiro</th>
-                  <th>Função</th>
-                  <th>Período</th>
-                  <th>País / Destino</th>
-                  <th>Valor</th>
-                  <th>Status</th>
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody id="payouts-table-body"></tbody>
-            </table>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Histórico de repasses">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Parceiro</th>
+                    <th>Função</th>
+                    <th>Período</th>
+                    <th>País / Destino</th>
+                    <th>Valor</th>
+                    <th>Status</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="payouts-table-body"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 

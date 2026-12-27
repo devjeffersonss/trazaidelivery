@@ -79,11 +79,15 @@ let activeRegion = 'BR';
 
 const REGION_CFG = {
   BR: {
+    courier: 'motoboy',
+    dispatch: 'despacho de motoboy avulso',
     tag: 'Brasil • Operação ativa',
     currencyLabel: 'todo o Brasil',
     payBadge: 'Pago via PIX',
   },
   PT: {
+    courier: 'estafeta',
+    dispatch: 'pedido de estafeta para uma entrega',
     tag: 'Portugal • Operação ativa',
     currencyLabel: 'todo Portugal',
     payBadge: 'Pago via MB WAY',
@@ -94,9 +98,19 @@ function setRegion(code) {
   activeRegion = code === 'PT' ? 'PT' : 'BR';
   document.querySelectorAll('.country-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.region === activeRegion);
+    b.setAttribute('aria-pressed', String(b.dataset.region === activeRegion));
   });
 
   const cfg = REGION_CFG[activeRegion];
+  document.querySelectorAll('.dyn-courier').forEach((el) => {
+    el.textContent = cfg.courier;
+  });
+  document.querySelectorAll('.dyn-couriers').forEach((el) => {
+    el.textContent = cfg.courier + 's';
+  });
+  document.querySelectorAll('.dyn-dispatch').forEach((el) => {
+    el.textContent = cfg.dispatch;
+  });
   document.querySelectorAll('.dyn-currency-label').forEach((el) => {
     el.textContent = cfg.currencyLabel;
   });

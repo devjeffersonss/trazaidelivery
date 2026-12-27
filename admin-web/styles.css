@@ -1,9 +1,12 @@
 :root {
+  --action: #c81421;
+  --accent-text: #b9121e;
+  --control-radius: 12px;
   --red: #ea1d2c;
-  --red-dark: #c81421;
+  --red-dark: var(--action);
   --red-soft: #fff0f1;
   --brand: #ea1d2c;
-  --brand-dark: #c81421;
+  --brand-dark: var(--action);
   --obsidian: #0f1117;
   --obsidian-soft: #181c26;
   --obsidian-elevated: #1b2030;
@@ -655,7 +658,7 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 }
 
 .auth-brand h1 span {
-  color: var(--red);
+  color: var(--accent-text);
 }
 
 .auth-brand p {
@@ -675,6 +678,7 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 }
 
 .auth-tab {
+  min-height: 44px;
   border: 0;
   background: transparent;
   padding: 10px 12px;
@@ -713,8 +717,9 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 .form-group textarea,
 .search-input {
   width: 100%;
+  min-height: 44px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--control-radius);
   padding: 11px 14px;
   font-size: 14px;
   font-family: inherit;
@@ -761,15 +766,16 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 
 /* BUTTONS */
 .btn {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--control-radius);
   padding: 10px 16px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   font-family: inherit;
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-snappy), border-color var(--dur-fast) var(--ease-snappy), color var(--dur-fast) var(--ease-snappy), box-shadow var(--dur-fast) var(--ease-snappy), opacity var(--dur-fast) var(--ease-snappy), transform 120ms var(--ease-snappy);
@@ -790,17 +796,16 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 
 .btn-sm {
   padding: 7px 12px;
-  font-size: 12px;
-  border-radius: 10px;
+  font-size: 13px;
 }
 
 .btn-primary {
-  background: var(--red);
+  background: var(--action);
   color: #fff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--red-dark);
+  background: var(--accent-text);
 }
 
 .btn-success {
@@ -947,6 +952,7 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 }
 
 .nav-item {
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -954,7 +960,7 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   background: transparent;
   color: #cbd5e1;
   padding: 9px 12px;
-  border-radius: 11px;
+  border-radius: var(--control-radius);
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
@@ -1181,8 +1187,9 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   border: 1px solid var(--border);
   background: #fff;
   border-radius: 10px;
-  width: 38px;
-  height: 38px;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
   font-size: 18px;
   cursor: pointer;
 }
@@ -1193,7 +1200,8 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 }
 
 .topbar p {
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.4;
   color: var(--muted);
   margin-top: 2px;
 }
@@ -1363,19 +1371,28 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
 }
 
+.panel-header > div {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .panel-header h3 {
   font-size: 16px;
+  line-height: 1.3;
   font-weight: 700;
 }
 
 .panel-header p {
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--muted);
   margin-top: 2px;
 }
@@ -1432,6 +1449,7 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 }
 
 .pill {
+  min-height: 44px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: #373c49;
@@ -1449,9 +1467,9 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 }
 
 .pill.active {
-  background: var(--red);
+  background: var(--action);
   color: #fff;
-  border-color: var(--red);
+  border-color: var(--action);
 }
 
 .search-input {
@@ -1742,8 +1760,17 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 /* TABLE */
 .table-panel {
   padding: 0;
+  overflow: hidden;
+}
+
+.table-scroll {
+  overscroll-behavior-x: contain;
   overflow-x: auto;
   max-width: 100%;
+}
+
+.table-scroll:focus-visible {
+  outline-offset: -2px;
 }
 
 .data-table {
@@ -1755,7 +1782,7 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 .data-table th {
   text-align: left;
   padding: 14px 16px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1963,6 +1990,18 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   .sidebar.open {
     left: 0;
   }
+  #menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    background: rgb(15 17 23 / 55%);
+  }
+  .hero-ops-banner {
+    padding: 20px;
+  }
+  .hero-ops-3d {
+    display: none;
+  }
   .topbar {
     padding: 14px 16px;
   }
@@ -1977,6 +2016,61 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   }
 }
 
+
+@media (max-width: 1080px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .topbar-left, .topbar-right {
+    width: 100%;
+  }
+  .topbar h2 {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 680px) {
+  .topbar {
+    padding: 10px 16px;
+  }
+  .topbar h2 {
+    font-size: 18px;
+  }
+  .topbar p {
+    display: none;
+  }
+  .topbar-right {
+    justify-content: space-between;
+  }
+  .region-select {
+    max-width: 100%;
+    flex: 1;
+    min-width: 0;
+  }
+  .live-chip {
+    padding-inline: 9px;
+  }
+  .panel-header > .btn {
+    width: 100%;
+  }
+  .panel:not(.table-panel) {
+    padding: 16px;
+  }
+  .filter-pills {
+    width: 100%;
+  }
+  .filter-pills .pill {
+    padding-inline: 10px;
+    flex: 1 0 auto;
+  }
+  .hero-ops-actions {
+    flex-wrap: wrap;
+  }
+  .hero-ops-eyebrow {
+    display: none;
+  }
+}
 
 /* Tarifas e operação */
 .tariff-bar {
@@ -2012,6 +2106,7 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 }
 @media (max-width: 600px) {
   .tariff-bar .btn { flex: 1; }
+  .tariff-bar { position: static; }
   .tariff-bar { padding: 10px; gap: 8px; }
 }
 
@@ -2029,13 +2124,22 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 .mgmt-form textarea {
   width: 100%;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--control-radius);
   border: 1px solid var(--border);
   background: #fafafa;
   font-family: inherit;
   font-size: 13.5px;
   color: var(--text);
   transition: border-color var(--dur-fast) var(--ease-snappy), box-shadow var(--dur-fast) var(--ease-snappy), background-color var(--dur-fast) var(--ease-snappy);
+}
+
+.mgmt-form :is(select, textarea, input:not([type="checkbox"], [type="radio"])) {
+  min-height: 44px;
+}
+
+.mgmt-form input:is([type="checkbox"], [type="radio"]) {
+  width: auto;
+  accent-color: var(--action);
 }
 
 .mgmt-form select:focus,
@@ -2619,7 +2723,7 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 }
 
 .region-select {
-  height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--border);
