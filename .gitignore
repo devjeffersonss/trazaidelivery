@@ -33,4 +33,5 @@ app/linux/flutter/ephemeral/
 app/macos/Flutter/ephemeral/
 app/ios/Flutter/ephemeral/
 app/android/.gradle/
+app/android/build/
 app/android/local.properties

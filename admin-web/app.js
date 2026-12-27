@@ -767,7 +767,7 @@ function startSubscriptions() {
       await signOut(auth);
       setAuthError(
         unverified
-          ? 'O e-mail desta conta ainda não está verificado no Firebase Auth. Use "Entrar com Google" com 582jeffersons@gmail.com (já verificado) e, se desejar usar admin@saborja.com, adicione o UID em Equipe & Comunicados.'
+          ? 'Verifique o e-mail da sua conta ou entre com uma conta Google autorizada.'
           : 'Esta conta não tem permissão de administrador. Confirme o e-mail da conta autorizada ou solicite acesso à equipe.',
       );
     }

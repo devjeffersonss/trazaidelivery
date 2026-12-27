@@ -24,6 +24,7 @@
   "hosting": {
     "site": "saborja-delivery-582",
     "public": "build/web",
+    "predeploy": ["node scripts/stage-admin.cjs"],
     "ignore": ["**/.*", "**/*.map", "**/node_modules/**"],
     "headers": [
       {"source": "**/*.html", "headers": [{"key": "Cache-Control", "value": "no-cache"}]},
