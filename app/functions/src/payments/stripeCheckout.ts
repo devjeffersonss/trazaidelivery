@@ -386,6 +386,17 @@ export const stripeCheckout = onCall(options, async request => {
     return { cards: methods.data.filter(pm => pm.card && pm.customer === customer)
       .map(pm => ({ id: pm.id, brand: pm.card!.brand, last4: pm.card!.last4 })) };
   }
+  if (input?.action === 'wallet_detach') {
+    const cardId = typeof input?.cardId === 'string' ? input.cardId.trim() : '';
+    requireValid(/^pm_[a-zA-Z0-9]+$/.test(cardId), 'wallet_unavailable');
+    const api = stripe();
+    const customer = await customerForUser(admin.firestore(), api, uid, false);
+    requireValid(customer, 'wallet_unavailable');
+    const pm = await api.paymentMethods.retrieve(cardId);
+    requireValid(pm.type === 'card' && pm.customer === customer, 'wallet_unavailable');
+    await api.paymentMethods.detach(pm.id);
+    return { detached: true, id: pm.id };
+  }
   requireValid(typeof input?.attempt === 'string' && /^[a-f0-9]{32}$/.test(input.attempt));
   const id = createHash('sha256').update(uid + ':' + input.attempt).digest('hex');
   const db = admin.firestore();

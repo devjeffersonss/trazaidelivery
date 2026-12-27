@@ -79,6 +79,27 @@ class _CheckoutPageState extends State<CheckoutPage> {
     }
   }
 
+  Future<void> _removeCard(Map<String, dynamic> card) async {
+    final cardId = card['id'] as String?;
+    if (cardId == null || cardId.isEmpty) return;
+    final res = await AppServices.backend.stripeCheckout({
+      'action': 'wallet_detach',
+      'cardId': cardId,
+    });
+    if (!mounted) return;
+    if (res?['detached'] == true) {
+      setState(() {
+        _cards = _cards.where((c) => c['id'] != cardId).toList();
+        if (_selectedCard?['id'] == cardId) {
+          _selectedCard = null;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppServices.i18n.t('wallet_removed'))),
+      );
+    }
+  }
+
   String? _couponCode;
   CouponModel? _selectedCoupon;
   List<CouponModel> _availableCoupons = const [];
@@ -795,10 +816,25 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             selected: _selectedCard == card,
                             leading: const Icon(Icons.credit_card_rounded),
                             title: Text(_cardLabel(card)),
-                            trailing: Icon(
-                              _selectedCard == card
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_off,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  key: ValueKey('remove_card_${card['id']}'),
+                                  tooltip: i18n.t('wallet_remove'),
+                                  icon: Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 20,
+                                    color: AppPalette.mutedOf(context),
+                                  ),
+                                  onPressed: () => _removeCard(card),
+                                ),
+                                Icon(
+                                  _selectedCard == card
+                                      ? Icons.radio_button_checked
+                                      : Icons.radio_button_off,
+                                ),
+                              ],
                             ),
                             onTap: () => setState(() {
                               _selectedCard = _selectedCard == card

@@ -1,0 +1,48 @@
+name: TrazAi CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-and-web:
+    name: Cloud Functions & Web JS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: app/functions/package-lock.json
+      - name: Check Admin Web & Service Worker JS syntax
+        run: |
+          node --check admin-web/app.js
+          node --check admin-web/management.js
+          node --check app/web/trazai_stripe.js
+          node --check app/web/firebase-messaging-sw.js
+          node --check app/scripts/stage-admin.cjs
+      - name: Install, Build & Test Cloud Functions
+        working-directory: app/functions
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+  flutter-app:
+    name: Flutter Analyze & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Flutter Pub Get, Analyze & Test
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test

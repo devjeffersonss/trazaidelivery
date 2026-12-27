@@ -9,6 +9,7 @@ import 'services/app_services.dart';
 import 'services/firestore_service.dart';
 import 'services/region_service.dart';
 import 'theme/app_motion.dart';
+import 'widgets/liquid_glass_ui.dart';
 
 class StoreInsightsPage extends StatefulWidget {
   const StoreInsightsPage({super.key, required this.store});
@@ -201,14 +202,21 @@ class _StoreInsightsPageState extends State<StoreInsightsPage> {
     }
   }
 
-  Widget section(String title, List<Widget> children) => Card(
-    color: AppPalette.surfaceOf(context),
-    child: Padding(
+  Widget section(String title, List<Widget> children) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: AppLiquidGlassSurface(
+      borderRadius: 20,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: AppPalette.inkOf(context),
+            ),
+          ),
           const SizedBox(height: 10),
           ...children,
         ],
@@ -218,7 +226,8 @@ class _StoreInsightsPageState extends State<StoreInsightsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.store.name)),
+    backgroundColor: AppPalette.canvasOf(context),
+    appBar: AppLiquidGlassAppBar(title: Text(widget.store.name)),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 850),
