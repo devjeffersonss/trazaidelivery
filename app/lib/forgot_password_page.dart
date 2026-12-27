@@ -107,11 +107,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         body: Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              colors: [
-                Color(0xFF0F1117),
-                Color(0xFF151925),
-                Color(0xFF241018),
-              ],
+              colors: [Color(0xFF0F1117), Color(0xFF151925), Color(0xFF241018)],
               stops: [0.0, 0.58, 1.0],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -170,7 +166,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
     final borderColor = AppPalette.borderOf(context);
-    final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentColor = AppPalette.crimsonTextOf(context);
 
     return Form(
       key: _formKey,
@@ -212,11 +208,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           Text(
             'Digite o e-mail cadastrado na sua conta TrazAi e enviaremos instruções para redefinir sua senha.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              color: mutedColor,
-              height: 1.45,
-            ),
+            style: TextStyle(fontSize: 14, color: mutedColor, height: 1.45),
           ),
           const SizedBox(height: 24),
           TextFormField(
@@ -225,10 +217,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             onFieldSubmitted: (_) => _handleReset(),
-            style: TextStyle(
-              color: inkColor,
-              fontWeight: FontWeight.w500,
-            ),
+            style: TextStyle(color: inkColor, fontWeight: FontWeight.w500),
             decoration: InputDecoration(
               labelText: 'E-mail cadastrado',
               hintText: 'seuemail@exemplo.com',
@@ -245,26 +234,26 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 vertical: 16,
               ),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppTheme.controlRadius),
                 borderSide: BorderSide(color: borderColor),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppTheme.controlRadius),
                 borderSide: BorderSide(color: borderColor),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppTheme.controlRadius),
                 borderSide: const BorderSide(
                   color: AppPalette.crimson,
                   width: 1.6,
                 ),
               ),
               errorBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppTheme.controlRadius),
                 borderSide: const BorderSide(color: Color(0xFFDC2626)),
               ),
               focusedErrorBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppTheme.controlRadius),
                 borderSide: const BorderSide(
                   color: Color(0xFFDC2626),
                   width: 1.6,
@@ -289,10 +278,10 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
               child: FilledButton(
                 onPressed: _isLoading ? null : _handleReset,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppPalette.crimson,
+                  backgroundColor: AppPalette.crimsonDark,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppTheme.controlRadius),
                   ),
                 ),
                 child: _isLoading
@@ -317,9 +306,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           const SizedBox(height: 12),
           TextButton(
             onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
-            style: TextButton.styleFrom(
-              foregroundColor: mutedColor,
-            ),
+            style: TextButton.styleFrom(foregroundColor: mutedColor),
             child: const Text(
               'Voltar para o login',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -335,7 +322,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
     final emeraldFg = isDark ? const Color(0xFF4ADE80) : AppPalette.emerald;
-    final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentColor = AppPalette.crimsonTextOf(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -379,11 +366,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         Text(
           'Enviamos um link de recuperação para:\n${_emailController.text.trim()}',
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 14,
-            color: mutedColor,
-            height: 1.45,
-          ),
+          style: TextStyle(fontSize: 14, color: mutedColor, height: 1.45),
         ),
         const SizedBox(height: 24),
         MotionPressScale(
@@ -392,18 +375,15 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             child: FilledButton(
               onPressed: () => Navigator.of(context).pop(),
               style: FilledButton.styleFrom(
-                backgroundColor: AppPalette.crimson,
+                backgroundColor: AppPalette.crimsonDark,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppTheme.controlRadius),
                 ),
               ),
               child: const Text(
                 'Voltar para o login',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
             ),
           ),
@@ -411,9 +391,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         const SizedBox(height: 12),
         TextButton(
           onPressed: _isLoading ? null : _handleResend,
-          style: TextButton.styleFrom(
-            foregroundColor: accentColor,
-          ),
+          style: TextButton.styleFrom(foregroundColor: accentColor),
           child: Text(
             _isLoading ? 'Reenviando...' : 'Não recebeu? Reenviar e-mail',
             style: const TextStyle(fontWeight: FontWeight.w700),

@@ -141,7 +141,9 @@ class _AddressPickerState extends State<AddressPicker> {
       minLeadingWidth: 22,
       leading: Icon(
         _nicknameIcon(address, selected),
-        color: selected ? AppPalette.crimson : AppPalette.muted,
+        color: selected
+            ? AppPalette.crimsonTextOf(context)
+            : AppPalette.mutedOf(context),
       ),
       title: Row(
         children: [
@@ -151,8 +153,8 @@ class _AddressPickerState extends State<AddressPicker> {
               margin: const EdgeInsets.only(right: 6),
               decoration: BoxDecoration(
                 color: selected
-                    ? AppPalette.crimsonSoft
-                    : const Color(0xFFF1F5F9),
+                    ? AppPalette.selectedChipOf(context)
+                    : AppPalette.subtleSurfaceOf(context),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -160,7 +162,9 @@ class _AddressPickerState extends State<AddressPicker> {
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
-                  color: selected ? AppPalette.crimson : AppPalette.ink,
+                  color: selected
+                      ? AppPalette.crimsonTextOf(context)
+                      : AppPalette.inkOf(context),
                 ),
               ),
             ),
@@ -191,10 +195,10 @@ class _AddressPickerState extends State<AddressPicker> {
               'Portaria: ${address.deliveryInstructions}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF0369A1),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
         ],
@@ -245,7 +249,7 @@ class _AddressPickerState extends State<AddressPicker> {
             ),
             const SizedBox(height: 16),
             Material(
-              color: AppPalette.crimsonSoft,
+              color: AppPalette.selectedChipOf(context),
               borderRadius: BorderRadius.circular(16),
               child: ListTile(
                 key: const Key('use_current_location'),
@@ -263,8 +267,8 @@ class _AddressPickerState extends State<AddressPicker> {
                       ),
                 title: Text(
                   _busy ? 'A localizar…' : 'Usar minha localização atual',
-                  style: const TextStyle(
-                    color: AppPalette.crimsonDark,
+                  style: TextStyle(
+                    color: AppPalette.crimsonTextOf(context),
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
                   ),
@@ -277,7 +281,7 @@ class _AddressPickerState extends State<AddressPicker> {
               const SizedBox(height: 12),
               Text(
                 error.message,
-                style: const TextStyle(color: AppPalette.crimsonDark),
+                style: TextStyle(color: AppPalette.crimsonTextOf(context)),
               ),
               if (error.canOpenAppSettings || error.canOpenLocationSettings)
                 TextButton(

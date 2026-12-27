@@ -262,13 +262,13 @@ class _AddressEditorState extends State<AddressEditor> {
           'Precisão do GPS de cerca de ${widget.accuracy!.round()} m',
           style: TextStyle(
             color: widget.accuracy! > 50
-                ? AppPalette.crimsonDark
-                : AppPalette.muted,
+                ? AppPalette.crimsonTextOf(context)
+                : AppPalette.mutedOf(context),
           ),
         ),
-      const Text(
+      Text(
         'Toque no mapa para ajustar o ponto de entrega.',
-        style: TextStyle(fontSize: 13, color: AppPalette.muted),
+        style: TextStyle(fontSize: 13, color: AppPalette.mutedOf(context)),
       ),
       const SizedBox(height: 18),
     ],
@@ -410,7 +410,7 @@ class _AddressEditorState extends State<AddressEditor> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
                     _error!,
-                    style: const TextStyle(color: AppPalette.crimsonDark),
+                    style: TextStyle(color: AppPalette.crimsonTextOf(context)),
                   ),
                 ),
               FilledButton(

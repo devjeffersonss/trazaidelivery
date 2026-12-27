@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_motion.dart';
+
 final LinkedHashMap<String, Uint8List> _decodedBytesCache =
     LinkedHashMap<String, Uint8List>();
 const int _maxCachedImages = 60;
@@ -51,7 +53,7 @@ class AppImage extends StatelessWidget {
   final BorderRadius? borderRadius;
   final int maxCacheDimension;
 
-  int? _computeCacheSize(double? logicalSize, double dpr) {
+  int _computeCacheSize(double? logicalSize, double dpr) {
     if (logicalSize == null || !logicalSize.isFinite || logicalSize <= 0) {
       return maxCacheDimension;
     }
@@ -63,56 +65,42 @@ class AppImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final trimmed = imageUrl?.trim() ?? '';
     final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0);
-    final hasValidHeight = height != null && height!.isFinite && height! > 0;
-    final hasValidWidth = width != null && width!.isFinite && width! > 0;
-    final cacheW =
-        !hasValidHeight && hasValidWidth ? _computeCacheSize(width, dpr) : null;
-    final cacheH =
-        hasValidHeight ? _computeCacheSize(height, dpr) : null;
-
-    Widget content;
-
-    if (trimmed.isEmpty) {
-      content = fallback;
-    } else if (trimmed.startsWith('data:image/')) {
-      final bytes = _decodeDataUrl(trimmed);
-      if (bytes == null) {
-        content = fallback;
-      } else {
-        content = Image.memory(
-          bytes,
-          width: width,
-          height: height,
-          cacheWidth: cacheW,
-          cacheHeight: cacheH,
-          fit: fit,
-          filterQuality: FilterQuality.medium,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => fallback,
-        );
-      }
-    } else if (trimmed.startsWith('https://') ||
-        trimmed.startsWith('http://')) {
-      content = Image.network(
-        trimmed,
-        width: width,
-        height: height,
-        cacheWidth: kIsWeb ? null : cacheW,
-        cacheHeight: kIsWeb ? null : cacheH,
-        fit: fit,
-        filterQuality: FilterQuality.medium,
-        webHtmlElementStrategy: kIsWeb
-            ? WebHtmlElementStrategy.fallback
-            : WebHtmlElementStrategy.never,
-        errorBuilder: (_, _, _) => fallback,
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          return fallback;
-        },
-      );
-    } else {
-      content = fallback;
-    }
+    final isNetwork =
+        trimmed.startsWith('https://') || trimmed.startsWith('http://');
+    final bytes = _decodeDataUrl(trimmed);
+    final ImageProvider? source = bytes != null
+        ? MemoryImage(bytes)
+        : isNetwork
+        ? NetworkImage(
+            trimmed,
+            webHtmlElementStrategy: kIsWeb
+                ? WebHtmlElementStrategy.fallback
+                : WebHtmlElementStrategy.never,
+          )
+        : null;
+    final provider = source == null || (kIsWeb && isNetwork)
+        ? source
+        : ResizeImage(
+            source,
+            width: _computeCacheSize(width, dpr),
+            height: _computeCacheSize(height, dpr),
+            policy: ResizeImagePolicy.fit,
+          );
+    final content = provider == null
+        ? fallback
+        : Image(
+            image: provider,
+            width: width,
+            height: height,
+            fit: fit,
+            filterQuality: FilterQuality.medium,
+            gaplessPlayback: !isNetwork,
+            errorBuilder: (_, _, _) => fallback,
+            loadingBuilder: isNetwork
+                ? (context, child, progress) =>
+                      progress == null ? child : fallback
+                : null,
+          );
 
     return SizedBox(
       width: width,
@@ -124,6 +112,69 @@ class AppImage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Frames a complete catalog photo, leaving the space required by its controls.
+class CatalogPhoto extends StatelessWidget {
+  const CatalogPhoto({
+    super.key,
+    required this.imageUrl,
+    required this.fallback,
+    this.insets = const EdgeInsets.all(6),
+    this.maxCacheDimension = 960,
+  });
+
+  final String? imageUrl;
+  final Widget fallback;
+  final EdgeInsets insets;
+  final int maxCacheDimension;
+
+  static double storeHeight(double width) => (width / 2).clamp(128.0, 192.0);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: insets,
+    child: LayoutBuilder(
+      builder: (context, bounds) => AppImage(
+        imageUrl: imageUrl,
+        width: bounds.maxWidth,
+        height: bounds.maxHeight,
+        fit: BoxFit.contain,
+        maxCacheDimension: maxCacheDimension,
+        fallback: fallback,
+      ),
+    ),
+  );
+}
+
+class ProductPhoto extends StatelessWidget {
+  const ProductPhoto({
+    super.key,
+    required this.imageUrl,
+    required this.accentColor,
+    required this.fallback,
+  });
+
+  final String? imageUrl;
+  final Color accentColor;
+  final Widget fallback;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) => Container(
+      height: (bounds.maxWidth * .75).clamp(180.0, 280.0),
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: imageUrl?.trim().isNotEmpty == true
+            ? Colors.white
+            : accentColor.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppPalette.borderOf(context)),
+      ),
+      child: CatalogPhoto(imageUrl: imageUrl, fallback: fallback),
+    ),
+  );
 }
 
 class AppAvatar extends StatelessWidget {
@@ -159,11 +210,7 @@ class AppAvatar extends StatelessWidget {
             height: size,
             maxCacheDimension: 200,
             fallback: Center(
-              child: Icon(
-                fallbackIcon,
-                size: radius * 1.05,
-                color: iconColor,
-              ),
+              child: Icon(fallbackIcon, size: radius * 1.05, color: iconColor),
             ),
           ),
         ),
@@ -179,18 +226,12 @@ Future<String?> showImageUrlInputDialog(
 }) {
   return showDialog<String>(
     context: context,
-    builder: (_) => _ImageUrlDialog(
-      title: title,
-      initialUrl: initialUrl,
-    ),
+    builder: (_) => _ImageUrlDialog(title: title, initialUrl: initialUrl),
   );
 }
 
 class _ImageUrlDialog extends StatefulWidget {
-  const _ImageUrlDialog({
-    required this.title,
-    this.initialUrl,
-  });
+  const _ImageUrlDialog({required this.title, this.initialUrl});
 
   final String title;
   final String? initialUrl;
@@ -208,9 +249,9 @@ class _ImageUrlDialogState extends State<_ImageUrlDialog> {
     super.initState();
     final initial = widget.initialUrl;
     _controller = TextEditingController(
-      text: (initial != null &&
-              (initial.startsWith('http://') ||
-                  initial.startsWith('https://')))
+      text:
+          (initial != null &&
+              (initial.startsWith('http://') || initial.startsWith('https://')))
           ? initial
           : '',
     );

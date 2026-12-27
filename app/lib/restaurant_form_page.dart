@@ -388,15 +388,18 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
                                     maxTilt: 0.08,
                                     borderRadius: 18,
                                     child: Container(
-                                      width: 78,
-                                      height: 78,
+                                      width: 82,
+                                      height: 82,
                                       clipBehavior: Clip.antiAlias,
                                       decoration: BoxDecoration(
-                                        color: AppCategories.styleFor(
-                                          _selectedCategory,
-                                        ).accentColor.withValues(
-                                              alpha: isDark ? 0.18 : 0.14,
-                                            ),
+                                        color:
+                                            _logoUrl?.trim().isNotEmpty == true
+                                            ? AppPalette.surfaceOf(context)
+                                            : AppCategories.styleFor(
+                                                _selectedCategory,
+                                              ).accentColor.withValues(
+                                                alpha: isDark ? 0.18 : 0.14,
+                                              ),
                                         borderRadius: BorderRadius.circular(18),
                                         border: Border.all(color: border),
                                       ),
@@ -407,18 +410,14 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
                                                 height: 24,
                                                 child:
                                                     CircularProgressIndicator(
-                                                  strokeWidth: 2.5,
-                                                  color: AppPalette.crimson,
-                                                ),
+                                                      strokeWidth: 2.5,
+                                                      color: AppPalette.crimson,
+                                                    ),
                                               ),
                                             )
-                                          : AppImage(
+                                          : CatalogPhoto(
                                               imageUrl: _logoUrl,
-                                              fit: BoxFit.contain,
-                                              width: 78,
-                                              height: 78,
-                                              borderRadius:
-                                                  BorderRadius.circular(17),
+                                              maxCacheDimension: 180,
                                               fallback: Icon(
                                                 AppCategories.styleFor(
                                                   _selectedCategory,
@@ -498,6 +497,11 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
                                     ),
                                   ),
                                 ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                AppServices.i18n.t('catalog_logo_hint'),
+                                style: TextStyle(color: muted, fontSize: 12),
                               ),
                               const SizedBox(height: 18),
                               TextFormField(
@@ -1052,7 +1056,7 @@ class _RestaurantFormPageState extends State<RestaurantFormPage> {
                           child: FilledButton(
                             onPressed: _isSaving || _isPickingLogo ? null : _save,
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppPalette.crimson,
+                              backgroundColor: AppPalette.crimsonDark,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 28,
                               ),

@@ -618,11 +618,10 @@ class _NewSupportTicketSheetState extends State<_NewSupportTicketSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final isDark = AppPalette.isDark(context);
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
     final borderColor = AppPalette.borderOf(context);
-    final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentColor = AppPalette.crimsonTextOf(context);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, bottomInset + 20),
@@ -723,7 +722,7 @@ class _NewSupportTicketSheetState extends State<_NewSupportTicketSheet> {
                     key: const Key('submit_support_ticket_button'),
                     onPressed: _submit,
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppPalette.crimson,
+                      backgroundColor: AppPalette.crimsonDark,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -799,7 +798,7 @@ class _SupportTicketChatPageState extends State<SupportTicketChatPage> {
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
     final borderColor = AppPalette.borderOf(context);
-    final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentColor = AppPalette.crimsonTextOf(context);
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
@@ -987,7 +986,7 @@ class _SupportTicketChatPageState extends State<SupportTicketChatPage> {
                             child: IconButton.filled(
                               onPressed: _isSending ? null : _send,
                               style: IconButton.styleFrom(
-                                backgroundColor: AppPalette.crimson,
+                                backgroundColor: AppPalette.crimsonDark,
                                 foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),

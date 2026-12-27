@@ -635,8 +635,19 @@ class _HomePageState extends State<HomePage> {
     }).toList();
   }
 
-  List<DishModel> get _flashDealDishes =>
-      _filteredDishes.where((d) => d.hasPromo || d.isFlashDeal).toList();
+  ({List<DishModel> highlights, List<DishModel> deals}) get _homeDishSections {
+    final highlights = <DishModel>[];
+    final deals = <DishModel>[];
+    final searching = _searchQuery.trim().isNotEmpty;
+    for (final dish in _filteredDishes) {
+      if (!searching && (dish.hasPromo || dish.isFlashDeal)) {
+        deals.add(dish);
+      } else {
+        highlights.add(dish);
+      }
+    }
+    return (highlights: highlights, deals: deals);
+  }
 
   double _distanceTo(RestaurantModel restaurant) =>
       DeliveryPricingService.calculateDistanceKm(
@@ -1070,9 +1081,9 @@ class _HomePageState extends State<HomePage> {
                         color: AppPalette.crimson,
                       ),
                     ),
-                    title: const Text(
+                    title: Text(
                       'Remover foto atual',
-                      style: TextStyle(color: AppPalette.crimson),
+                      style: TextStyle(color: AppPalette.crimsonTextOf(context)),
                     ),
                     onTap: () => Navigator.of(sheetContext).pop('remove'),
                   ),
@@ -1385,7 +1396,7 @@ class _HomePageState extends State<HomePage> {
                                         ),
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
-                                    color: AppPalette.hairline.withValues(
+                                    color: AppPalette.borderOf(context).withValues(
                                       alpha: 0.7,
                                     ),
                                   ),
@@ -1425,9 +1436,9 @@ class _HomePageState extends State<HomePage> {
                                         dish.description,
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
-                                          color: AppPalette.muted,
+                                          color: AppPalette.mutedOf(context),
                                           height: 1.3,
                                         ),
                                       ),
@@ -1437,10 +1448,10 @@ class _HomePageState extends State<HomePage> {
                                       children: [
                                         Text(
                                           _formatPrice(dish.price),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontWeight: FontWeight.w800,
                                             fontSize: 15,
-                                            color: AppPalette.crimson,
+                                            color: AppPalette.crimsonTextOf(context),
                                             letterSpacing: -0.2,
                                           ),
                                         ),
@@ -1462,7 +1473,7 @@ class _HomePageState extends State<HomePage> {
                                               vertical: 2,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: const Color(0xFFEA580C),
+                                              color: const Color(0xFFB45309),
                                               borderRadius:
                                                   BorderRadius.circular(6),
                                             ),
@@ -1488,7 +1499,7 @@ class _HomePageState extends State<HomePage> {
                                   _addToCart(dish);
                                 },
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: AppPalette.crimson,
+                                  backgroundColor: AppPalette.crimsonDark,
                                   minimumSize: const Size(44, 38),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 14,
@@ -2262,7 +2273,7 @@ class _HomePageState extends State<HomePage> {
                         key: const Key('desktop_cart_button'),
                         onPressed: _openCartSheet,
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppPalette.crimson,
+                          backgroundColor: AppPalette.crimsonDark,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 15,
@@ -2390,7 +2401,7 @@ class _HomePageState extends State<HomePage> {
   );
 
   Widget _buildDesktopHomeContent(double screenWidth) {
-    final dishes = _filteredDishes;
+    final (highlights: dishes, :deals) = _homeDishSections;
     final restaurants = _filteredRestaurants;
     final i18n = AppServices.i18n;
     final containerWidth = screenWidth.clamp(900.0, 1360.0) - 56;
@@ -2588,7 +2599,7 @@ class _HomePageState extends State<HomePage> {
                 ],
 
                 // 4. Ofertas de Hoje (aberto no canvas, sem caixa laranja pesada)
-                if (_flashDealDishes.isNotEmpty) ...[
+                if (deals.isNotEmpty) ...[
                   const SizedBox(height: 30),
                   Row(
                     key: const Key('home_flash_deals_section'),
@@ -2620,7 +2631,7 @@ class _HomePageState extends State<HomePage> {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          '${_flashDealDishes.length} ${i18n.t('deals_count_suffix')}',
+                          '${deals.length} ${i18n.t('deals_count_suffix')}',
                           style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
@@ -2634,25 +2645,24 @@ class _HomePageState extends State<HomePage> {
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _flashDealDishes.length,
+                    itemCount: deals.length,
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: _flashDealDishes.length <= 2
+                      crossAxisCount: deals.length <= 2
                           ? 2
                           : maxDishCols,
                       crossAxisSpacing: 16,
                       mainAxisSpacing: 16,
-                      mainAxisExtent: _flashDealDishes.length <= 2 ? 116 : 244,
+                      mainAxisExtent: deals.length <= 2 ? 116 : 244,
                     ),
                     itemBuilder: (context, index) =>
-                        _flashDealDishes.length <= 2
+                        deals.length <= 2
                         ? _buildDesktopWideDishCard(
-                            _flashDealDishes[index],
+                            deals[index],
                             index: index,
                           )
                         : _buildDishCard(
-                            _flashDealDishes[index],
+                            deals[index],
                             index: index,
-                            isDesktop: true,
                           ),
                   ),
                 ],
@@ -2695,7 +2705,7 @@ class _HomePageState extends State<HomePage> {
                           });
                         },
                         style: TextButton.styleFrom(
-                          foregroundColor: AppPalette.crimson,
+                          foregroundColor: AppPalette.crimsonTextOf(context),
                         ),
                         child: Text(
                           _selectedCategory == 'Todos'
@@ -2725,7 +2735,6 @@ class _HomePageState extends State<HomePage> {
                         : _buildDishCard(
                             dishes[index],
                             index: index,
-                            isDesktop: true,
                           ),
                   ),
                 ],
@@ -2993,7 +3002,7 @@ class _HomePageState extends State<HomePage> {
                 );
               },
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppPalette.crimson,
+                foregroundColor: AppPalette.crimsonTextOf(context),
                 side: BorderSide(
                   color: AppPalette.crimson.withValues(alpha: 0.4),
                 ),
@@ -3225,7 +3234,7 @@ class _HomePageState extends State<HomePage> {
                                       vertical: 7,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppPalette.crimson,
+                                      color: AppPalette.crimsonDark,
                                       borderRadius: BorderRadius.circular(11),
                                       boxShadow: [
                                         BoxShadow(
@@ -3476,8 +3485,8 @@ class _HomePageState extends State<HomePage> {
                       );
                     },
                     style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppPalette.crimson,
+                      backgroundColor: AppPalette.surfaceOf(context),
+                      foregroundColor: AppPalette.crimsonTextOf(context),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
                         vertical: 12,
@@ -3574,14 +3583,14 @@ class _HomePageState extends State<HomePage> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppPalette.surfaceOf(context),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   AppServices.i18n.t('motoboy_banner_cta'),
-                  style: const TextStyle(
-                    color: AppPalette.crimson,
+                  style: TextStyle(
+                    color: AppPalette.crimsonTextOf(context),
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                   ),
@@ -3709,7 +3718,7 @@ class _HomePageState extends State<HomePage> {
   String tCategory(String name) => AppServices.i18n.categoryLabel(name);
 
   Widget _buildHomeContent() {
-    final dishes = _filteredDishes;
+    final (highlights: dishes, :deals) = _homeDishSections;
     final restaurants = _filteredRestaurants;
     final t = AppServices.i18n.t;
     final searching = _searchQuery.trim().isNotEmpty;
@@ -3789,12 +3798,12 @@ class _HomePageState extends State<HomePage> {
           SliverToBoxAdapter(child: _buildSectionTitle(title: t('highlights'))),
           SliverToBoxAdapter(child: _buildFeaturedDishesList(dishes)),
         ],
-        if (!searching && _flashDealDishes.isNotEmpty) ...[
+        if (deals.isNotEmpty) ...[
           SliverToBoxAdapter(
             key: const Key('home_flash_deals_section'),
             child: _buildSectionTitle(title: t('flash_deals')),
           ),
-          SliverToBoxAdapter(child: _buildFeaturedDishesList(_flashDealDishes)),
+          SliverToBoxAdapter(child: _buildFeaturedDishesList(deals)),
         ],
         if (!searching) ...[
           SliverToBoxAdapter(child: _buildPromoBanner()),
@@ -3892,7 +3901,7 @@ class _HomePageState extends State<HomePage> {
                   icon: Badge(
                     isLabelVisible: _totalCartItems > 0,
                     label: Text('$_totalCartItems'),
-                    backgroundColor: AppPalette.crimson,
+                    backgroundColor: AppPalette.crimsonDark,
                     child: const Icon(Icons.shopping_bag_outlined),
                   ),
                 ),
@@ -4415,7 +4424,6 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildQuickReorderStrip({required bool isDesktop}) {
-    final isDark = AppPalette.isDark(context);
     final surface = AppPalette.surfaceOf(context);
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
@@ -4430,7 +4438,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             Icon(
               Icons.replay_rounded,
-              color: isDark ? const Color(0xFFFF6873) : AppPalette.crimson,
+              color: AppPalette.crimsonTextOf(context),
               size: 19,
             ),
             const SizedBox(width: 8),
@@ -4609,8 +4617,6 @@ class _HomePageState extends State<HomePage> {
             final extraPerUnit = flatExtra + groupsExtra;
             final effectiveUnitPrice = dish.price + extraPerUnit;
             final lineTotal = effectiveUnitPrice * quantity;
-            final hasImage =
-                dish.imageUrl != null && dish.imageUrl!.trim().isNotEmpty;
             return AppLiquidGlassSheet(
               borderRadius: 28,
               child: SafeArea(
@@ -4620,189 +4626,79 @@ class _HomePageState extends State<HomePage> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Container(
-                        height: 220,
-                        width: double.infinity,
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          color: hasImage
-                              ? Colors.white
-                              : dish.accentColor.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(
-                            color: AppPalette.hairline.withValues(alpha: 0.85),
-                          ),
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                18,
-                                20,
-                                22,
-                              ),
-                              child: AppImage(
-                                imageUrl: dish.imageUrl,
-                                width: double.infinity,
-                                height: 180,
-                                fit: BoxFit.contain,
-                                maxCacheDimension: 460,
-                                borderRadius: BorderRadius.circular(14),
-                                fallback: Center(
-                                  child: Container(
-                                    width: 88,
-                                    height: 88,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(26),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: dish.accentColor.withValues(
-                                            alpha: 0.14,
-                                          ),
-                                          blurRadius: 16,
-                                          offset: const Offset(0, 6),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Icon(
-                                      dish.icon,
-                                      size: 46,
-                                      color: dish.accentColor,
-                                    ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 12,
+                              runSpacing: 6,
+                              children: [
+                                Text(
+                                  tCategory(dish.category),
+                                  style: TextStyle(
+                                    color: AppPalette.inkOf(context),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                              ),
-                            ),
-                            Positioned(
-                              top: 10,
-                              left: 10,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.94),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: AppPalette.hairline,
+                                Text(
+                                  dish.prepTime,
+                                  style: TextStyle(
+                                    color: AppPalette.mutedOf(context),
+                                    fontSize: 13,
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.06,
-                                      ),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
                                 ),
-                                child: Row(
+                                Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     const Icon(
                                       Icons.star_rounded,
-                                      size: 15,
                                       color: Color(0xFFFFA000),
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      dish.rating.toStringAsFixed(1),
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppPalette.ink,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              top: 10,
-                              right: 10,
-                              child: InkWell(
-                                onTap: () => Navigator.pop(sheetContext),
-                                borderRadius: BorderRadius.circular(20),
-                                child: Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF4F5F9),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: AppPalette.hairline,
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.close_rounded,
-                                    size: 18,
-                                    color: AppPalette.ink,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              bottom: 10,
-                              left: 10,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: dish.accentColor.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  dish.category,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: dish.accentColor,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              bottom: 10,
-                              right: 10,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF4F5F9),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.schedule_rounded,
-                                      size: 13.5,
-                                      color: AppPalette.muted,
+                                      size: 16,
                                     ),
                                     const SizedBox(width: 4),
-                                    Text(
-                                      dish.prepTime,
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppPalette.muted,
-                                      ),
-                                    ),
+                                    Text(dish.rating.toStringAsFixed(1)),
                                   ],
                                 ),
-                              ),
+                              ],
                             ),
-                          ],
+                          ),
+                          IconButton(
+                            tooltip: MaterialLocalizations.of(context)
+                                .closeButtonTooltip,
+                            onPressed: () => Navigator.pop(sheetContext),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ProductPhoto(
+                        imageUrl: dish.imageUrl,
+                        accentColor: dish.accentColor,
+                        fallback: Center(
+                          child: Container(
+                            width: 88,
+                            height: 88,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(26),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: dish.accentColor.withValues(
+                                    alpha: 0.14,
+                                  ),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              dish.icon,
+                              size: 46,
+                              color: dish.accentColor,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -4827,11 +4723,11 @@ class _HomePageState extends State<HomePage> {
                             children: [
                               Text(
                                 _formatPrice(effectiveUnitPrice),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: -0.4,
-                                  color: AppPalette.crimson,
+                                  color: AppPalette.crimsonTextOf(context),
                                 ),
                               ),
                               if (dish.hasPromo)
@@ -4865,9 +4761,9 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 6),
                         Text(
                           dish.description,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
-                            color: AppPalette.muted,
+                            color: AppPalette.mutedOf(context),
                             height: 1.45,
                           ),
                         ),
@@ -4931,7 +4827,9 @@ class _HomePageState extends State<HomePage> {
                                   _openRestaurantSheet(restaurant);
                                 },
                                 style: TextButton.styleFrom(
-                                  foregroundColor: AppPalette.crimson,
+                                  foregroundColor: AppPalette.crimsonTextOf(
+                                    context,
+                                  ),
                                   visualDensity: VisualDensity.compact,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,
@@ -4972,8 +4870,8 @@ class _HomePageState extends State<HomePage> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: dish.optionGroups[gi].isRequired
-                                      ? AppPalette.crimsonSoft
-                                      : const Color(0xFFF3F4F6),
+                                      ? AppPalette.selectedChipOf(context)
+                                      : AppPalette.subtleSurfaceOf(context),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
@@ -4984,8 +4882,8 @@ class _HomePageState extends State<HomePage> {
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
                                     color: dish.optionGroups[gi].isRequired
-                                        ? AppPalette.crimson
-                                        : AppPalette.muted,
+                                        ? AppPalette.crimsonTextOf(context)
+                                        : AppPalette.mutedOf(context),
                                   ),
                                 ),
                               ),
@@ -5214,16 +5112,23 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildFeaturedDishesList(List<DishModel> dishes) {
+    final width = (MediaQuery.sizeOf(context).width * .48).clamp(156.0, 192.0);
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final photoHeight = width * .8;
     return SizedBox(
-      height: 244,
+      height: photoHeight + 124 + 60 * (textScale - 1).clamp(0.0, 1.0),
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         scrollDirection: Axis.horizontal,
         itemCount: dishes.length,
         separatorBuilder: (_, _) => const SizedBox(width: 14),
         itemBuilder: (context, index) => SizedBox(
-          width: 184,
-          child: _buildDishCard(dishes[index], index: index),
+          width: width,
+          child: _buildDishCard(
+            dishes[index],
+            index: index,
+            photoHeight: photoHeight,
+          ),
         ),
       ),
     );
@@ -5232,7 +5137,7 @@ class _HomePageState extends State<HomePage> {
   Widget _buildDishCard(
     DishModel dish, {
     required int index,
-    bool isDesktop = false,
+    double? photoHeight,
   }) {
     final hasImage = dish.imageUrl != null && dish.imageUrl!.trim().isNotEmpty;
     final cartQty = _cart[dish.id]?.quantity ?? 0;
@@ -5259,21 +5164,11 @@ class _HomePageState extends State<HomePage> {
                       padding: const EdgeInsets.fromLTRB(9, 9, 9, 0),
                       child: Container(
                         width: double.infinity,
-                        height: isDesktop ? 128 : 124,
+                        height: photoHeight ?? 128,
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
-                          gradient: hasImage
-                              ? const LinearGradient(
-                                  colors: [
-                                    Color(0xFFFFFFFF),
-                                    Color(0xFFF3F5FA),
-                                  ],
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                )
-                              : null,
                           color: hasImage
-                              ? null
+                              ? Colors.white
                               : dish.accentColor.withValues(
                                   alpha: isDark ? 0.16 : 0.1,
                                 ),
@@ -5287,39 +5182,36 @@ class _HomePageState extends State<HomePage> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: Center(
-                                child: AppImage(
-                                  imageUrl: dish.imageUrl,
-                                  width: double.infinity,
-                                  height: isDesktop ? 114 : 110,
-                                  fit: BoxFit.contain,
-                                  maxCacheDimension: 340,
-                                  borderRadius: BorderRadius.circular(10),
-                                  fallback: Center(
-                                    child: Container(
-                                      width: 56,
-                                      height: 56,
-                                      decoration: BoxDecoration(
-                                        color: AppPalette.surfaceOf(context),
-                                        borderRadius: BorderRadius.circular(17),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: dish.accentColor.withValues(
-                                              alpha: 0.18,
-                                            ),
-                                            blurRadius: 12,
-                                            offset: const Offset(0, 4),
-                                          ),
-                                        ],
+                            CatalogPhoto(
+                              imageUrl: dish.imageUrl,
+                              maxCacheDimension: 340,
+                              insets: EdgeInsets.fromLTRB(
+                                6,
+                                32,
+                                6,
+                                dish.hasPromo ? 28 : 6,
+                              ),
+                              fallback: Center(
+                                child: Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: AppPalette.surfaceOf(context),
+                                    borderRadius: BorderRadius.circular(17),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: dish.accentColor.withValues(
+                                          alpha: 0.18,
+                                        ),
+                                        blurRadius: 12,
+                                        offset: const Offset(0, 4),
                                       ),
-                                      child: Icon(
-                                        dish.icon,
-                                        size: 28,
-                                        color: dish.accentColor,
-                                      ),
-                                    ),
+                                    ],
+                                  ),
+                                  child: Icon(
+                                    dish.icon,
+                                    size: 28,
+                                    color: dish.accentColor,
                                   ),
                                 ),
                               ),
@@ -5365,7 +5257,7 @@ class _HomePageState extends State<HomePage> {
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFEA580C),
+                                    color: const Color(0xFFB45309),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
@@ -5388,7 +5280,7 @@ class _HomePageState extends State<HomePage> {
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppPalette.crimson,
+                                    color: AppPalette.crimsonDark,
                                     borderRadius: BorderRadius.circular(9),
                                   ),
                                   child: Text(
@@ -5474,7 +5366,7 @@ class _HomePageState extends State<HomePage> {
                                     !dish.hasRequiredOptionGroups)
                                   Container(
                                     decoration: BoxDecoration(
-                                      color: AppPalette.crimson,
+                                      color: AppPalette.crimsonDark,
                                       borderRadius: BorderRadius.circular(11),
                                     ),
                                     child: Row(
@@ -5532,10 +5424,10 @@ class _HomePageState extends State<HomePage> {
                                         : _addToCart(dish),
                                     borderRadius: BorderRadius.circular(11),
                                     child: Container(
-                                      width: 34,
-                                      height: 34,
+                                      width: 44,
+                                      height: 44,
                                       decoration: BoxDecoration(
-                                        color: AppPalette.crimson,
+                                        color: AppPalette.crimsonDark,
                                         borderRadius: BorderRadius.circular(11),
                                         boxShadow: [
                                           BoxShadow(
@@ -5598,11 +5490,17 @@ class _HomePageState extends State<HomePage> {
             excludeFromSemantics: true,
           )
         : ColoredBox(
-            color: AppPalette.subtleSurfaceOf(context),
-            child: AppImage(
+            color: featured == null
+                ? AppPalette.subtleSurfaceOf(context)
+                : Colors.white,
+            child: CatalogPhoto(
               imageUrl: featured?.imageUrl,
-              fit: BoxFit.contain,
-              maxCacheDimension: 900,
+              insets: EdgeInsets.fromLTRB(
+                58,
+                6,
+                58,
+                restaurant.hasCashback && open ? 42 : 6,
+              ),
               fallback: Center(
                 child: AppImage(
                   imageUrl: restaurant.logoUrl,
@@ -5641,69 +5539,73 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              height: desktop ? 154 : 142,
-              width: double.infinity,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(15),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    image,
-                    if (!open)
-                      ColoredBox(
-                        color: AppPalette.obsidian.withValues(alpha: .38),
-                      ),
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: IconButton.filledTonal(
-                        tooltip: t(
-                          favorite ? 'home_unfavorite' : 'home_favorite',
+            LayoutBuilder(
+              builder: (context, bounds) => SizedBox(
+                height: desktop
+                    ? 154
+                    : CatalogPhoto.storeHeight(bounds.maxWidth),
+                width: double.infinity,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      image,
+                      if (!open)
+                        ColoredBox(
+                          color: AppPalette.obsidian.withValues(alpha: .38),
                         ),
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppPalette.surfaceOf(context),
-                          foregroundColor: favorite
-                              ? accent
-                              : AppPalette.inkOf(context),
-                          minimumSize: const Size.square(40),
-                        ),
-                        onPressed: () => _toggleFavorite(restaurant.id),
-                        icon: Icon(
-                          favorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                    if (restaurant.hasCashback && open)
                       Positioned(
-                        bottom: 10,
-                        left: 10,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: AppPalette.surfaceOf(context),
-                            borderRadius: BorderRadius.circular(9),
+                        top: 10,
+                        right: 10,
+                        child: IconButton.filledTonal(
+                          tooltip: t(
+                            favorite ? 'home_unfavorite' : 'home_favorite',
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppPalette.surfaceOf(context),
+                            foregroundColor: favorite
+                                ? accent
+                                : AppPalette.inkOf(context),
+                            minimumSize: const Size.square(48),
+                          ),
+                          onPressed: () => _toggleFavorite(restaurant.id),
+                          icon: Icon(
+                            favorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                      if (restaurant.hasCashback && open)
+                        Positioned(
+                          bottom: 10,
+                          left: 10,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppPalette.surfaceOf(context),
+                              borderRadius: BorderRadius.circular(9),
                             ),
-                            child: Text(
-                              '${restaurant.cashbackPercent.toStringAsFixed(0)}% cashback',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppPalette.inkOf(context),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 5,
+                              ),
+                              child: Text(
+                                '${restaurant.cashbackPercent.toStringAsFixed(0)}% cashback',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppPalette.inkOf(context),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -6206,7 +6108,7 @@ class _HomePageState extends State<HomePage> {
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            color: AppPalette.crimsonSoft,
+                            color: AppPalette.selectedChipOf(context),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: AppPalette.crimson.withValues(alpha: 0.25),
@@ -6223,10 +6125,10 @@ class _HomePageState extends State<HomePage> {
                               const SizedBox(width: 6),
                               Text(
                                 'Código de entrega: ${order.deliveryCode}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
-                                  color: AppPalette.crimson,
+                                  color: AppPalette.crimsonTextOf(context),
                                 ),
                               ),
                             ],
@@ -6241,9 +6143,9 @@ class _HomePageState extends State<HomePage> {
                             children: [
                               Text(
                                 '${item.quantity}x ',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: AppPalette.crimson,
+                                  color: AppPalette.crimsonTextOf(context),
                                 ),
                               ),
                               Expanded(
@@ -6269,10 +6171,10 @@ class _HomePageState extends State<HomePage> {
                       Divider(height: 18, color: AppPalette.borderOf(context)),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.payments_outlined,
                             size: 16,
-                            color: AppPalette.muted,
+                            color: AppPalette.mutedOf(context),
                           ),
                           const SizedBox(width: 5),
                           Expanded(
@@ -6280,18 +6182,18 @@ class _HomePageState extends State<HomePage> {
                               '${PaymentMethod.label(order.paymentMethod)} • ${PaymentMethod.statusLabel(order.paymentStatus)}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppPalette.muted,
+                                color: AppPalette.mutedOf(context),
                               ),
                             ),
                           ),
                           Text(
                             _formatPrice(order.total),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
-                              color: AppPalette.crimson,
+                              color: AppPalette.crimsonTextOf(context),
                             ),
                           ),
                         ],
@@ -6424,7 +6326,7 @@ class _HomePageState extends State<HomePage> {
                               key: Key('reorder_button_${order.id}'),
                               onPressed: () => _reorderPreviousOrder(order),
                               style: TextButton.styleFrom(
-                                foregroundColor: AppPalette.crimson,
+                                foregroundColor: AppPalette.crimsonTextOf(context),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
                                 ),
@@ -7132,8 +7034,8 @@ class _HomePageState extends State<HomePage> {
             ),
             title: Text(
               i18n.t('sign_out'),
-              style: const TextStyle(
-                color: AppPalette.crimson,
+              style: TextStyle(
+                color: AppPalette.crimsonTextOf(context),
                 fontWeight: FontWeight.w700,
               ),
             ),

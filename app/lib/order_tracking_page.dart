@@ -125,7 +125,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
     final borderColor = AppPalette.borderOf(context);
-    final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentColor = AppPalette.crimsonTextOf(context);
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
@@ -796,7 +796,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     final isDark = AppPalette.isDark(context);
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
-    final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentColor = AppPalette.crimsonTextOf(context);
 
     return MotionEntrance(
       offsetY: 12,
@@ -902,7 +902,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     final isDark = AppPalette.isDark(context);
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
-    final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentColor = AppPalette.crimsonTextOf(context);
     final emeraldFg = isDark ? const Color(0xFF4ADE80) : AppPalette.emerald;
 
     if (!order.hasCourierLocation ||
@@ -1499,7 +1499,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                 key: const Key('open_order_feedback_button'),
                 onPressed: () => _openFeedbackPage(order),
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppPalette.crimson,
+                  backgroundColor: AppPalette.crimsonDark,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
@@ -1609,7 +1609,7 @@ class _OrderChatSheetState extends State<OrderChatSheet> {
     final mutedColor = AppPalette.mutedOf(context);
     final borderColor = AppPalette.borderOf(context);
     final subtleBg = AppPalette.subtleSurfaceOf(context);
-    final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentColor = AppPalette.crimsonTextOf(context);
     final emeraldFg = isDark
         ? const Color(0xFF4ADE80)
         : const Color(0xFF15803D);
@@ -1840,7 +1840,7 @@ class _OrderChatSheetState extends State<OrderChatSheet> {
                     FilledButton(
                       onPressed: _isSending ? null : _send,
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppPalette.crimson,
+                        backgroundColor: AppPalette.crimsonDark,
                         foregroundColor: Colors.white,
                         minimumSize: const Size(48, 48),
                         padding: EdgeInsets.zero,

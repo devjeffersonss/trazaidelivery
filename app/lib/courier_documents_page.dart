@@ -514,7 +514,7 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
     final isPicking = _pickingSlot == slot;
     final successColor =
         isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
-    final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final crimsonText = AppPalette.crimsonTextOf(context);
 
     return AppLiquidGlassSurface(
       borderRadius: 18,
@@ -648,7 +648,7 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
-    final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final crimsonText = AppPalette.crimsonTextOf(context);
 
     final photoCount = [
       _cnhFrontImage,
@@ -1094,7 +1094,7 @@ class _CourierDocumentsPageState extends State<CourierDocumentsPage> {
                                     onPressed:
                                         _isSubmitting ? null : _submitDocuments,
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: AppPalette.crimson,
+                                      backgroundColor: AppPalette.crimsonDark,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 24,
                                       ),

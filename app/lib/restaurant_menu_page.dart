@@ -68,7 +68,7 @@ class RestaurantMenuPage extends StatelessWidget {
     final isDark = AppPalette.isDark(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
-    final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final crimsonText = AppPalette.crimsonTextOf(context);
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
@@ -83,7 +83,7 @@ class RestaurantMenuPage extends StatelessWidget {
             ),
           );
         },
-        backgroundColor: AppPalette.crimson,
+        backgroundColor: AppPalette.crimsonDark,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded),
         label: const Text('Novo produto'),
@@ -223,7 +223,7 @@ class RestaurantMenuPage extends StatelessWidget {
                               );
                             },
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppPalette.crimson,
+                              backgroundColor: AppPalette.crimsonDark,
                             ),
                             icon: const Icon(Icons.add_rounded),
                             label: const Text('Cadastrar primeiro produto'),
@@ -298,7 +298,7 @@ class RestaurantMenuPage extends StatelessWidget {
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
-    final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final crimsonText = AppPalette.crimsonTextOf(context);
     final successText =
         isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
     final infoText = isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8);
@@ -323,7 +323,7 @@ class RestaurantMenuPage extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: hasImage
-                        ? subtle
+                        ? Colors.white
                         : dish.accentColor
                             .withValues(alpha: isDark ? 0.18 : 0.08),
                     borderRadius: BorderRadius.circular(12),

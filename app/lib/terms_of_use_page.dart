@@ -315,7 +315,7 @@ class _TermsOfUsePageState extends State<TermsOfUsePage> {
                           key: const Key('terms_accept_and_return_button'),
                           onPressed: () => Navigator.of(context).pop(true),
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppPalette.crimson,
+                            backgroundColor: AppPalette.crimsonDark,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 22,
                               vertical: 12,
@@ -378,7 +378,6 @@ class _TermsOfUsePageState extends State<TermsOfUsePage> {
   }
 
   Widget _buildSectionCard(_LegalSection section) {
-    final isDark = AppPalette.isDark(context);
     return AppLiquidGlassSurface(
       borderRadius: 18,
       padding: const EdgeInsets.all(16),
@@ -397,7 +396,7 @@ class _TermsOfUsePageState extends State<TermsOfUsePage> {
                 child: Icon(
                   section.icon,
                   size: 18,
-                  color: isDark ? const Color(0xFFFF6873) : AppPalette.crimson,
+                  color: AppPalette.crimsonTextOf(context),
                 ),
               ),
               const SizedBox(width: 10),

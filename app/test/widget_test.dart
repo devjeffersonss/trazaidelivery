@@ -1786,6 +1786,110 @@ void main() {
     AppServices.resetDefaults();
   });
 
+  testWidgets('Fotos do catálogo cabem no celular com selos e texto ampliado', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await fakeAuth.signInAnonymously();
+    AppServices.region.setRegion(AppRegion.pt);
+    final storeId = await fakeFirestore.createRestaurant(
+      RestaurantModel.fromMap('', {
+        'ownerId': 'owner',
+        'name': 'Loja de teste',
+        'countryCode': 'PT',
+        'cashbackPercent': 10,
+      }),
+    );
+    final photos = [(120, 360), (360, 120), (200, 200)];
+    for (final (index, size) in photos.indexed) {
+      final image = img.Image(width: size.$1, height: size.$2);
+      final bytes = img.encodePng(image);
+      fakeFirestore._dishes.add(
+        DishModel.fromMap('photo-$index', {
+          'restaurantId': storeId,
+          'restaurantName': 'Loja de teste',
+          'name': 'Produto $index',
+          'price': 9.99,
+          if (index == 0) 'originalPrice': 12.99,
+          if (index == 1) 'isFlashDeal': true,
+          'imageUrl': 'data:image/png;base64,${base64Encode(bytes)}',
+        }),
+      );
+    }
+    for (final width in [320.0, 375.0, 390.0, 1440.0, 430.0]) {
+      tester.view.physicalSize = Size(width, width == 320 ? 640 : 844);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: width == 390 ? ThemeMode.dark : ThemeMode.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(width == 320 ? 1.3 : 1)),
+            child: child!,
+          ),
+          home: HomePage(key: ValueKey(width)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (width == 1440) {
+        expect(find.byKey(const Key('home_flash_deals_section')), findsOneWidget);
+        for (final index in [0, 1, 2]) {
+          expect(find.byKey(Key('featured_dish_card_photo-$index')), findsOneWidget);
+        }
+        await tester.enterText(find.byType(TextField).first, 'Produto 0');
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('home_flash_deals_section')), findsNothing);
+        expect(find.byKey(const Key('featured_dish_card_photo-0')), findsOneWidget);
+        expect(find.byKey(const Key('featured_dish_card_photo-1')), findsNothing);
+        continue;
+      }
+      for (final (index, size) in photos.indexed.toList().reversed) {
+        final card = find.byKey(Key('featured_dish_card_photo-$index'));
+        for (var step = 0; step < 6 && card.evaluate().isEmpty; step++) {
+          await tester.drag(
+            find.byType(CustomScrollView).first,
+            const Offset(0, -180),
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(card, findsOneWidget);
+        await tester.ensureVisible(card);
+        await tester.pumpAndSettle();
+        final photo = find.descendant(
+          of: card,
+          matching: find.byType(RawImage),
+        );
+        final image = find.descendant(of: card, matching: find.byType(Image));
+        final provider = tester.widget<Image>(image).image as ResizeImage;
+        expect(provider.policy, ResizeImagePolicy.fit);
+        final rendered = tester.widget<RawImage>(photo);
+        expect(rendered.fit, BoxFit.contain);
+        final frame = tester.getRect(photo);
+        final original = Size(size.$1.toDouble(), size.$2.toDouble());
+        final fitted = applyBoxFit(rendered.fit!, original, frame.size);
+        expect(fitted.source, original);
+        expect(
+          fitted.destination.aspectRatio,
+          closeTo(original.aspectRatio, 0.001),
+        );
+        final cardBounds = tester.getRect(card);
+        expect(cardBounds.intersect(frame), frame);
+        expect(tester.takeException(), isNull);
+      }
+    }
+    final firstCard = find.byKey(const Key('featured_dish_card_photo-0'));
+    await tester.ensureVisible(firstCard);
+    await tester.pumpAndSettle();
+    await tester.tap(firstCard);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dish_detail_add_button')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Carteira desconta repasses e reservas por país', (tester) async {
     fakeFirestore.transfers.add(const PayoutModel(
       id: 'legacy', recipientId: 'driver', recipientName: 'Parceiro', hasReceipt: true,

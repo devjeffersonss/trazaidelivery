@@ -54,9 +54,9 @@ class _LoginPageState extends State<LoginPage> {
       );
       final destination = await resolveHomeForUser(user);
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => destination),
-      );
+      Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute<void>(builder: (_) => destination));
     } on AuthFailure catch (e) {
       if (!mounted) return;
       _showError(e.message);
@@ -97,9 +97,8 @@ class _LoginPageState extends State<LoginPage> {
     }
     final destination = await resolveHomeForUser(user);
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => destination),
-    );
+    Navigator.of(context)
+        .pushReplacement(MaterialPageRoute<void>(builder: (_) => destination));
   }
 
   Future<void> _handleGoogleLogin() async {
@@ -159,10 +158,7 @@ class _LoginPageState extends State<LoginPage> {
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: TextStyle(
-        color: mutedColor,
-        fontWeight: FontWeight.w500,
-      ),
+      labelStyle: TextStyle(color: mutedColor, fontWeight: FontWeight.w500),
       hintStyle: TextStyle(color: mutedColor.withValues(alpha: 0.78)),
       prefixIcon: Icon(icon, color: mutedColor),
       suffixIcon: suffixIcon,
@@ -170,23 +166,23 @@ class _LoginPageState extends State<LoginPage> {
       fillColor: AppPalette.subtleSurfaceOf(context),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: BorderSide(color: borderColor),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: BorderSide(color: borderColor),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: const BorderSide(color: AppPalette.crimson, width: 1.6),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: const BorderSide(color: Color(0xFFDC2626)),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: const BorderSide(color: Color(0xFFDC2626), width: 1.6),
       ),
     );
@@ -405,8 +401,7 @@ class _LoginPageState extends State<LoginPage> {
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
     final borderColor = AppPalette.borderOf(context);
-    final accentTextColor =
-        isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentTextColor = AppPalette.crimsonTextOf(context);
     final isWide = MediaQuery.sizeOf(context).width >= 900;
 
     final authFormColumn = Column(
@@ -568,9 +563,7 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         child: const Text(
                           'Esqueceu a senha?',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),
@@ -581,10 +574,12 @@ class _LoginPageState extends State<LoginPage> {
                         child: FilledButton(
                           onPressed: busy ? null : _handleLogin,
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppPalette.crimson,
+                            backgroundColor: AppPalette.crimsonDark,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.controlRadius,
+                              ),
                             ),
                           ),
                           child: _isLoading
@@ -636,12 +631,11 @@ class _LoginPageState extends State<LoginPage> {
                               context,
                             ),
                             foregroundColor: inkColor,
-                            side: BorderSide(
-                              color: borderColor,
-                              width: 1.2,
-                            ),
+                            side: BorderSide(color: borderColor, width: 1.2),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.controlRadius,
+                              ),
                             ),
                           ),
                           child: _isGoogleLoading
@@ -687,7 +681,9 @@ class _LoginPageState extends State<LoginPage> {
                                   )
                                 : BorderSide.none,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.controlRadius,
+                              ),
                             ),
                           ),
                           child: _isAppleLoading
@@ -770,11 +766,7 @@ class _LoginPageState extends State<LoginPage> {
           height: double.infinity,
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              colors: [
-                Color(0xFF0A0C12),
-                Color(0xFF141824),
-                Color(0xFF280F17),
-              ],
+              colors: [Color(0xFF0A0C12), Color(0xFF141824), Color(0xFF280F17)],
               stops: [0.0, 0.56, 1.0],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -825,10 +817,7 @@ class _GoogleMarkIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _GoogleMarkPainter(),
-    );
+    return CustomPaint(size: Size.square(size), painter: _GoogleMarkPainter());
   }
 }
 

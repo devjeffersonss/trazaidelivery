@@ -87,7 +87,7 @@ class _RestaurantFinancePageState extends State<RestaurantFinancePage> {
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
-    final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final crimsonText = AppPalette.crimsonTextOf(context);
     final emeraldText = isDark ? const Color(0xFF4ADE80) : AppPalette.emerald;
     final blueText =
         isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);

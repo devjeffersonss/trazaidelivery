@@ -11,10 +11,7 @@ import '../theme/app_motion.dart';
 /// - Atualiza `DeliveryPricingService.currentConfig` automaticamente
 /// - Quando `maintenanceMode == true`, exibe tela de aviso de manutenção
 class PlatformLiveGate extends StatefulWidget {
-  const PlatformLiveGate({
-    super.key,
-    required this.child,
-  });
+  const PlatformLiveGate({super.key, required this.child});
 
   final Widget child;
 
@@ -54,79 +51,86 @@ class _PlatformLiveGateState extends State<PlatformLiveGate> {
       backgroundColor: AppPalette.obsidian,
       body: SafeArea(
         child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Container(
-                padding: const EdgeInsets.all(26),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(26),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: const BoxDecoration(
-                        color: AppPalette.crimsonSoft,
-                        shape: BoxShape.circle,
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Container(
+                  padding: const EdgeInsets.all(26),
+                  decoration: BoxDecoration(
+                    color: AppPalette.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: AppPalette.selectedChipOf(context),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.build_circle_rounded,
+                          color: AppPalette.crimsonTextOf(context),
+                          size: 40,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.build_circle_rounded,
-                        color: AppPalette.crimson,
-                        size: 40,
+                      const SizedBox(height: 18),
+                      Text(
+                        AppServices.i18n.t('maintenance_title'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: AppPalette.inkOf(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      'TrazAi em manutenção',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: AppPalette.ink,
+                      const SizedBox(height: 10),
+                      Text(
+                        _config.maintenanceMessage,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: AppPalette.mutedOf(context),
+                          height: 1.45,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      _config.maintenanceMessage,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppPalette.muted,
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppPalette.canvas,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          MotionPulseDot(color: AppPalette.crimson, size: 8),
-                          SizedBox(width: 8),
-                          Text(
-                            'Reconectando automaticamente...',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppPalette.ink,
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppPalette.subtleSurfaceOf(context),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const MotionPulseDot(
+                              color: AppPalette.crimson,
+                              size: 8,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                AppServices.i18n.t('maintenance_reconnecting'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppPalette.inkOf(context),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -193,19 +197,26 @@ class _PlatformAnnouncementsStripState
                 icon = Icons.notifications_active_rounded;
               }
 
+              final dark = AppPalette.isDark(context);
               return Container(
                 key: Key('announcement_card_${item.id}'),
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
                 decoration: BoxDecoration(
-                  color: bg,
+                  color: dark ? AppPalette.subtleSurfaceOf(context) : bg,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: border),
+                  border: Border.all(
+                    color: dark ? AppPalette.borderOf(context) : border,
+                  ),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(icon, color: accent, size: 22),
+                    Icon(
+                      icon,
+                      color: dark ? AppPalette.inkOf(context) : accent,
+                      size: 22,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -216,7 +227,7 @@ class _PlatformAnnouncementsStripState
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
-                              color: accent,
+                              color: dark ? AppPalette.inkOf(context) : accent,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -224,7 +235,9 @@ class _PlatformAnnouncementsStripState
                             item.message,
                             style: TextStyle(
                               fontSize: 12,
-                              color: accent.withValues(alpha: 0.9),
+                              color: dark
+                                  ? AppPalette.mutedOf(context)
+                                  : accent,
                               height: 1.35,
                             ),
                           ),

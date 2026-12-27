@@ -544,48 +544,34 @@ class _DishFormPageState extends State<DishFormPage> {
                               Interactive3DTiltCard(
                                 maxTilt: 0.055,
                                 borderRadius: 16,
-                                child: Container(
-                                  height: 164,
-                                  clipBehavior: Clip.antiAlias,
-                                  decoration: BoxDecoration(
-                                    color: categoryStyle.accentColor
-                                        .withValues(alpha: isDark ? 0.16 : 0.1),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: border),
-                                  ),
-                                  child: _isPickingImage
+                                child: ProductPhoto(
+                                  imageUrl: _isPickingImage ? null : _imageUrl,
+                                  accentColor: categoryStyle.accentColor,
+                                  fallback: _isPickingImage
                                       ? const Center(
                                           child: CircularProgressIndicator(
                                             color: AppPalette.crimson,
                                           ),
                                         )
-                                      : AppImage(
-                                          imageUrl: _imageUrl,
-                                          fit: BoxFit.contain,
-                                          width: double.infinity,
-                                          height: 164,
-                                          borderRadius:
-                                              BorderRadius.circular(15),
-                                          fallback: Center(
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  categoryStyle.icon,
-                                                  size: 46,
-                                                  color:
-                                                      categoryStyle.accentColor,
+                                      : Center(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                categoryStyle.icon,
+                                                size: 46,
+                                                color:
+                                                    categoryStyle.accentColor,
+                                              ),
+                                              const SizedBox(height: 8),
+                                              Text(
+                                                'Adicione uma foto do produto',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: muted,
                                                 ),
-                                                const SizedBox(height: 8),
-                                                Text(
-                                                  'Adicione uma foto do produto',
-                                                  style: TextStyle(
-                                                    fontSize: 12.5,
-                                                    color: muted,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                 ),
@@ -1276,7 +1262,7 @@ class _DishFormPageState extends State<DishFormPage> {
                           child: FilledButton(
                             onPressed: _isSaving || _isPickingImage ? null : _save,
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppPalette.crimson,
+                              backgroundColor: AppPalette.crimsonDark,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 28,
                               ),

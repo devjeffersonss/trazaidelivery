@@ -208,7 +208,7 @@ class _PartnerApprovalGateState extends State<PartnerApprovalGate> {
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               style: FilledButton.styleFrom(
-                backgroundColor: AppPalette.crimson,
+                backgroundColor: AppPalette.crimsonDark,
               ),
               child: const Text('Entendi'),
             ),
@@ -581,7 +581,7 @@ class _PartnerApprovalGateState extends State<PartnerApprovalGate> {
                                     ),
                                   ),
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppPalette.crimson,
+                                    backgroundColor: AppPalette.crimsonDark,
                                     foregroundColor: Colors.white,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),

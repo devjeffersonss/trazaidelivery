@@ -425,7 +425,7 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
                   title: 'Novos Pedidos',
                   subtitle: 'Aguardando aceite da loja',
                   accent: newAccent,
-                  badgeBg: AppPalette.crimson,
+                  badgeBg: AppPalette.crimsonDark,
                   icon: Icons.notifications_active_rounded,
                   orders: newOrders,
                   emptyText: 'Nenhum pedido aguardando aceite.',
@@ -725,7 +725,7 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
-    final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final crimsonText = AppPalette.crimsonTextOf(context);
     final emeraldText =
         isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
     final amberText =
@@ -1095,7 +1095,7 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
                 nextStatus: OrderStatus.preparing,
               ),
               style: FilledButton.styleFrom(
-                backgroundColor: AppPalette.crimson,
+                backgroundColor: AppPalette.crimsonDark,
               ),
               icon: const Icon(Icons.soup_kitchen_rounded, size: 18),
               label: const Text('Iniciar preparo'),
@@ -1112,7 +1112,7 @@ class _RestaurantOrdersPageState extends State<RestaurantOrdersPage> {
                 nextStatus: OrderStatus.readyForDelivery,
               ),
               style: FilledButton.styleFrom(
-                backgroundColor: AppPalette.crimson,
+                backgroundColor: AppPalette.crimsonDark,
               ),
               icon: const Icon(Icons.two_wheeler_rounded, size: 18),
               label: const Text('Chamar motoboy'),

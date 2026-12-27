@@ -291,9 +291,7 @@ class _OrderFeedbackPageState extends State<OrderFeedbackPage> {
                           fontWeight: isChecked
                               ? FontWeight.w700
                               : FontWeight.w500,
-                          color: isChecked
-                              ? (isDark ? Colors.white : AppPalette.ink)
-                              : AppPalette.inkOf(context),
+                          color: AppPalette.inkOf(context),
                         ),
                       ),
                     ),
@@ -686,7 +684,7 @@ class _OrderFeedbackPageState extends State<OrderFeedbackPage> {
                           key: const Key('feedback_submit_button'),
                           onPressed: _isSubmitting ? null : _submit,
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppPalette.crimson,
+                            backgroundColor: AppPalette.crimsonDark,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),

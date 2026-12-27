@@ -492,7 +492,7 @@ class _DispatchMotoboyPageState extends State<DispatchMotoboyPage> {
     final subtle = AppPalette.subtleSurfaceOf(context);
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
-    final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final crimsonText = AppPalette.crimsonTextOf(context);
     final emeraldText = isDark ? const Color(0xFF4ADE80) : AppPalette.emerald;
     final pricing = _pricing;
 
@@ -908,7 +908,7 @@ class _DispatchMotoboyPageState extends State<DispatchMotoboyPage> {
                             key: const Key('dispatch_submit_button'),
                             onPressed: _isSubmitting ? null : _submitDispatch,
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppPalette.crimson,
+                              backgroundColor: AppPalette.crimsonDark,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 28,
                               ),

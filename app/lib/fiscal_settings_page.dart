@@ -150,7 +150,7 @@ class _FiscalSettingsPageState extends State<FiscalSettingsPage> {
     final border = AppPalette.borderOf(context);
     final ink = AppPalette.inkOf(context);
     final muted = AppPalette.mutedOf(context);
-    final crimsonText = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final crimsonText = AppPalette.crimsonTextOf(context);
 
     return ValueListenableBuilder<AppRegion>(
       valueListenable: AppServices.region,
@@ -451,7 +451,7 @@ class _FiscalSettingsPageState extends State<FiscalSettingsPage> {
                                   key: const Key('fiscal_save_button'),
                                   onPressed: _isSaving ? null : _save,
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppPalette.crimson,
+                                    backgroundColor: AppPalette.crimsonDark,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 24,
                                     ),

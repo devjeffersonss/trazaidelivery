@@ -32,6 +32,8 @@ class AppPalette {
 
   static const Color crimson = Color(0xFFEA1D2C);
   static const Color crimsonDark = Color(0xFFC81421);
+  static const Color crimsonText = Color(0xFFB9121E);
+  static const Color crimsonTextDark = Color(0xFFFF6873);
   static const Color crimsonSoft = Color(0xFFFFF0F1);
   static const Color obsidian = Color(0xFF0F1117);
   static const Color obsidianSoft = Color(0xFF1A1E2A);
@@ -51,6 +53,9 @@ class AppPalette {
 
   static bool isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
+
+  static Color crimsonTextOf(BuildContext context) =>
+      isDark(context) ? crimsonTextDark : crimsonText;
 
   static Color canvasOf(BuildContext context) =>
       isDark(context) ? darkCanvas : canvas;
@@ -112,6 +117,9 @@ class _SmoothSlideFadeTransitionsBuilder extends PageTransitionsBuilder {
 
 class AppTheme {
   AppTheme._();
+
+  static const double controlRadius = 12;
+  static const double cardRadius = 18;
 
   static const String fontFamily = 'PlusJakartaSans';
 
@@ -224,21 +232,27 @@ class AppTheme {
           letterSpacing: -0.3,
         ),
       ),
+      inputDecorationTheme: InputDecorationTheme(
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+        ),
+      ),
       cardTheme: CardThemeData(
         color: Colors.white,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(cardRadius),
           side: const BorderSide(color: AppPalette.hairline),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppPalette.crimson,
+          minimumSize: const Size(44, 44),
+          backgroundColor: AppPalette.crimsonDark,
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(controlRadius),
           ),
           textStyle: const TextStyle(
             fontFamily: fontFamily,
@@ -249,8 +263,10 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(44, 44),
+          foregroundColor: AppPalette.crimsonText,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(controlRadius),
           ),
           side: const BorderSide(color: AppPalette.hairline),
           textStyle: const TextStyle(
@@ -269,13 +285,13 @@ class AppTheme {
             fontFamily: fontFamily,
             fontSize: 12,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? AppPalette.crimson : AppPalette.muted,
+            color: selected ? AppPalette.crimsonText : AppPalette.muted,
           );
         }),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(controlRadius)),
         backgroundColor: AppPalette.obsidian,
         contentTextStyle: const TextStyle(
           fontFamily: fontFamily,
@@ -429,21 +445,27 @@ class AppTheme {
           letterSpacing: -0.3,
         ),
       ),
+      inputDecorationTheme: InputDecorationTheme(
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+        ),
+      ),
       cardTheme: CardThemeData(
         color: darkSurface,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(cardRadius),
           side: const BorderSide(color: darkHairline),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppPalette.crimson,
+          minimumSize: const Size(44, 44),
+          backgroundColor: AppPalette.crimsonDark,
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(controlRadius),
           ),
           textStyle: const TextStyle(
             fontFamily: fontFamily,
@@ -453,9 +475,10 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(44, 44),
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(controlRadius),
           ),
           side: const BorderSide(color: darkHairline),
           textStyle: const TextStyle(
@@ -467,7 +490,7 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(controlRadius),
           side: const BorderSide(color: darkHairline),
         ),
         backgroundColor: const Color(0xFF1E2433),

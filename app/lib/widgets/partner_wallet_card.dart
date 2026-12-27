@@ -191,8 +191,8 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
                         const SizedBox(height: 10),
                         Text(
                           modalError!,
-                          style: const TextStyle(
-                            color: AppPalette.crimson,
+                          style: TextStyle(
+                            color: AppPalette.crimsonTextOf(context),
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
                           ),
@@ -293,7 +293,7 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
                                   }
                                 },
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppPalette.crimson,
+                            backgroundColor: AppPalette.crimsonDark,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -517,7 +517,7 @@ class _PartnerWalletCardState extends State<PartnerWalletCard> {
                           ? () => _openWithdrawSheet(available)
                           : null,
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppPalette.crimson,
+                        backgroundColor: AppPalette.crimsonDark,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),

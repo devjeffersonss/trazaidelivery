@@ -491,15 +491,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppPalette.crimsonSoft,
+                                  color: AppPalette.selectedChipOf(context),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   widget.destination.nickname,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
-                                    color: AppPalette.crimson,
+                                    color: AppPalette.crimsonTextOf(context),
                                   ),
                                 ),
                               ),

@@ -994,7 +994,7 @@ class _StripePaymentPageState extends State<StripePaymentPage>
             key: const Key('in_app_pay_now_button'),
             onPressed: (_busy || _confirming) ? null : _confirmNativePix,
             style: FilledButton.styleFrom(
-              backgroundColor: AppPalette.crimson,
+              backgroundColor: AppPalette.crimsonDark,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -1489,7 +1489,7 @@ class _StripePaymentPageState extends State<StripePaymentPage>
                             ? null
                             : _confirmNativeMbway,
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppPalette.crimson,
+                          backgroundColor: AppPalette.crimsonDark,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),

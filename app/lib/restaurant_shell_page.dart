@@ -180,7 +180,7 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               style: FilledButton.styleFrom(
-                backgroundColor: AppPalette.crimson,
+                backgroundColor: AppPalette.crimsonDark,
               ),
               child: const Text('Entendi'),
             ),

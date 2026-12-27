@@ -1693,7 +1693,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                       final ink = AppPalette.inkOf(context);
                       final muted = AppPalette.mutedOf(context);
                       final crimsonText =
-                          isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+                          AppPalette.crimsonTextOf(context);
                       final emeraldText = isDark
                           ? const Color(0xFF4ADE80)
                           : const Color(0xFF15803D);
@@ -2189,7 +2189,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                     final ink = AppPalette.inkOf(context);
                     final muted = AppPalette.mutedOf(context);
                     final crimsonText =
-                        isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+                        AppPalette.crimsonTextOf(context);
                     final emeraldText = isDark
                         ? const Color(0xFF4ADE80)
                         : const Color(0xFF15803D);

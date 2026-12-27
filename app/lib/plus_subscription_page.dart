@@ -340,7 +340,7 @@ class _PlusSubscriptionPageState extends State<PlusSubscriptionPage> {
                                 FilledButton.icon(
                                   onPressed: _busy ? null : _startSubscription,
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppPalette.crimson,
+                                    backgroundColor: AppPalette.crimsonDark,
                                   ),
                                   icon: const Icon(Icons.refresh_rounded),
                                   label: const Text('Reativar renovação'),
@@ -392,7 +392,7 @@ class _PlusSubscriptionPageState extends State<PlusSubscriptionPage> {
                                       ? null
                                       : _confirmCardPayment,
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppPalette.crimson,
+                                    backgroundColor: AppPalette.crimsonDark,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),
@@ -431,7 +431,7 @@ class _PlusSubscriptionPageState extends State<PlusSubscriptionPage> {
                                   key: const Key('start_plus_subscription_btn'),
                                   onPressed: _busy ? null : _startSubscription,
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppPalette.crimson,
+                                    backgroundColor: AppPalette.crimsonDark,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),

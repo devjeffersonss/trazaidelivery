@@ -14,10 +14,7 @@ import 'theme/app_motion.dart';
 import 'widgets/liquid_glass_ui.dart';
 
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({
-    super.key,
-    this.initialAccountType = 'cliente',
-  });
+  const RegisterPage({super.key, this.initialAccountType = 'cliente'});
 
   final String initialAccountType;
 
@@ -95,14 +92,14 @@ class _RegisterPageState extends State<RegisterPage> {
       final phone = _phoneController.text.trim();
       final vehicle = _accountType == 'motoboy'
           ? (_vehicleController.text.trim().isEmpty
-              ? 'Moto'
-              : _vehicleController.text.trim())
+                ? 'Moto'
+                : _vehicleController.text.trim())
           : null;
       final activeRegion = AppServices.region.current;
-      final rawPlate = _plateController.text
-          .trim()
-          .toUpperCase()
-          .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+      final rawPlate = _plateController.text.trim().toUpperCase().replaceAll(
+        RegExp(r'[^A-Z0-9]'),
+        '',
+      );
       final vehiclePlate = _accountType == 'motoboy' && rawPlate.isNotEmpty
           ? activeRegion.formatVehiclePlate(rawPlate)
           : null;
@@ -115,8 +112,8 @@ class _RegisterPageState extends State<RegisterPage> {
 
       final initialApprovalStatus =
           (_accountType == 'restaurante' || _accountType == 'motoboy')
-              ? 'pendente'
-              : 'aprovado';
+          ? 'pendente'
+          : 'aprovado';
       final rawReferral = _referralController.text
           .trim()
           .toUpperCase()
@@ -135,8 +132,7 @@ class _RegisterPageState extends State<RegisterPage> {
           countryCode: activeRegion.code,
           accountType: _accountType,
           approvalStatus: initialApprovalStatus,
-          documentsStatus:
-              _accountType == 'motoboy' ? 'pendente_envio' : null,
+          documentsStatus: _accountType == 'motoboy' ? 'pendente_envio' : null,
           isAnonymous: false,
           referredByCode: rawReferral.length >= 4 ? rawReferral : '',
 
@@ -160,18 +156,14 @@ class _RegisterPageState extends State<RegisterPage> {
           roleLabel: 'Motoboy',
           child: MotoboyShellPage(),
         );
-        greeting =
-            'Cadastro criado! Envie seus documentos (RG/CNH e selfie) para aprovação.';
+        greeting = 'Cadastro criado! Envie seus documentos (RG/CNH e selfie) para aprovação.';
       } else {
         destination = const HomePage();
         greeting = 'Bem-vindo(a), $name!';
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(greeting),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(greeting), behavior: SnackBarBehavior.floating),
       );
 
       Navigator.of(context).pushAndRemoveUntil(
@@ -195,8 +187,9 @@ class _RegisterPageState extends State<RegisterPage> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(
-            content:
-                Text('Não foi possível salvar seu perfil. Tente novamente.'),
+            content: Text(
+              'Não foi possível salvar seu perfil. Tente novamente.',
+            ),
             backgroundColor: Color(0xFFC62828),
             behavior: SnackBarBehavior.floating,
           ),
@@ -220,10 +213,7 @@ class _RegisterPageState extends State<RegisterPage> {
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: TextStyle(
-        color: mutedColor,
-        fontWeight: FontWeight.w500,
-      ),
+      labelStyle: TextStyle(color: mutedColor, fontWeight: FontWeight.w500),
       hintStyle: TextStyle(color: mutedColor.withValues(alpha: 0.78)),
       prefixIcon: Icon(icon, color: mutedColor),
       suffixIcon: suffixIcon,
@@ -231,23 +221,23 @@ class _RegisterPageState extends State<RegisterPage> {
       fillColor: AppPalette.subtleSurfaceOf(context),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: BorderSide(color: borderColor),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: BorderSide(color: borderColor),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: const BorderSide(color: AppPalette.crimson, width: 1.6),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: const BorderSide(color: Color(0xFFDC2626)),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         borderSide: const BorderSide(color: Color(0xFFDC2626), width: 1.6),
       ),
     );
@@ -261,14 +251,13 @@ class _RegisterPageState extends State<RegisterPage> {
     required String subtitle,
   }) {
     final selected = _accountType == type;
-    final isDark = AppPalette.isDark(context);
-    final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentColor = AppPalette.crimsonTextOf(context);
     return Expanded(
       child: MotionPressScale(
         child: InkWell(
           key: Key('account_type_$type'),
           onTap: _isLoading ? null : () => setState(() => _accountType = type),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppTheme.controlRadius),
           child: AnimatedContainer(
             duration: AppMotion.quick,
             curve: AppMotion.snappy,
@@ -277,7 +266,7 @@ class _RegisterPageState extends State<RegisterPage> {
               color: selected
                   ? AppPalette.selectedChipOf(context)
                   : AppPalette.subtleSurfaceOf(context),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppTheme.controlRadius),
               border: Border.all(
                 color: selected
                     ? AppPalette.crimson
@@ -333,11 +322,9 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppPalette.isDark(context);
     final inkColor = AppPalette.inkOf(context);
     final mutedColor = AppPalette.mutedOf(context);
-    final accentTextColor =
-        isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
+    final accentTextColor = AppPalette.crimsonTextOf(context);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.darkHeaderOverlayStyle,
@@ -355,11 +342,7 @@ class _RegisterPageState extends State<RegisterPage> {
         body: Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              colors: [
-                Color(0xFF0F1117),
-                Color(0xFF151925),
-                Color(0xFF241018),
-              ],
+              colors: [Color(0xFF0F1117), Color(0xFF151925), Color(0xFF241018)],
               stops: [0.0, 0.58, 1.0],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -586,7 +569,9 @@ class _RegisterPageState extends State<RegisterPage> {
                                       decoration: _inputDecoration(
                                         context,
                                         label: AppServices
-                                            .region.current.plateLabel,
+                                            .region
+                                            .current
+                                            .plateLabel,
                                         hint: AppServices.region.isPortugal
                                             ? 'Ex.: AA-00-AA ou 00-AA-00'
                                             : 'Ex.: ABC-1D23 ou ABC-1234',
@@ -604,8 +589,9 @@ class _RegisterPageState extends State<RegisterPage> {
                                               ? 'Informe a matrícula da moto'
                                               : 'Informe a placa da moto';
                                         }
-                                        if (!region
-                                            .isValidVehiclePlate(cleaned)) {
+                                        if (!region.isValidVehiclePlate(
+                                          cleaned,
+                                        )) {
                                           return region.plateValidationError;
                                         }
                                         return null;
@@ -769,29 +755,32 @@ class _RegisterPageState extends State<RegisterPage> {
                                             ),
                                             onTap: () async {
                                               final accepted =
-                                                  await Navigator.of(context)
-                                                      .push<bool>(
-                                                MaterialPageRoute<bool>(
-                                                  builder: (_) =>
-                                                      const TermsOfUsePage(
-                                                    showAcceptAction: true,
-                                                  ),
-                                                ),
-                                              );
+                                                  await Navigator.of(
+                                                    context,
+                                                  ).push<bool>(
+                                                    MaterialPageRoute<bool>(
+                                                      builder: (_) =>
+                                                          const TermsOfUsePage(
+                                                            showAcceptAction:
+                                                                true,
+                                                          ),
+                                                    ),
+                                                  );
                                               if (accepted == true && mounted) {
                                                 setState(
                                                   () => _acceptedTerms = true,
                                                 );
                                               }
                                             },
-                                            borderRadius:
-                                                BorderRadius.circular(6),
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
                                             child: Padding(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                vertical: 4,
-                                                horizontal: 2,
-                                              ),
+                                                    vertical: 4,
+                                                    horizontal: 2,
+                                                  ),
                                               child: Text(
                                                 'Ler termos completos e privacidade',
                                                 style: TextStyle(
@@ -815,14 +804,17 @@ class _RegisterPageState extends State<RegisterPage> {
                                     child: SizedBox(
                                       height: 52,
                                       child: FilledButton(
-                                        onPressed:
-                                            _isLoading ? null : _handleRegister,
+                                        onPressed: _isLoading
+                                            ? null
+                                            : _handleRegister,
                                         style: FilledButton.styleFrom(
-                                          backgroundColor: AppPalette.crimson,
+                                          backgroundColor:
+                                              AppPalette.crimsonDark,
                                           foregroundColor: Colors.white,
                                           shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(14),
+                                            borderRadius: BorderRadius.circular(
+                                              AppTheme.controlRadius,
+                                            ),
                                           ),
                                         ),
                                         child: _isLoading
@@ -831,9 +823,9 @@ class _RegisterPageState extends State<RegisterPage> {
                                                 height: 22,
                                                 child:
                                                     CircularProgressIndicator(
-                                                  strokeWidth: 2.5,
-                                                  color: Colors.white,
-                                                ),
+                                                      strokeWidth: 2.5,
+                                                      color: Colors.white,
+                                                    ),
                                               )
                                             : Text(
                                                 _submitButtonLabel,
