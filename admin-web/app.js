@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { mountDeliveryScene } from './scene3d.js';
-import { createManagementController } from './management.js';
+import { createManagementController } from './management.js?v=mapa-1';
 import { createDashboardController } from './dashboard.js';
 import {
   getAuth,
@@ -869,6 +869,7 @@ onAuthStateChanged(auth, (user) => {
     $('app-view').classList.remove('hidden');
     $('admin-email-label').textContent = user.email || user.uid;
     startSubscriptions();
+    if (sessionStorage.getItem('trazai-section') === 'payouts') navigateTo('payouts');
     requestAnimationFrame(() => {
       ensureDashboardScene();
       if (!state.animatedOnce) {
@@ -912,6 +913,7 @@ const sectionMeta = {
 
 function navigateTo(section) {
   state.currentSection = section;
+  sessionStorage.setItem('trazai-section', section);
   document.querySelectorAll('.nav-item').forEach((item) => {
     item.classList.toggle('active', item.dataset.section === section);
   });
@@ -961,9 +963,7 @@ $('global-region-select')?.addEventListener('change', (e) => {
   state.region = e.target.value || 'ALL';
   renderAll();
   if (state.currentSection === 'map') {
-    if (state.region === 'PT') $('btn-map-pt')?.click();
-    else if (state.region === 'BR') $('btn-map-br')?.click();
-    else $('btn-map-fit')?.click();
+    $('btn-map-fit')?.click();
   }
 });
 

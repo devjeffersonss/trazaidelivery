@@ -80,7 +80,6 @@ export function createManagementController({
     map: null,
     mapMarkersLayer: null,
     mapRoutesLayer: null,
-    mapRegionLocked: false,
     routeCache: new Map(),
     routeRenderSeq: 0,
   };
@@ -867,19 +866,60 @@ export function createManagementController({
     }
   }
 
+  const mapPoint = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) &&
+    Math.abs(lat) <= 85.05 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0);
+  const inMapRegion = item => state.region === 'ALL' || (item.countryCode || 'BR') === state.region;
+  const mapStyle = () => 'https://tiles.openfreemap.org/styles/' + $('map-style').value;
+  let baseMap;
+  let fitOnNextUpdate = true;
+  let mapFallback = false;
+  const pendingRoutes = new Map();
+
+  function loadBaseMap() {
+    const map = mgmtState.map;
+    const fallback = () => {
+      if (mapFallback) return;
+      mapFallback = true;
+      if (baseMap) map.removeLayer(baseMap);
+      baseMap = window.L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        { attribution: '© Esri • HERE • OpenStreetMap', maxNativeZoom: 18, maxZoom: 19 },
+      ).addTo(map);
+      $('map-style').disabled = true;
+      $('map-notice').hidden = false;
+      $('map-notice').textContent = 'Mapa alternativo ativo. O mapa vetorial está indisponível neste navegador.';
+    };
+    if (!window.L.maplibreGL || !window.maplibregl) return fallback();
+    try {
+      baseMap = window.L.maplibreGL({ style: mapStyle(), interactive: false });
+      baseMap.addTo(map);
+      const renderer = baseMap.getMaplibreMap();
+      const timeout = setTimeout(fallback, 12000);
+      renderer.once('load', () => clearTimeout(timeout));
+      renderer.on('error', () => {
+        if (!renderer.getStyle()?.layers?.length) {
+          clearTimeout(timeout);
+          fallback();
+        }
+      });
+    } catch {
+      fallback();
+    }
+  }
+
+  $('map-style')?.addEventListener('change', () => {
+    if (baseMap && !mapFallback) baseMap.getMaplibreMap().setStyle(mapStyle());
+  });
+
   function ensureOpsMap() {
     const el = $('ops-live-map');
     if (!el || typeof window.L === 'undefined') return;
     if (!mgmtState.map) {
-      mgmtState.map = window.L.map(el).setView([-15.7939, -47.8828], 12);
-      window.L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-        {
-          attribution: 'Tiles &copy; Esri &mdash; World Street Map • Rotas OSRM',
-          maxNativeZoom: 18,
-          maxZoom: 19,
-        },
-      ).addTo(mgmtState.map);
+      mgmtState.map = window.L.map(el, { maxZoom: 19, minZoom: 2, scrollWheelZoom: false })
+        .setView(state.region === 'PT' ? [39.3999, -8.2245] : [-15.7939, -47.8828], 5);
+      loadBaseMap();
+      window.L.control.scale({ imperial: false }).addTo(mgmtState.map);
+      mgmtState.map.on('dragstart zoomstart', () => { fitOnNextUpdate = false; });
       mgmtState.mapRoutesLayer = window.L.layerGroup().addTo(mgmtState.map);
       mgmtState.mapMarkersLayer = window.L.layerGroup().addTo(mgmtState.map);
     }
@@ -889,12 +929,13 @@ export function createManagementController({
 
   function renderLiveMap() {
     const activeOrders = state.orders.filter(
-      (o) => !['entregue', 'cancelado', 'recusado'].includes(o.status),
+      (o) => inMapRegion(o) && !['entregue', 'cancelado', 'recusado'].includes(o.status),
     );
-    const onWay = activeOrders.filter((o) => o.status === 'a_caminho');
+    const onWay = new Set(activeOrders.filter(o => o.status === 'a_caminho' && o.courierId)
+      .map(o => o.courierId));
     if ($('map-live-summary')) {
       $('map-live-summary').textContent =
-        `${onWay.length} motoboy(s) em rota • ${activeOrders.length} pedido(s) ativo(s)`;
+        `${onWay.size} em rota • ${activeOrders.length} pedido(s) ativo(s)`;
     }
 
     const listEl = $('map-active-orders-list');
@@ -934,7 +975,7 @@ export function createManagementController({
       }
     }
 
-    if (!mgmtState.map || !mgmtState.mapMarkersLayer || typeof window.L === 'undefined') {
+    if (!mgmtState.map || !mgmtState.mapMarkersLayer || state.currentSection !== 'map') {
       return;
     }
 
@@ -942,25 +983,29 @@ export function createManagementController({
     mgmtState.mapRoutesLayer?.clearLayers();
     const renderSeq = ++mgmtState.routeRenderSeq;
     const bounds = [];
+    let storesWithoutGps = 0;
 
     state.restaurants.forEach((r) => {
-      if (typeof r.latitude === 'number' && typeof r.longitude === 'number') {
-        bounds.push([r.latitude, r.longitude]);
-        window.L.circleMarker([r.latitude, r.longitude], {
-          radius: 8,
-          fillColor: '#ea1d2c',
-          color: '#ffffff',
-          weight: 2,
-          fillOpacity: 0.95,
-        })
-          .bindPopup(`<strong>Loja: ${escapeHtml(r.name)}</strong><br/>${escapeHtml(r.address || '')}`)
-          .addTo(mgmtState.mapMarkersLayer);
+      if (!inMapRegion(r) || (r.approvalStatus ?? 'aprovado') !== 'aprovado') return;
+      if (!mapPoint(r.latitude, r.longitude)) {
+        storesWithoutGps++;
+        return;
       }
+      bounds.push([r.latitude, r.longitude]);
+      window.L.circleMarker([r.latitude, r.longitude], {
+        radius: 8,
+        fillColor: '#ea1d2c',
+        color: '#ffffff',
+        weight: 2,
+        fillOpacity: 0.95,
+      })
+        .bindPopup(`<strong>Loja: ${escapeHtml(r.name)}</strong><br/>${escapeHtml(r.address || '')}`)
+        .addTo(mgmtState.mapMarkersLayer);
     });
 
     activeOrders.forEach((o) => {
-      const hasCourier = typeof o.courierLat === 'number' && typeof o.courierLng === 'number';
-      const hasDest = typeof o.destinationLat === 'number' && typeof o.destinationLng === 'number';
+      const hasCourier = mapPoint(o.courierLat, o.courierLng);
+      const hasDest = mapPoint(o.destinationLat, o.destinationLng);
 
       if (hasCourier) {
         bounds.push([o.courierLat, o.courierLng]);
@@ -990,7 +1035,7 @@ export function createManagementController({
           .addTo(mgmtState.mapMarkersLayer);
       }
 
-      if (hasCourier && hasDest && mgmtState.mapRoutesLayer) {
+      if (hasCourier && hasDest && o.status === 'a_caminho' && mgmtState.mapRoutesLayer) {
         const orderTag = `#${escapeHtml(o.id.slice(0, 6).toUpperCase())}`;
         const fallbackLine = window.L.polyline(
           [
@@ -1005,12 +1050,13 @@ export function createManagementController({
           },
         ).addTo(mgmtState.mapRoutesLayer);
 
-        fetchOsrmStreetRoute(
-          o.courierLat,
-          o.courierLng,
-          o.destinationLat,
-          o.destinationLng,
-        ).then((route) => {
+        fallbackLine.bindTooltip('Trajeto direto estimado');
+        const coords = [o.courierLat, o.courierLng, o.destinationLat, o.destinationLng];
+        const key = routeGridKey(...coords);
+        if (!pendingRoutes.has(key)) {
+          pendingRoutes.set(key, fetchOsrmStreetRoute(...coords).finally(() => pendingRoutes.delete(key)));
+        }
+        pendingRoutes.get(key).then((route) => {
           if (!route || renderSeq !== mgmtState.routeRenderSeq || !mgmtState.mapRoutesLayer) {
             return;
           }
@@ -1034,24 +1080,38 @@ export function createManagementController({
       }
     });
 
-    if (bounds.length > 0 && state.currentSection === 'map' && !mgmtState.mapRegionLocked) {
-      mgmtState.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    if (!mapFallback) {
+      $('map-notice').hidden = bounds.length > 0 && !storesWithoutGps;
+      $('map-notice').textContent = storesWithoutGps
+        ? `${storesWithoutGps} ${storesWithoutGps === 1 ? 'loja sem coordenadas' : 'lojas sem coordenadas'}. Confirme a localização no cadastro do estabelecimento para exibir no mapa.`
+        : 'Nenhum ponto com coordenadas disponíveis nesta região.';
+    }
+    if (fitOnNextUpdate) {
+      if (bounds.length > 0) {
+        fitOnNextUpdate = false;
+        mgmtState.map.fitBounds(bounds, { padding: [46, 46], maxZoom: 15, animate: false });
+      } else {
+        mgmtState.map.setView(state.region === 'PT' ? [39.3999, -8.2245] : [-15.7939, -47.8828],
+          state.region === 'PT' ? 7 : 5, { animate: false });
+      }
     }
   }
 
-  function focusMapRegion(lat, lng, zoom) {
+  function focusMapRegion(lat, lng, zoom, country) {
+    state.region = country;
+    $('global-region-select').value = country;
+    fitOnNextUpdate = false;
     ensureOpsMap();
     if (!mgmtState.map) return;
-    mgmtState.mapRegionLocked = true;
     mgmtState.map.flyTo([lat, lng], zoom, { duration: 0.7 });
   }
 
-  $('btn-map-pt')?.addEventListener('click', () => focusMapRegion(39.3999, -8.2245, 7));
-  $('btn-map-lisboa')?.addEventListener('click', () => focusMapRegion(38.7223, -9.1393, 13));
-  $('btn-map-porto')?.addEventListener('click', () => focusMapRegion(41.1579, -8.6291, 13));
-  $('btn-map-br')?.addEventListener('click', () => focusMapRegion(-15.7939, -47.8828, 5));
+  $('btn-map-pt')?.addEventListener('click', () => focusMapRegion(39.3999, -8.2245, 7, 'PT'));
+  $('btn-map-lisboa')?.addEventListener('click', () => focusMapRegion(38.7223, -9.1393, 13, 'PT'));
+  $('btn-map-porto')?.addEventListener('click', () => focusMapRegion(41.1579, -8.6291, 13, 'PT'));
+  $('btn-map-br')?.addEventListener('click', () => focusMapRegion(-15.7939, -47.8828, 5, 'BR'));
   $('btn-map-fit')?.addEventListener('click', () => {
-    mgmtState.mapRegionLocked = false;
+    fitOnNextUpdate = true;
     renderLiveMap();
   });
 

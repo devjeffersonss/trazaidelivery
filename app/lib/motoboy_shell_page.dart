@@ -17,6 +17,7 @@ import 'services/navigation_service.dart';
 import 'services/pricing_service.dart';
 import 'services/region_service.dart';
 import 'theme/app_motion.dart';
+import 'widgets/trazai_map_layer.dart';
 import 'widgets/app_image.dart';
 import 'widgets/delivery_3d_card.dart';
 import 'widgets/liquid_glass_ui.dart';
@@ -1366,8 +1367,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
               Expanded(child: FlutterMap(
                 options: MapOptions(initialCenter: local, initialZoom: 13),
                 children: [
-                  TileLayer(urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-                    userAgentPackageName: 'br.com.trazai.delivery', maxNativeZoom: 18),
+                  TrazAiMapLayer(overlays: [
                   MarkerLayer(markers: [
                     Marker(point: local, child: const Icon(Icons.my_location, color: Color(0xFF1D4ED8), size: 30)),
                     for (final store in stores) Marker(point: LatLng(store.latitude!, store.longitude!),
@@ -1378,9 +1378,9 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                           child: ready.containsKey(store.id) ? Text('${ready[store.id]}') :
                             const Icon(Icons.storefront_rounded)))),
                   ]),
+                  ]),
                 ],
               )),
-              const Text('Esri • HERE • OpenStreetMap', style: TextStyle(fontSize: 11)),
             ]);
           },
         ),

@@ -25,6 +25,9 @@
     crossorigin=""
   />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.css" />
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.3/leaflet-maplibre-gl.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -725,7 +728,21 @@
                 </button>
               </div>
             </div>
-            <div id="ops-live-map" class="ops-map-canvas"></div>
+            <div class="ops-map-tools">
+              <div class="ops-map-legend">
+                <span><i class="map-store"></i>Lojas</span>
+                <span><i class="map-courier"></i>Entregadores</span>
+                <span><i class="map-destination"></i>Destinos</span>
+                <span><i class="map-route"></i>Rota</span>
+              </div>
+              <label for="map-style">Mapa</label>
+              <select id="map-style" aria-label="Estilo do mapa">
+                <option value="liberty">Ruas</option>
+                <option value="dark">Noturno</option>
+              </select>
+            </div>
+            <div id="ops-live-map" class="ops-map-canvas" aria-label="Mapa operacional"></div>
+            <div id="map-notice" role="status" hidden></div>
           </div>
           <div class="panel">
             <div class="panel-header">
@@ -1685,9 +1702,43 @@
     </div>
   </div>
 
+  <dialog id="payout-review" class="modal-card" aria-labelledby="payout-review-title">
+    <div class="modal-header">
+      <h3 id="payout-review-title">Conferência do repasse</h3>
+      <button id="review-close" type="button" class="icon-btn" aria-label="Fechar">
+        <span class="material-symbols-rounded">close</span>
+      </button>
+    </div>
+    <div class="mgmt-form">
+      <strong id="review-summary"></strong>
+      <div id="review-orders"></div>
+      <div id="review-receipt" class="form-group">
+        <label for="review-file">Comprovante de pagamento (PDF, PNG ou JPG, até 3 MB)</label>
+        <input id="review-file" type="file" accept="application/pdf,image/png,image/jpeg" />
+        <button id="review-upload" type="button" class="btn btn-primary">Anexar comprovante</button>
+      </div>
+      <button id="review-download" type="button" class="btn btn-outline" hidden>Baixar comprovante</button>
+      <div id="review-correction"></div>
+      <form id="review-duplicate" class="mgmt-form" hidden>
+        <h3>Corrigir duplicidade</h3>
+        <p>Este lançamento sairá do cálculo do saldo e continuará no histórico. Confira os comprovantes antes de confirmar.</p>
+        <label for="review-keep">Registro que deve permanecer</label>
+        <select id="review-keep" required></select>
+        <label for="review-reason">Motivo da correção</label>
+        <textarea id="review-reason" maxlength="240" required rows="2"></textarea>
+        <label class="switch-row">
+          <input type="checkbox" required id="review-confirm" />
+          Confirmei que os registros representam o mesmo pagamento ou pedido de saque.
+        </label>
+        <button type="submit" class="btn btn-primary">Corrigir lançamento duplicado</button>
+      </form>
+      <div role="status" id="review-status"></div>
+    </div>
+  </dialog>
+
   <!-- TOAST -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=mapa-1"></script>
 </body>
 </html>

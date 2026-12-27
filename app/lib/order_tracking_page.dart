@@ -10,6 +10,7 @@ import 'services/routing_service.dart';
 import 'support_page.dart';
 import 'theme/app_motion.dart';
 import 'widgets/app_image.dart';
+import 'widgets/trazai_map_layer.dart';
 import 'widgets/delivery_3d_card.dart';
 import 'widgets/liquid_glass_ui.dart';
 
@@ -31,8 +32,16 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
   bool _isCancelling = false;
   bool _autoPromptedFeedback = false;
   String? _lastObservedStatus;
+  final _liveMap = MapController();
+  bool _mapMovedByUser = false;
   RouteResult? _liveRoute;
   String? _lastRouteKey;
+
+  @override
+  void dispose() {
+    _liveMap.dispose();
+    super.dispose();
+  }
 
   String _routeGridKey(LatLng a, LatLng b) {
     String q(double v) => (v * 1600).round().toString(); // ~60m grid
@@ -54,9 +63,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
 
   Future<void> _openFeedbackPage(DeliveryOrder order) async {
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => OrderFeedbackPage(order: order),
-      ),
+      MaterialPageRoute<bool>(builder: (_) => OrderFeedbackPage(order: order)),
     );
   }
 
@@ -122,9 +129,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
 
     return Scaffold(
       backgroundColor: AppPalette.canvasOf(context),
-      appBar: AppLiquidGlassAppBar(
-        title: Text(i18n.t('track_order')),
-      ),
+      appBar: AppLiquidGlassAppBar(title: Text(i18n.t('track_order'))),
       body: StreamBuilder<DeliveryOrder?>(
         stream: AppServices.firestore.streamOrder(widget.orderId),
         builder: (context, snapshot) {
@@ -163,9 +168,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
           final stepIndex = OrderStatus.stepIndex(order.status);
           final isCancelledOrRejected =
               order.status == OrderStatus.cancelled ||
-                  order.status == OrderStatus.rejected;
+              order.status == OrderStatus.rejected;
           final isDelivered = order.status == OrderStatus.delivered;
-          final showCustomerCode = widget.viewerRole == 'cliente' &&
+          final showCustomerCode =
+              widget.viewerRole == 'cliente' &&
               order.hasDeliveryCode &&
               (order.status == OrderStatus.accepted ||
                   order.status == OrderStatus.preparing ||
@@ -175,17 +181,17 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
           final statusBadgeBg = isCancelledOrRejected
               ? AppPalette.subtleSurfaceOf(context)
               : isDelivered
-                  ? AppPalette.selectedChipOf(
-                      context,
-                      light: AppPalette.emeraldSoft,
-                      dark: const Color(0xFF143A26),
-                    )
-                  : AppPalette.selectedChipOf(context);
+              ? AppPalette.selectedChipOf(
+                  context,
+                  light: AppPalette.emeraldSoft,
+                  dark: const Color(0xFF143A26),
+                )
+              : AppPalette.selectedChipOf(context);
           final statusBadgeFg = isCancelledOrRejected
               ? mutedColor
               : isDelivered
-                  ? (isDark ? const Color(0xFF4ADE80) : AppPalette.emerald)
-                  : accentColor;
+              ? (isDark ? const Color(0xFF4ADE80) : AppPalette.emerald)
+              : accentColor;
 
           final statusCard = AppLiquidGlassSurface(
             borderRadius: 20,
@@ -287,9 +293,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                             widget.viewerRole == 'restaurante'
                                 ? i18n.t('chat_customer')
                                 : i18n.t('chat_store'),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),
@@ -329,9 +333,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                           ),
                           label: Text(
                             i18n.t('help_sac_short'),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),
@@ -363,15 +365,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        icon: const Icon(
-                          Icons.receipt_long_rounded,
-                          size: 18,
-                        ),
+                        icon: const Icon(Icons.receipt_long_rounded, size: 18),
                         label: Text(
                           i18n.t('view_receipt'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),
@@ -400,15 +397,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      icon: const Icon(
-                        Icons.two_wheeler_rounded,
-                        size: 18,
-                      ),
+                      icon: const Icon(Icons.two_wheeler_rounded, size: 18),
                       label: Text(
                         '${AppServices.i18n.t('chat_courier')} (${order.courierName ?? 'Parceiro'})',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
                   ),
@@ -619,11 +611,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.payments_outlined,
-                      size: 17,
-                      color: mutedColor,
-                    ),
+                    Icon(Icons.payments_outlined, size: 17, color: mutedColor),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -663,7 +651,8 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
             ),
           );
 
-          final cancelButton = (widget.viewerRole == 'cliente' &&
+          final cancelButton =
+              (widget.viewerRole == 'cliente' &&
                   order.status == OrderStatus.waitingRestaurant)
               ? OutlinedButton(
                   onPressed: _isCancelling ? null : () => _cancelOrder(order),
@@ -692,7 +681,8 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
 
           final showLiveMap =
               order.hasCourier && order.status == OrderStatus.onTheWay;
-          final showRating = widget.viewerRole == 'cliente' &&
+          final showRating =
+              widget.viewerRole == 'cliente' &&
               order.status == OrderStatus.delivered;
 
           return LayoutBuilder(
@@ -901,6 +891,13 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     );
   }
 
+  CameraFit _trackingBounds(LatLng courier, LatLng destination) =>
+      CameraFit.coordinates(
+        coordinates: [courier, destination],
+        padding: const EdgeInsets.fromLTRB(40, 54, 40, 40),
+        maxZoom: 16,
+      );
+
   Widget _buildLiveMotoboyMapCard(DeliveryOrder order) {
     final isDark = AppPalette.isDark(context);
     final inkColor = AppPalette.inkOf(context);
@@ -908,7 +905,8 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
     final emeraldFg = isDark ? const Color(0xFF4ADE80) : AppPalette.emerald;
 
-    if (!order.hasCourierLocation) {
+    if (!order.hasCourierLocation ||
+        !(order.courierLat!.abs() <= 90 && order.courierLng!.abs() <= 180)) {
       return AppLiquidGlassSurface(
         borderRadius: 18,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -928,17 +926,27 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     }
     final courierPoint = LatLng(order.courierLat!, order.courierLng!);
     final destinationPoint =
-        order.destinationLat != null && order.destinationLng != null
-            ? LatLng(order.destinationLat!, order.destinationLng!)
-            : null;
+        order.destinationLat != null &&
+            order.destinationLng != null &&
+            order.destinationLat!.abs() <= 90 &&
+            order.destinationLng!.abs() <= 180
+        ? LatLng(order.destinationLat!, order.destinationLng!)
+        : null;
 
     if (destinationPoint != null) {
       final routeKey = _routeGridKey(courierPoint, destinationPoint);
       if (_lastRouteKey != routeKey) {
         _lastRouteKey = routeKey;
+        _liveRoute = null;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
+          if (mounted && _lastRouteKey == routeKey) {
             _refreshLiveRoute(courierPoint, destinationPoint, routeKey);
+            if (!_mapMovedByUser &&
+                !_liveMap.camera.visibleBounds.contains(courierPoint)) {
+              _liveMap.fitCamera(
+                _trackingBounds(courierPoint, destinationPoint),
+              );
+            }
           }
         });
       }
@@ -946,8 +954,8 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
 
     final polylinePoints = destinationPoint != null
         ? ((_liveRoute != null && _liveRoute!.polylinePoints.length >= 2)
-            ? _liveRoute!.polylinePoints
-            : [courierPoint, destinationPoint])
+              ? _liveRoute!.polylinePoints
+              : [courierPoint, destinationPoint])
         : const <LatLng>[];
 
     return AppLiquidGlassSurface(
@@ -962,10 +970,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
               CircleAvatar(
                 radius: 20,
                 backgroundColor: AppPalette.selectedChipOf(context),
-                child: Icon(
-                  Icons.two_wheeler_rounded,
-                  color: accentColor,
-                ),
+                child: Icon(Icons.two_wheeler_rounded, color: accentColor),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -984,17 +989,16 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                       (order.courierVehicle?.isNotEmpty ?? false)
                           ? order.courierVehicle!
                           : 'A caminho do seu endereço',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: mutedColor,
-                      ),
+                      style: TextStyle(fontSize: 12.5, color: mutedColor),
                     ),
                   ],
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: AppPalette.selectedChipOf(
                     context,
@@ -1027,79 +1031,98 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: FlutterMap(
-                key: ValueKey(
-                  '${courierPoint.latitude.toStringAsFixed(5)}_${courierPoint.longitude.toStringAsFixed(5)}',
-                ),
+                key: ValueKey(order.id),
+                mapController: _liveMap,
                 options: MapOptions(
+                  onPositionChanged: (_, gesture) {
+                    if (gesture) _mapMovedByUser = true;
+                  },
                   initialCenter: courierPoint,
                   initialZoom: 15,
+                  initialCameraFit: destinationPoint == null
+                      ? null
+                      : _trackingBounds(courierPoint, destinationPoint),
                 ),
                 children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-                    maxNativeZoom: 18,
-                    userAgentPackageName: 'br.com.trazai.delivery',
-                  ),
-                  if (destinationPoint != null && polylinePoints.length >= 2)
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(
-                          points: polylinePoints,
-                          strokeWidth: 7.5,
-                          color: Colors.white,
-                        ),
-                        Polyline(
-                          points: polylinePoints,
-                          strokeWidth: 4.5,
-                          color: AppPalette.crimson,
-                        ),
-                      ],
-                    ),
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: courierPoint,
-                        width: 44,
-                        height: 44,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: AppPalette.crimson,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2.5),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.25),
-                                blurRadius: 6,
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.two_wheeler_rounded,
-                            color: Colors.white,
-                            size: 22,
-                          ),
-                        ),
-                      ),
-                      if (destinationPoint != null)
-                        Marker(
-                          point: destinationPoint,
-                          width: 40,
-                          height: 40,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppPalette.emerald,
-                              shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: Colors.white, width: 2.5),
-                            ),
-                            child: const Icon(
-                              Icons.home_rounded,
+                  TrazAiMapLayer(
+                    overlays: [
+                      if (destinationPoint != null &&
+                          polylinePoints.length >= 2)
+                        PolylineLayer(
+                          polylines: [
+                            Polyline(
+                              points: polylinePoints,
+                              pattern: _liveRoute?.isRealRoadRoute == true
+                                  ? const StrokePattern.solid()
+                                  : StrokePattern.dashed(
+                                      segments: [8, 8],
+                                    ),
+                              strokeWidth: 7.5,
                               color: Colors.white,
-                              size: 20,
+                            ),
+                            Polyline(
+                              points: polylinePoints,
+                              pattern: _liveRoute?.isRealRoadRoute == true
+                                  ? const StrokePattern.solid()
+                                  : StrokePattern.dashed(
+                                      segments: [8, 8],
+                                    ),
+                              strokeWidth: 4.5,
+                              color: AppPalette.crimson,
+                            ),
+                          ],
+                        ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: courierPoint,
+                            width: 44,
+                            height: 44,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppPalette.crimson,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.25),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.two_wheeler_rounded,
+                                color: Colors.white,
+                                size: 22,
+                              ),
                             ),
                           ),
-                        ),
+                          if (destinationPoint != null)
+                            Marker(
+                              point: destinationPoint,
+                              width: 40,
+                              height: 40,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: AppPalette.emerald,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2.5,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.home_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                   if (_liveRoute != null)
@@ -1143,29 +1166,6 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                         ),
                       ),
                     ),
-                  Align(
-                    alignment: Alignment.bottomRight,
-                    child: Container(
-                      margin: const EdgeInsets.all(6),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppPalette.obsidian.withValues(alpha: 0.72),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        (_liveRoute?.isRealRoadRoute ?? false)
-                            ? '© Esri • Rota ${_liveRoute!.providerName}'
-                            : '© Esri • World Street Map',
-                        style: const TextStyle(
-                          fontSize: 9,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -1212,12 +1212,13 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                     shape: BoxShape.circle,
                     border: done
                         ? (isCurrent
-                            ? Border.all(
-                                color: AppPalette.crimson
-                                    .withValues(alpha: 0.35),
-                                width: 3,
-                              )
-                            : null)
+                              ? Border.all(
+                                  color: AppPalette.crimson.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                  width: 3,
+                                )
+                              : null)
                         : Border.all(color: borderColor),
                   ),
                   child: Icon(
@@ -1230,8 +1231,9 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                   Container(
                     width: 2,
                     height: 22,
-                    color:
-                        index < activeStep ? AppPalette.crimson : borderColor,
+                    color: index < activeStep
+                        ? AppPalette.crimson
+                        : borderColor,
                   ),
               ],
             ),
@@ -1418,7 +1420,10 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
             ],
             if (order.restaurantReply?.trim().isNotEmpty == true) ...[
               const Divider(height: 24),
-              Text(AppServices.i18n.t('store_reply'), style: Theme.of(context).textTheme.titleSmall),
+              Text(
+                AppServices.i18n.t('store_reply'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
               const SizedBox(height: 6),
               Text(order.restaurantReply!, style: TextStyle(color: inkColor)),
             ],
@@ -1473,7 +1478,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                     Text(
                       order.hasCourier
                           ? 'Avalie ${order.restaurantName} e o motoboy ${order.courierName ?? ''}'
-                              .trim()
+                                .trim()
                           : 'Avalie ${order.restaurantName} e conte o que estava bom',
                       style: TextStyle(
                         fontSize: 12.5,
@@ -1567,10 +1572,10 @@ class _OrderChatSheetState extends State<OrderChatSheet> {
       final senderName = widget.senderRole == 'restaurante'
           ? widget.order.restaurantName
           : widget.senderRole == 'motoboy'
-              ? (widget.order.courierName ?? 'Motoboy')
-              : (user.displayName?.trim().isNotEmpty == true
-                  ? user.displayName!.trim()
-                  : widget.order.customerName);
+          ? (widget.order.courierName ?? 'Motoboy')
+          : (user.displayName?.trim().isNotEmpty == true
+                ? user.displayName!.trim()
+                : widget.order.customerName);
 
       await AppServices.firestore.sendOrderMessage(
         widget.order.id,
@@ -1605,15 +1610,17 @@ class _OrderChatSheetState extends State<OrderChatSheet> {
     final borderColor = AppPalette.borderOf(context);
     final subtleBg = AppPalette.subtleSurfaceOf(context);
     final accentColor = isDark ? const Color(0xFFFF6873) : AppPalette.crimson;
-    final emeraldFg = isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+    final emeraldFg = isDark
+        ? const Color(0xFF4ADE80)
+        : const Color(0xFF15803D);
 
     final headerTitle = _isCourierChannel
         ? (widget.senderRole == 'motoboy'
-            ? 'Chat com ${widget.order.customerName}'
-            : '${AppServices.i18n.t('chat_courier')} • ${widget.order.courierName ?? 'Parceiro'}')
+              ? 'Chat com ${widget.order.customerName}'
+              : '${AppServices.i18n.t('chat_courier')} • ${widget.order.courierName ?? 'Parceiro'}')
         : (widget.senderRole == 'restaurante'
-            ? 'Chat com ${widget.order.customerName}'
-            : 'Chat do pedido • ${widget.order.restaurantName}');
+              ? 'Chat com ${widget.order.customerName}'
+              : 'Chat do pedido • ${widget.order.restaurantName}');
 
     return SafeArea(
       child: Padding(
@@ -1708,8 +1715,8 @@ class _OrderChatSheetState extends State<OrderChatSheet> {
                             decoration: BoxDecoration(
                               color: isMine
                                   ? (_isCourierChannel
-                                      ? const Color(0xFF15803D)
-                                      : AppPalette.crimson)
+                                        ? const Color(0xFF15803D)
+                                        : AppPalette.crimson)
                                   : subtleBg,
                               borderRadius: BorderRadius.circular(14),
                               border: isMine
@@ -1724,9 +1731,7 @@ class _OrderChatSheetState extends State<OrderChatSheet> {
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
-                                    color: isMine
-                                        ? Colors.white70
-                                        : mutedColor,
+                                    color: isMine ? Colors.white70 : mutedColor,
                                   ),
                                 ),
                                 const SizedBox(height: 3),

@@ -7,6 +7,7 @@ import '../services/app_services.dart';
 import '../services/location_service.dart';
 import '../services/region_service.dart';
 import '../theme/app_motion.dart';
+import 'trazai_map_layer.dart';
 
 class AddressEditor extends StatefulWidget {
   const AddressEditor({
@@ -218,7 +219,7 @@ class _AddressEditorState extends State<AddressEditor> {
             options: MapOptions(
               initialCenter: pin,
               initialZoom: 17,
-              minZoom: 15,
+              minZoom: 12,
               maxZoom: 19,
               onTap: (_, point) => _move(point),
               interactionOptions: const InteractionOptions(
@@ -226,36 +227,25 @@ class _AddressEditorState extends State<AddressEditor> {
               ),
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-                maxNativeZoom: 18,
-                userAgentPackageName: 'br.com.trazai.delivery',
-              ),
-              MarkerLayer(
-                markers: [
-                  Marker(
-                    point: pin,
-                    alignment: Alignment.topCenter,
-                    width: 44,
-                    height: 44,
-                    child: const Icon(
-                      Icons.location_on_rounded,
-                      color: AppPalette.crimson,
-                      size: 44,
-                      shadows: [Shadow(color: Colors.white, blurRadius: 5)],
-                    ),
+              TrazAiMapLayer(
+                overlays: [
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: pin,
+                        alignment: Alignment.topCenter,
+                        width: 44,
+                        height: 44,
+                        child: const Icon(
+                          Icons.location_on_rounded,
+                          color: AppPalette.crimson,
+                          size: 44,
+                          shadows: [Shadow(color: Colors.white, blurRadius: 5)],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-              const Align(
-                alignment: Alignment.bottomRight,
-                child: ColoredBox(
-                  color: Colors.white,
-                  child: Text(
-                    ' Esri • World Street Map ',
-                    style: TextStyle(fontSize: 10),
-                  ),
-                ),
               ),
             ],
           ),
@@ -385,8 +375,8 @@ class _AddressEditorState extends State<AddressEditor> {
                       onSelected: _busy
                           ? null
                           : (sel) => setState(
-                                () => _nickname = sel ? option.$1 : '',
-                              ),
+                              () => _nickname = sel ? option.$1 : '',
+                            ),
                     ),
                 ],
               ),

@@ -2104,7 +2104,7 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
 
 .ops-map-canvas {
   width: 100%;
-  height: 430px;
+  height: clamp(380px, 58vh, 740px);
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -2121,6 +2121,24 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   font-weight: 700;
 }
 
+.ops-map-tools, .ops-map-legend, .ops-map-legend span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.ops-map-tools { margin-bottom: 12px; }
+.ops-map-legend { margin-right: auto; gap: 16px; }
+.ops-map-legend i { width: 10px; height: 10px; border-radius: 50%; }
+.ops-map-legend .map-store { background: #ea1d2c; }
+.ops-map-legend .map-courier { background: #16a34a; }
+.ops-map-legend .map-destination { background: #2563eb; }
+.ops-map-legend .map-route { background: #ea1d2c; width: 22px; height: 3px; border-radius: 2px; }
+#map-style { border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px; }
+#map-notice { margin-top: 10px; font-size: 13px; color: var(--text); }
+.ops-map-canvas .leaflet-control-attribution { font-size: 10px; }
+.ops-map-canvas .leaflet-popup-content { font-family: inherit; overflow-wrap: anywhere; }
 .risk-low {
   background: #ecfdf3;
   color: #15803d;
