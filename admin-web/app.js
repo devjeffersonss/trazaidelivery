@@ -283,7 +283,7 @@ function getOrderFinancials(o) {
   const feeBase = round2(itemsBase + Math.max(0, Math.min(discount, Number(o.restaurantDiscount || 0))));
   const distanceKm = Number(o.distanceKm || 2.5);
   const deliveryFee =
-    Number(o.deliveryFee || 0) > 0
+    o.deliveryFee != null
       ? Number(o.deliveryFee)
       : round2(Math.max(5, 4 + distanceKm * 2));
 
@@ -302,12 +302,12 @@ function getOrderFinancials(o) {
   const restaurantNetPayout =
     o.restaurantNetPayout != null
       ? Number(o.restaurantNetPayout)
-      : round2(Math.max(0, itemsBase - restaurantPlatformFee));
+      : Number(o.restaurantNetAmount ?? round2(Math.max(0, itemsBase - restaurantPlatformFee)));
   const courierTip = Number(o.courierTip || 0);
   const courierNetPayout =
     o.courierNetPayout != null
       ? Number(o.courierNetPayout)
-      : round2(Math.max(0, deliveryFee - courierPlatformFee) + courierTip);
+      : round2(Number(o.courierNetAmount ?? Math.max(0, deliveryFee - courierPlatformFee)) + courierTip);
   const platformTotalRevenue =
     o.platformTotalRevenue != null
       ? Number(o.platformTotalRevenue)
@@ -726,6 +726,7 @@ const mgmt = createManagementController({
   formatDate,
   statusLabel,
   getOrderFinancials,
+  round2,
   showToast,
   writeAuditLog,
   openActionModal,
@@ -899,7 +900,7 @@ const sectionMeta = {
   orders: ['Pedidos ao Vivo', 'Monitoramento completo e intervenção administrativa em pedidos'],
   map: ['Mapa Operacional ao Vivo', 'Localização em tempo real de motoboys em rota, lojas e entregas'],
   finance: ['Ganhos da Plataforma', 'Extrato das comissões sobre cliente, estabelecimento e motoboy'],
-  payouts: ['Repasses (PIX / IBAN / MB WAY)', 'Controle de fechamentos e pagamentos líquidos no Brasil e em Portugal'],
+  payouts: ['Repasses (PIX / IBAN)', 'Controle de fechamentos e pagamentos líquidos no Brasil e em Portugal'],
   coupons: ['Cupons & Banners', 'Cupons promocionais ativos, banner principal da Home e lojas em destaque'],
   settings: ['Tarifas & Operação', 'Comissões editáveis, frete por km, tarifa dinâmica e modo manutenção'],
   team: ['Equipe & Comunicados', 'Administradores por função (RBAC) e avisos em massa para o aplicativo'],

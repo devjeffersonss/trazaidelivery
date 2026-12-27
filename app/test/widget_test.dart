@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:image/image.dart' as img;
 import 'package:app/widgets/app_image.dart';
+import 'package:app/widgets/partner_wallet_card.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
@@ -177,6 +178,8 @@ class _FakeFirestoreService implements FirestoreService {
   final Map<String, UserProfile> _profiles = {};
   final Map<String, CourierKycDocuments> _kycDocs = {};
   final List<DeliveryOrder> _orders = [];
+  final transfers = <PayoutModel>[];
+  final withdrawals = <PayoutRequest>[];
   final Map<String, List<OrderMessage>> _messages = {};
   final List<RestaurantModel> _restaurants = [];
   bool failStoreUpdate = false;
@@ -638,7 +641,7 @@ class _FakeFirestoreService implements FirestoreService {
 
   @override
   Stream<List<PayoutRequest>> streamUserPayoutRequests(String uid) =>
-      Stream.value(const <PayoutRequest>[]);
+      Stream.value(withdrawals.where((p) => p.requesterUid == uid).toList());
 
   @override
   Future<void> updateCourierOnlineStatus(String uid, bool isOnline) async {
@@ -1560,7 +1563,7 @@ class _FakeFirestoreService implements FirestoreService {
 
   @override
   Stream<List<PayoutModel>> streamUserPayouts(String uid) =>
-      Stream.value(const <PayoutModel>[]);
+      Stream.value(transfers.where((p) => p.recipientId == uid).toList());
 
   void dispose() {
     _ordersController.close();
@@ -1781,6 +1784,29 @@ void main() {
     AppMotion.enableAmbientLoops = true;
     fakeFirestore.dispose();
     AppServices.resetDefaults();
+  });
+
+  testWidgets('Carteira desconta repasses e reservas por país', (tester) async {
+    fakeFirestore.transfers.add(const PayoutModel(
+      id: 'legacy', recipientId: 'driver', recipientName: 'Parceiro',
+      recipientRole: 'motoboy', amount: 10, periodLabel: 'Semana', status: 'pago',
+    ));
+    for (final (country, status) in [('BR', 'aprovado'), ('BR', 'rejeitado'), ('PT', 'pendente')]) {
+      fakeFirestore.withdrawals.add(PayoutRequest.fromMap('$country$status', {
+        'requesterUid': 'driver', 'requesterRole': 'motoboy',
+        'countryCode': country, 'status': status, 'amount': 5,
+      }));
+    }
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: PartnerWalletCard(uid: 'driver', role: 'motoboy', totalDeliveredEarnings: 30),
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.text(r'R$ 15,00'), findsOneWidget);
+    expect(find.text(r'R$ 10,00'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('open_payout_modal_button')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byKey(const Key('payout_amount_field'))).controller!.text, '15,00');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Loja online fora da agenda pode abrir agora sem perder a grade', (tester) async {

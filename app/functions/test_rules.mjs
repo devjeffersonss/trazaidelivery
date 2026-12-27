@@ -202,7 +202,7 @@ try {
     }));
     await assertFails(updateDoc(doc(partnerA, 'payout_requests/pr1'), { status: 'aprovado' }));
     await assertFails(deleteDoc(doc(partnerA, 'payout_requests/pr1')));
-    await assertSucceeds(updateDoc(doc(verified, 'payout_requests/pr1'), {
+    await assertFails(updateDoc(doc(verified, 'payout_requests/pr1'), {
       status: 'aprovado', adminNote: 'Aprovado no lote', updatedAt: serverTimestamp(),
     }));
     await assertFails(updateDoc(doc(verified, 'payout_requests/pr1'), {
@@ -215,6 +215,68 @@ try {
       status: 'rejeitado', adminNote: 'x'.repeat(241), updatedAt: serverTimestamp(),
     }));
     await assertFails(deleteDoc(doc(verified, 'payout_requests/pr1')));
+
+    const { requestPayout, processPayoutRequest, computePartnerWallet } = require('./lib/payments/payouts.js');
+    const partner = uid => ({ uid, token: {} });
+    const adminAuth = { uid: 'admin', token: { email_verified: true, email: 'admin@saborja.com' } };
+    const processRequest = (payoutId, status) =>
+      processPayoutRequest.run({ auth: adminAuth, data: { payoutId, status } });
+    await db.doc('users/driver').set({ accountType: 'motoboy', approvalStatus: 'aprovado' });
+    await db.doc('users/storeOwner').set({ accountType: 'restaurante', approvalStatus: 'aprovado' });
+    const delivered = {
+      status: 'entregue', paymentStatus: 'pago', paymentMethod: 'pix',
+      countryCode: 'BR', courierId: 'driver', restaurantOwnerId: 'storeOwner',
+      courierNetPayout: 20, courierTip: 5, restaurantNetPayout: 50,
+    };
+    await db.doc('orders/walletBR').set(delivered);
+    await db.doc('orders/walletPT').set({
+      ...delivered, countryCode: 'PT', paymentMethod: 'mbway', restaurantNetPayout: 15,
+    });
+    await db.doc('orders/cash').set({ ...delivered, paymentMethod: 'dinheiro' });
+    await db.doc('orders/unpaid').set({ ...delivered, paymentStatus: 'pendente' });
+    await db.doc('payouts/legacy').set({
+      recipientId: 'driver', recipientRole: 'motoboy', status: 'pago', amount: 5,
+    });
+    assert.equal((await computePartnerWallet(db, 'driver', 'motoboy', 'BR')).availableBalance, 15);
+    const br = { amount: 15, countryCode: 'BR', payoutDestination: 'test@example.com' };
+    const submit = (uid, data) => requestPayout.run({ auth: partner(uid), data });
+    const concurrent = await Promise.allSettled([
+      submit('driver', { ...br, requestId: 'request_00000001' }),
+      submit('driver', { ...br, requestId: 'request_00000002' }),
+    ]);
+    assert.equal(concurrent.filter(x => x.status === 'fulfilled').length, 1);
+    const first = concurrent.find(x => x.status === 'fulfilled').value;
+    assert.equal((await submit('driver', { ...br, requestId: first.id.slice('driver_'.length) })).id, first.id);
+    await assert.rejects(processPayoutRequest.run({
+      auth: partner('driver'), data: { payoutId: first.id, status: 'pago' },
+    }));
+    await assert.rejects(processPayoutRequest.run({
+      auth: { uid: 'other', token: { email: 'admin@saborja.com', email_verified: false } },
+      data: { payoutId: first.id, status: 'pago' },
+    }));
+    await processRequest(first.id, 'aprovado');
+    await processRequest(first.id, 'rejeitado');
+    assert.equal((await computePartnerWallet(db, 'driver', 'motoboy', 'BR')).availableBalance, 15);
+    const pt = { amount: 10, countryCode: 'PT', payoutDestination: 'PT50000201231234567890154' };
+    await assert.rejects(submit('storeOwner', { ...pt, payoutDestination: 'PT50' + '0'.repeat(21) }));
+    const second = await submit('storeOwner', pt);
+    await processRequest(second.id, 'aprovado');
+    await processRequest(second.id, 'pago');
+    await assert.rejects(processRequest(second.id, 'rejeitado'));
+    assert.equal((await computePartnerWallet(db, 'storeOwner', 'restaurante', 'PT')).availableBalance, 5);
+    assert.equal((await computePartnerWallet(db, 'storeOwner', 'restaurante', 'BR')).availableBalance, 50);
+    const manual = await processPayoutRequest.run({ auth: adminAuth, data: {
+      ...br, action: 'manual', recipientId: 'storeOwner', periodLabel: 'Teste', status: 'pendente',
+    } });
+    assert.equal((await computePartnerWallet(db, 'storeOwner', 'restaurante', 'BR')).availableBalance, 35);
+    await processPayoutRequest.run({ auth: adminAuth, data: {
+      action: 'settleManual', status: 'pago', payoutId: manual.id,
+    } });
+    await assert.rejects(processPayoutRequest.run({ auth: adminAuth, data: {
+      ...br, action: 'manual', recipientId: 'storeOwner', periodLabel: 'Teste', status: 'pago',
+    } }), error => error.code === 'already-exists');
+    await assertFails(updateDoc(doc(verified, 'payouts/' + manual.id), { amount: 99 }));
+    await assertFails(deleteDoc(doc(verified, 'payouts/' + manual.id)));
 
     console.log('Regras, confirmação pendente, moeda, valor, ambiente, payout_requests e campos de usuário validados.');
   } finally {

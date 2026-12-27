@@ -268,6 +268,11 @@ class DeliveryOrder {
 
   bool get hasCourier => courierId != null && courierId!.isNotEmpty;
   bool get hasCourierLocation => courierLat != null && courierLng != null;
+  bool get canWithdraw =>
+      status == OrderStatus.delivered &&
+      paymentStatus == 'pago' &&
+      paymentMethod != PaymentMethod.cash;
+
   bool get hasDeliveryCode =>
       deliveryCode != null && deliveryCode!.trim().length == 4;
   bool get isRated => rating != null;
@@ -290,7 +295,7 @@ class DeliveryOrder {
 
     final distanceKm = (data['distanceKm'] as num?)?.toDouble() ??
         DeliveryPricingService.defaultDistanceKm;
-    final effectiveDeliveryFee = deliveryFee > 0
+    final effectiveDeliveryFee = data['deliveryFee'] != null
         ? deliveryFee
         : DeliveryPricingService.calculateDeliveryFee(distanceKm);
 
@@ -303,12 +308,12 @@ class DeliveryOrder {
     final restaurantPlatformFee =
         (data['restaurantPlatformFee'] as num?)?.toDouble() ??
             DeliveryPricingService.round2(
-              itemsBase * DeliveryPricingService.platformRate,
+              itemsBase * 0.1,
             );
     final courierPlatformFee =
         (data['courierPlatformFee'] as num?)?.toDouble() ??
             DeliveryPricingService.round2(
-              effectiveDeliveryFee * DeliveryPricingService.platformRate,
+              effectiveDeliveryFee * 0.1,
             );
     final platformTotalRevenue =
         (data['platformTotalRevenue'] as num?)?.toDouble() ??
@@ -317,18 +322,20 @@ class DeliveryOrder {
             );
     final restaurantNetPayout =
         (data['restaurantNetPayout'] as num?)?.toDouble() ??
+        (data['restaurantNetAmount'] as num?)?.toDouble() ??
             DeliveryPricingService.round2(
               (itemsBase - restaurantPlatformFee).clamp(0.0, double.infinity),
             );
     final courierTip =
         ((data['courierTip'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 500.0);
+    final legacyCourierAmount = (data['courierNetAmount'] as num?)?.toDouble();
     final courierNetPayout =
         (data['courierNetPayout'] as num?)?.toDouble() ??
-            DeliveryPricingService.round2(
-              (effectiveDeliveryFee - courierPlatformFee)
-                  .clamp(0.0, double.infinity) +
-                  courierTip,
-            );
+        DeliveryPricingService.round2(
+          (legacyCourierAmount ??
+              (effectiveDeliveryFee - courierPlatformFee).clamp(0.0, double.infinity)) +
+              courierTip,
+        );
     final updatedAtRaw = data['updatedAt'];
     final readyAt = updatedAtRaw is Timestamp
         ? updatedAtRaw.toDate()

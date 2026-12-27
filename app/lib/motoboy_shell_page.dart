@@ -931,6 +931,7 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
     var todayCompletedCount = 0;
 
     for (final order in orders) {
+      if (order.countryCode != AppServices.region.code) continue;
       final earning = _courierEarningFor(order);
       if (order.status == OrderStatus.delivered) {
         totalEarned += earning;
@@ -2817,12 +2818,12 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                     final deliveredTotal = orders
                         .where(
                           (o) =>
-                              o.status == OrderStatus.delivered &&
+                              o.canWithdraw &&
                               o.countryCode == AppServices.region.code,
                         )
                         .fold<double>(
                           0.0,
-                          (s, o) => s + o.courierNetPayout + o.courierTip,
+                          (s, o) => s + o.courierNetPayout,
                         );
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3051,7 +3052,9 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
                 StreamBuilder<List<PayoutModel>>(
                   stream: AppServices.firestore.streamUserPayouts(courierId),
                   builder: (context, pSnap) {
-                    final payouts = pSnap.data ?? const <PayoutModel>[];
+                    final payouts = (pSnap.data ?? const <PayoutModel>[])
+                        .where((p) => p.countryCode == AppServices.region.code)
+                        .toList();
                     return AppLiquidGlassSurface(
                       borderRadius: 18,
                       padding: const EdgeInsets.all(16),

@@ -113,16 +113,14 @@ class _RestaurantFinancePageState extends State<RestaurantFinancePage> {
             );
           }
 
-          final allOrders = snapshot.data ?? const <DeliveryOrder>[];
+          final allOrders = (snapshot.data ?? const <DeliveryOrder>[])
+              .where((o) => o.countryCode == AppServices.region.code)
+              .toList();
           final filtered = _filterByPeriod(allOrders);
           final delivered =
               filtered.where((o) => o.status == OrderStatus.delivered).toList();
           final allDeliveredEarnings = allOrders
-              .where(
-                (o) =>
-                    o.status == OrderStatus.delivered &&
-                    o.countryCode == AppServices.region.code,
-              )
+              .where((o) => o.canWithdraw)
               .fold<double>(0.0, (s, o) => s + o.restaurantNetPayout);
 
           final grossRevenue =

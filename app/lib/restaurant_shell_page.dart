@@ -1290,7 +1290,9 @@ class _RestaurantShellPageState extends State<RestaurantShellPage> {
               StreamBuilder<List<PayoutModel>>(
                 stream: AppServices.firestore.streamUserPayouts(uid),
                 builder: (context, pSnap) {
-                  final payouts = pSnap.data ?? const <PayoutModel>[];
+                  final payouts = (pSnap.data ?? const <PayoutModel>[])
+                      .where((p) => p.countryCode == AppServices.region.code)
+                      .toList();
                   final ink = AppPalette.inkOf(context);
                   return AppLiquidGlassSurface(
                     borderRadius: 18,

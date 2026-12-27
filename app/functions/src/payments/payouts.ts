@@ -1,19 +1,18 @@
 import * as admin from 'firebase-admin';
-import * as logger from 'firebase-functions/logger';
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { REGION, round2 } from '../config';
-import { sendPushToUser } from '../utils/fcm';
+import { sendLocalizedPushToUser } from '../utils/fcm';
 
-const ADMIN_EMAILS = new Set([
-  'admin@saborja.com',
-  '582jeffersons@gmail.com',
-]);
-
+const ADMIN_EMAILS = new Set(['admin@saborja.com', '582jeffersons@gmail.com']);
 const options = {
   region: REGION,
   timeoutSeconds: 30,
   ...(process.env.ENFORCE_APP_CHECK === 'true' ? { enforceAppCheck: true } : {}),
 };
+
+type Role = 'restaurante' | 'motoboy';
+type Data = FirebaseFirestore.DocumentData;
+type Transaction = FirebaseFirestore.Transaction;
 
 export interface WalletSummary {
   totalEarned: number;
@@ -23,200 +22,219 @@ export interface WalletSummary {
   currency: string;
 }
 
+function orderEarnings(order: Data, role: Role): number {
+  if (order.status !== 'entregue' || order.paymentStatus !== 'pago' ||
+      order.paymentMethod === 'dinheiro') return 0;
+  // Net snapshots already include the courier tip. Historical orders used 10%.
+  const items = round2(Math.max(0, Number(order.subtotal ?? 0) - Number(order.discount ?? 0)));
+  const delivery = Number(order.deliveryFee ?? 0);
+  const tip = Number(order.courierTip ?? 0);
+  const amount = role === 'restaurante'
+    ? order.restaurantNetPayout ?? order.restaurantNetAmount ??
+      (items - (order.restaurantPlatformFee ?? round2(items * 0.1)))
+    : order.courierNetPayout ?? ((order.courierNetAmount ??
+      (delivery - (order.courierPlatformFee ?? round2(delivery * 0.1)))) + tip);
+  return Number.isFinite(amount) ? round2(Math.max(0, amount)) : 0;
+}
+
 export async function computePartnerWallet(
-  db: FirebaseFirestore.Firestore,
-  uid: string,
-  role: 'restaurante' | 'motoboy',
-  countryCode: string,
+  db: FirebaseFirestore.Firestore, uid: string, role: Role, countryCode: string,
+  tx?: Transaction,
 ): Promise<WalletSummary> {
   const orderField = role === 'restaurante' ? 'restaurantOwnerId' : 'courierId';
-  const [ordersSnap, payoutsSnap] = await Promise.all([
-    db.collection('orders').where(orderField, '==', uid).get(),
-    db.collection('payout_requests').where('requesterUid', '==', uid).get(),
+  const read = (collection: string, key: string) => {
+    const query = db.collection(collection).where(key, '==', uid);
+    return tx ? tx.get(query) : query.get();
+  };
+  const [orders, requests, transfers] = await Promise.all([
+    read('orders', orderField), read('payout_requests', 'requesterUid'), read('payouts', 'recipientId'),
   ]);
-
-  let totalEarned = 0;
-  for (const doc of ordersSnap.docs) {
-    const o = doc.data();
-    if (o.status !== 'entregue') continue;
-    if ((o.countryCode ?? 'BR') !== countryCode) continue;
-    if (role === 'restaurante') {
-      totalEarned += Number(o.restaurantNetAmount ?? 0);
-    } else {
-      totalEarned += Number(o.courierNetAmount ?? 0) + Number(o.courierTip ?? 0);
+  let earnedCents = 0;
+  let reservedCents = 0;
+  for (const doc of orders.docs) {
+    const order = doc.data();
+    if ((order.countryCode ?? 'BR') === countryCode) {
+      earnedCents += Math.round(orderEarnings(order, role) * 100);
     }
   }
-
-  let totalWithdrawnOrPending = 0;
-  for (const doc of payoutsSnap.docs) {
-    const p = doc.data();
-    if (p.status === 'rejeitado') continue;
-    if ((p.countryCode ?? 'BR') !== countryCode) continue;
-    totalWithdrawnOrPending += Number(p.amount ?? 0);
+  for (const doc of [...requests.docs, ...transfers.docs]) {
+    const payout = doc.data();
+    if ((payout.countryCode ?? 'BR') !== countryCode ||
+        (payout.requesterRole ?? payout.recipientRole) !== role ||
+        !['pendente', 'aprovado', 'pago'].includes(payout.status)) continue;
+    reservedCents += Math.round(Math.max(0, Number(payout.amount)) * 100);
   }
-
-  const earned = round2(totalEarned);
-  const withdrawn = round2(totalWithdrawnOrPending);
-  const available = round2(Math.max(0, earned - withdrawn));
   const isPt = countryCode === 'PT';
-
   return {
-    totalEarned: earned,
-    totalWithdrawnOrPending: withdrawn,
-    availableBalance: available,
-    minPayout: isPt ? 5.0 : 10.0,
+    totalEarned: earnedCents / 100,
+    totalWithdrawnOrPending: reservedCents / 100,
+    availableBalance: Math.max(0, earnedCents - reservedCents) / 100,
+    minPayout: isPt ? 5 : 10,
     currency: isPt ? 'EUR' : 'BRL',
   };
 }
 
-/**
- * Permite que Lojistas e Motoboys solicitem saque do saldo disponível
- * com cálculo autoritativo no servidor (impede saque acima do saldo real).
- */
-export const requestPayout = onCall(options, async (request) => {
+function destinationFor(value: unknown, country: string): string {
+  const destination = String(value ?? '').trim();
+  if (country === 'PT') {
+    const iban = destination.replace(/\s+/g, '').toUpperCase();
+    if (/^PT50\d{21}$/.test(iban) && BigInt(iban.slice(4) + '252950') % 97n === 1n) {
+      return iban;
+    }
+  } else {
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const randomKey = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+    const digits = destination.replace(/[.\/\s()-]/g, '');
+    if (destination.length <= 120 && (email.test(destination) || randomKey.test(destination) ||
+        /^(?:\d{11}|\d{14}|\+55\d{10,11})$/.test(digits))) return destination;
+  }
+  throw new HttpsError('invalid-argument', 'Destino inválido.', { reason: 'destination' });
+}
+
+async function reserve(
+  db: FirebaseFirestore.Firestore, uid: string, input: Data, actor?: string,
+) {
+  const country = String(input.countryCode ?? 'BR').toUpperCase();
+  if (!['BR', 'PT'].includes(country)) throw new HttpsError('invalid-argument', 'País inválido.');
+  const amount = input.amount;
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount !== round2(amount) ||
+      amount < (country === 'PT' ? 5 : 10)) {
+    throw new HttpsError('invalid-argument', 'Valor inválido.', { reason: 'amount' });
+  }
+  const destination = destinationFor(input.payoutDestination, country);
+  const periodLabel = String(input.periodLabel ?? '').trim().slice(0, 80);
+  if (actor && (!periodLabel || !['pago', 'pendente'].includes(input.status))) {
+    throw new HttpsError('invalid-argument', 'Informe o período e o status.');
+  }
+  const key = String(input.requestId ?? '');
+  if (key && !/^[a-zA-Z0-9_-]{16,64}$/.test(key)) {
+    throw new HttpsError('invalid-argument', 'Identificador inválido.');
+  }
+  const collection = db.collection(actor ? 'payouts' : 'payout_requests');
+  const ref = key ? collection.doc(uid + '_' + key) : collection.doc();
+  const userRef = db.doc('users/' + uid);
+  return db.runTransaction(async tx => {
+    const [profileDoc, existing] = await Promise.all([tx.get(userRef), tx.get(ref)]);
+    const profile = profileDoc.data() ?? {};
+    const role = profile.accountType;
+    if (!['restaurante', 'motoboy'].includes(role) || (profile.approvalStatus ?? 'aprovado') !== 'aprovado') {
+      throw new HttpsError('permission-denied', 'Parceiro sem aprovação.', { reason: 'approval' });
+    }
+    if (existing.exists) {
+      const record = existing.data()!;
+      if (record.amount !== amount || record.countryCode !== country ||
+          (record.pixKey ?? record.payoutDestination) !== destination) {
+        throw new HttpsError('already-exists', 'Solicitação já registrada.');
+      }
+      return { ok: true, id: ref.id, amount, status: record.status };
+    }
+    if (actor) {
+      const previous = await tx.get(collection.where('recipientId', '==', uid));
+      if (previous.docs.some(doc => {
+        const record = doc.data();
+        return (record.countryCode ?? 'BR') === country &&
+          record.amount === amount && record.periodLabel === periodLabel;
+      })) {
+        throw new HttpsError('already-exists', 'Repasse já registrado para este período.');
+      }
+    }
+    const wallet = await computePartnerWallet(db, uid, role, country, tx);
+    if (amount > wallet.availableBalance) {
+      throw new HttpsError('failed-precondition', 'Saldo insuficiente.', { reason: 'balance' });
+    }
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    const name = String(profile.name || 'Parceiro TrazAi').trim().slice(0, 120);
+    const common = { countryCode: country, amount, createdAt: now, updatedAt: now };
+    // Serialize reservations from both channels even when the payout queries are empty.
+    tx.update(userRef, { updatedAt: now });
+    if (actor) {
+      const status = input.status;
+      tx.create(ref, {
+        ...common, recipientId: uid, recipientRole: role, recipientName: name,
+        pixKey: destination, periodLabel, status, paidAt: status === 'pago' ? now : null,
+        ordersCount: 0, notes: String(input.note ?? '').trim().slice(0, 300), createdBy: actor,
+      });
+    } else {
+      tx.create(ref, {
+        ...common, requesterUid: uid, requesterRole: role, requesterName: name,
+        requesterEmail: String(profile.email ?? '').trim(), currency: wallet.currency,
+        payoutMethod: country === 'PT' ? 'iban' : 'pix', payoutDestination: destination,
+        status: 'pendente', note: String(input.note ?? '').trim().slice(0, 180),
+        adminNote: '', processedBy: null, processedAt: null,
+      });
+    }
+    return { ok: true, id: ref.id, amount, availableBalanceAfter: round2(wallet.availableBalance - amount) };
+  });
+}
+
+export const requestPayout = onCall(options, async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Login obrigatório.');
-
-  const input = (request.data ?? {}) as Record<string, unknown>;
-  const db = admin.firestore();
-  const userSnap = await db.collection('users').doc(uid).get();
-  const profile = userSnap.data() ?? {};
-  const role = String(profile.accountType ?? '');
-  if (role !== 'restaurante' && role !== 'motoboy') {
-    throw new HttpsError('permission-denied', 'Apenas estabelecimentos e motoboys podem solicitar saques.');
-  }
-
-  const countryCode = String(input.countryCode ?? profile.countryCode ?? 'BR').toUpperCase() === 'PT'
-    ? 'PT'
-    : 'BR';
-  const payoutMethod = countryCode === 'PT' ? 'iban' : 'pix';
-  const destination = String(input.payoutDestination ?? '').trim();
-  const amount = round2(Number(input.amount ?? 0));
-  const note = String(input.note ?? '').trim().slice(0, 180);
-
-  if (countryCode === 'PT') {
-    const cleanIban = destination.replace(/\s+/g, '').toUpperCase();
-    if (!/^PT50[0-9]{21}$/.test(cleanIban)) {
-      throw new HttpsError('invalid-argument', 'Informe um IBAN português válido (ex.: PT50 seguido de 21 dígitos).');
-    }
-  } else if (destination.length < 5 || destination.length > 120) {
-    throw new HttpsError('invalid-argument', 'Informe uma chave PIX válida (CPF/CNPJ, e-mail, celular ou chave aleatória).');
-  }
-
-  const wallet = await computePartnerWallet(db, uid, role, countryCode);
-  if (!Number.isFinite(amount) || amount < wallet.minPayout) {
-    throw new HttpsError(
-      'failed-precondition',
-      `O valor mínimo para saque é ${countryCode === 'PT' ? '€ 5,00' : 'R$ 10,00'}.`,
-    );
-  }
-  if (amount > wallet.availableBalance + 0.001) {
-    throw new HttpsError('failed-precondition', 'Saldo disponível insuficiente para este saque.');
-  }
-
-  const payoutRef = db.collection('payout_requests').doc();
-  const now = admin.firestore.FieldValue.serverTimestamp();
-  await payoutRef.set({
-    requesterUid: uid,
-    requesterRole: role,
-    requesterName: String(profile.name ?? 'Parceiro TrazAi').trim(),
-    requesterEmail: String(profile.email ?? request.auth?.token?.email ?? '').trim(),
-    countryCode,
-    currency: wallet.currency,
-    amount,
-    payoutMethod,
-    payoutDestination: countryCode === 'PT'
-      ? destination.replace(/\s+/g, '').toUpperCase()
-      : destination,
-    status: 'pendente',
-    note,
-    adminNote: '',
-    createdAt: now,
-    updatedAt: now,
-    processedBy: null,
-    processedAt: null,
-  });
-
-  logger.info('requestPayout.created', {
-    payoutId: payoutRef.id,
-    uid,
-    role,
-    countryCode,
-    amount,
-  });
-
-  return {
-    ok: true,
-    id: payoutRef.id,
-    amount,
-    availableBalanceAfter: round2(Math.max(0, wallet.availableBalance - amount)),
-  };
+  return reserve(admin.firestore(), uid, request.data ?? {});
 });
 
-/**
- * Permite que o Administrador aprove, marque como pago ou rejeite um saque.
- */
-export const processPayoutRequest = onCall(options, async (request) => {
+async function requireAdmin(db: FirebaseFirestore.Firestore, request: CallableRequest) {
   const uid = request.auth?.uid;
-  const email = String(request.auth?.token?.email ?? '').toLowerCase();
   if (!uid) throw new HttpsError('unauthenticated', 'Login obrigatório.');
-
-  const db = admin.firestore();
-  const callerSnap = await db.collection('users').doc(uid).get();
-  const isAdmin =
-    ADMIN_EMAILS.has(email) || callerSnap.data()?.accountType === 'admin';
-  if (!isAdmin) {
+  const email = String(request.auth?.token?.email ?? '').toLowerCase();
+  if (!(request.auth?.token?.email_verified === true && ADMIN_EMAILS.has(email)) &&
+      !(await db.doc('admins/' + uid).get()).exists) {
     throw new HttpsError('permission-denied', 'Acesso restrito ao administrador.');
   }
+  return email || uid;
+}
 
-  const input = (request.data ?? {}) as Record<string, unknown>;
-  const payoutId = String(input.payoutId ?? '').trim();
-  const nextStatus = String(input.status ?? '').trim();
-  const adminNote = String(input.adminNote ?? '').trim().slice(0, 240);
-
-  if (!payoutId || !['aprovado', 'pago', 'rejeitado'].includes(nextStatus)) {
+export const processPayoutRequest = onCall(options, async request => {
+  const db = admin.firestore();
+  const actor = await requireAdmin(db, request);
+  const input = request.data ?? {};
+  if (input.action === 'manual') {
+    const recipient = String(input.recipientId ?? '');
+    if (!recipient || recipient.includes('/')) throw new HttpsError('invalid-argument', 'Parceiro inválido.');
+    return reserve(db, recipient, input, actor);
+  }
+  const id = String(input.payoutId ?? '').trim();
+  const status = String(input.status ?? '');
+  const manual = input.action === 'settleManual';
+  if (!id || id.includes('/') || !['aprovado', 'pago', 'rejeitado'].includes(status) ||
+      (manual && status !== 'pago')) {
     throw new HttpsError('invalid-argument', 'Dados de processamento inválidos.');
   }
-
-  const ref = db.collection('payout_requests').doc(payoutId);
-  const snap = await ref.get();
-  if (!snap.exists) {
-    throw new HttpsError('not-found', 'Solicitação de saque não encontrada.');
-  }
-  const payout = snap.data()!;
-  if (payout.status === 'pago' || payout.status === 'rejeitado') {
-    throw new HttpsError('failed-precondition', 'Esta solicitação já foi finalizada.');
-  }
-
-  const now = admin.firestore.FieldValue.serverTimestamp();
-  await ref.update({
-    status: nextStatus,
-    adminNote,
-    processedBy: email || uid,
-    processedAt: now,
-    updatedAt: now,
+  const ref = db.collection(manual ? 'payouts' : 'payout_requests').doc(id);
+  const note = String(input.adminNote ?? '').trim().slice(0, 240);
+  const payout = await db.runTransaction(async tx => {
+    const data = (await tx.get(ref)).data();
+    if (!data) throw new HttpsError('not-found', 'Solicitação não encontrada.');
+    if (data.status !== 'pendente' && !(data.status === 'aprovado' && status !== 'aprovado')) {
+      throw new HttpsError('failed-precondition', 'Solicitação já processada.');
+    }
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    if (status !== 'rejeitado') {
+      const uid = data.requesterUid ?? data.recipientId;
+      const role = data.requesterRole ?? data.recipientRole;
+      const profile = (await tx.get(db.doc('users/' + uid))).data();
+      if (!profile || profile.accountType !== role || (profile.approvalStatus ?? 'aprovado') !== 'aprovado') {
+        throw new HttpsError('failed-precondition', 'Parceiro sem aprovação.');
+      }
+      const wallet = await computePartnerWallet(db, uid, role, data.countryCode ?? 'BR', tx);
+      if (wallet.totalWithdrawnOrPending > wallet.totalEarned) {
+        throw new HttpsError('failed-precondition', 'Saldo insuficiente. Confira os repasses anteriores.');
+      }
+    }
+    tx.update(ref, manual ? { status, paidAt: now, updatedAt: now } :
+      { status, adminNote: note, processedBy: actor, processedAt: now, updatedAt: now });
+    return data;
   });
-
-  const amountLabel = payout.countryCode === 'PT'
-    ? `€ ${Number(payout.amount ?? 0).toFixed(2).replace('.', ',')}`
-    : `R$ ${Number(payout.amount ?? 0).toFixed(2).replace('.', ',')}`;
-
-  const title = nextStatus === 'pago'
-    ? 'Repasse enviado!'
-    : nextStatus === 'aprovado'
-    ? 'Saque aprovado'
-    : 'Saque recusado';
-  const body = nextStatus === 'pago'
-    ? `Seu saque de ${amountLabel} foi transferido para ${payout.payoutDestination}.`
-    : nextStatus === 'aprovado'
-    ? `Seu saque de ${amountLabel} foi aprovado e entrou na fila de transferência.`
-    : `Seu saque de ${amountLabel} foi recusado.${adminNote ? ` Motivo: ${adminNote}` : ''}`;
-
-  await sendPushToUser(String(payout.requesterUid ?? ''), {
-    title,
-    body,
-    data: { type: 'payout_update', payoutId, status: nextStatus },
-  }).catch(() => {});
-
-  return { ok: true, id: payoutId, status: nextStatus };
+  if (!manual) {
+    await sendLocalizedPushToUser(payout.requesterUid, locale => {
+      const amount = new Intl.NumberFormat(locale, {
+        style: 'currency', currency: payout.countryCode === 'PT' ? 'EUR' : 'BRL',
+      }).format(payout.amount);
+      const title = locale === 'en'
+        ? ({ pago: 'Payout paid', aprovado: 'Payout approved', rejeitado: 'Payout declined' })[status]
+        : ({ pago: 'Repasse pago', aprovado: 'Saque aprovado', rejeitado: 'Saque recusado' })[status];
+      return { title: title!, body: amount, data: { type: 'payout_update', payoutId: id, status } };
+    }, payout.countryCode).catch(() => {});
+  }
+  return { ok: true, id, status };
 });

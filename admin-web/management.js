@@ -11,6 +11,8 @@ import {
   Timestamp,
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
+import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-functions.js';
+
 export function createManagementController({
   db,
   state,
@@ -21,6 +23,7 @@ export function createManagementController({
   formatDate,
   statusLabel,
   getOrderFinancials,
+  round2,
   showToast,
   writeAuditLog,
   openActionModal,
@@ -173,6 +176,7 @@ export function createManagementController({
               return tb - ta;
             });
           renderPayoutRequests();
+          renderPayouts();
           updateExtraBadges();
         },
         (err) => console.warn('payout_requests listener:', err),
@@ -235,9 +239,8 @@ export function createManagementController({
       $('badge-coupons').textContent = mgmtState.coupons.filter((c) => c.active).length;
     }
     if ($('badge-payouts')) {
-      $('badge-payouts').textContent = mgmtState.payouts.filter(
-        (p) => p.status === 'pendente',
-      ).length;
+      $('badge-payouts').textContent = [...mgmtState.payouts, ...mgmtState.payoutRequests]
+        .filter(p => p.status === 'pendente' || p.status === 'aprovado').length;
     }
     if ($('badge-feedback')) {
       $('badge-feedback').textContent = state.orders.filter(
@@ -1140,19 +1143,41 @@ export function createManagementController({
 
   // ============================================================
   // 5A. Payouts (Repasses PIX)
+  const processPayout = httpsCallable(getFunctions(db.app, 'southamerica-east1'), 'processPayoutRequest');
+  const processing = new Set();
+  let manualRequestId;
+  const matchesCountry = p => state.region === 'ALL' || (p.countryCode || 'BR') === state.region;
+  const fmtAmount = p => formatPrice(p.amount, p.countryCode || 'BR');
+
+  async function submitPayout(key, data) {
+    if (processing.has(key)) return false;
+    processing.add(key);
+    try {
+      await processPayout(data);
+      return true;
+    } catch (error) {
+      const message = error.code === 'functions/already-exists'
+        ? 'Já existe um repasse com esse valor e período. Confira o histórico.'
+        : error.details?.reason === 'destination'
+        ? 'Confira o formato da chave PIX ou do IBAN.'
+        : error.code === 'functions/failed-precondition'
+          ? 'Confira o saldo disponível e o status do repasse.'
+          : 'Não foi possível registrar. Confira o histórico antes de tentar novamente.';
+      showToast(message, 'error');
+      return false;
+    } finally {
+      processing.delete(key);
+    }
+  }
+
   function renderPayoutRequests() {
     const tbody = $('payout-requests-table-body');
     if (!tbody) return;
-    const list = mgmtState.payoutRequests || [];
+    const list = mgmtState.payoutRequests.filter(matchesCountry);
     if (list.length === 0) {
       tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">Nenhuma solicitação de saque enviada pelos parceiros ainda.</div></td></tr>`;
       return;
     }
-
-    const fmtAmount = (item) =>
-      item.countryCode === 'PT'
-        ? `€ ${Number(item.amount || 0).toFixed(2).replace('.', ',')}`
-        : formatPrice(item.amount);
 
     const statusBadgeClass = (st) => {
       if (st === 'pago') return 'status-aprovado';
@@ -1217,13 +1242,8 @@ export function createManagementController({
           adminNote = reason.trim().slice(0, 240);
         }
         try {
-          await updateDoc(doc(db, 'payout_requests', reqId), {
-            status: nextStatus,
-            adminNote,
-            processedBy: state.adminUser?.email || 'admin',
-            processedAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+          if (nextStatus === 'pago' && !confirm(`Confirma que já transferiu ${fmtAmount(item)} ao parceiro?`)) return;
+          if (!await submitPayout(reqId, { payoutId: reqId, status: nextStatus, adminNote })) return;
           await writeAuditLog({
             action: `Atualizou saque parceiro para ${nextStatus}`,
             targetType: 'saque',
@@ -1240,7 +1260,7 @@ export function createManagementController({
   }
 
   $('btn-export-payout-requests-csv')?.addEventListener('click', () => {
-    const list = mgmtState.payoutRequests || [];
+    const list = mgmtState.payoutRequests.filter(matchesCountry);
     if (list.length === 0) {
       showToast('Nenhuma solicitação de saque para exportar.', 'warning');
       return;
@@ -1294,30 +1314,31 @@ export function createManagementController({
 
     const balancesEl = $('payout-balances-list');
     if (balancesEl) {
-      const delivered = state.orders.filter((o) => o.status === 'entregue');
-      const items = partners.map((p) => {
-        const earned = delivered.reduce((sum, o) => {
+      const delivered = state.orders.filter(o =>
+        o.status === 'entregue' && o.paymentStatus === 'pago' && o.paymentMethod !== 'dinheiro');
+      const items = partners.flatMap(p => ['BR', 'PT'].filter(country =>
+        state.region === 'ALL' || state.region === country).map(country => {
+        const earned = round2(delivered.reduce((sum, o) => {
+          if ((o.countryCode || 'BR') !== country) return sum;
           const fin = getOrderFinancials(o);
-          if (p.accountType === 'motoboy' && o.courierId === p.id) {
-            return sum + fin.courierNetPayout;
-          }
-          if (p.accountType === 'restaurante' && o.restaurantOwnerId === p.id) {
-            return sum + fin.restaurantNetPayout;
-          }
+          if (p.accountType === 'motoboy' && o.courierId === p.id) return sum + fin.courierNetPayout;
+          if (p.accountType === 'restaurante' && o.restaurantOwnerId === p.id) return sum + fin.restaurantNetPayout;
           return sum;
-        }, 0);
-        const alreadyPaid = mgmtState.payouts
-          .filter((x) => x.recipientId === p.id && x.status === 'pago')
-          .reduce((sum, x) => sum + Number(x.amount || 0), 0);
-        const due = Math.max(0, earned - alreadyPaid);
-        return { partner: p, earned, alreadyPaid, due };
-      });
+        }, 0));
+        const records = [...mgmtState.payouts, ...mgmtState.payoutRequests].filter(x =>
+          (x.recipientId || x.requesterUid) === p.id && (x.recipientRole || x.requesterRole) === p.accountType &&
+          (x.countryCode || 'BR') === country);
+        const paid = round2(records.filter(x => x.status === 'pago').reduce((s, x) => s + x.amount, 0));
+        const pending = round2(records.filter(x => ['pendente', 'aprovado'].includes(x.status))
+          .reduce((s, x) => s + x.amount, 0));
+        const due = round2(earned - paid - pending);
+        return { partner: p, country, earned, paid, pending, due };
+      })).filter(it => it.earned || it.paid || it.pending || it.partner.countryCode === it.country);
 
       if (items.length === 0) {
         balancesEl.innerHTML = '<div class="empty-state">Nenhum parceiro cadastrado.</div>';
       } else {
         balancesEl.innerHTML = items
-          .slice(0, 8)
           .map(
             (it) => `
           <div class="list-row">
@@ -1325,12 +1346,16 @@ export function createManagementController({
               <div class="list-row-title">${escapeHtml(it.partner.name || it.partner.email)}</div>
               <div class="list-row-meta">
                 ${it.partner.accountType === 'motoboy' ? 'Motoboy' : 'Estabelecimento'} •
-                Ganho: ${formatPrice(it.earned)} • Pago: ${formatPrice(it.alreadyPaid)}
+                ${it.country} • Ganho: ${formatPrice(it.earned, it.country)} • Pago: ${formatPrice(it.paid, it.country)} • Reservado: ${formatPrice(it.pending, it.country)}
               </div>
             </div>
-            <button class="btn btn-outline btn-sm" data-prefill-payout="${escapeHtml(it.partner.id)}" data-due="${it.due.toFixed(2)}" type="button">
-              A pagar: <strong>${formatPrice(it.due)}</strong>
-            </button>
+            ${it.due < 0
+              ? `<strong class="status-recusado">Conferir excesso de ${formatPrice(-it.due, it.country)}</strong>`
+              : `<button class="btn btn-outline btn-sm" data-prefill-payout="${escapeHtml(it.partner.id)}"
+                data-country="${it.country}" data-due="${it.due.toFixed(2)}" type="button"
+                ${it.due < (it.country === 'PT' ? 5 : 10) ? 'disabled' : ''}>
+                Disponível: <strong>${formatPrice(it.due, it.country)}</strong>
+              </button>`}
           </div>
         `,
           )
@@ -1338,9 +1363,12 @@ export function createManagementController({
         balancesEl.querySelectorAll('[data-prefill-payout]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const partner = state.users.find((u) => u.id === btn.dataset.prefillPayout);
+            manualRequestId = null;
+            $('payout-country').value = btn.dataset.country;
+            updatePayoutCountry();
             if ($('payout-recipient')) $('payout-recipient').value = btn.dataset.prefillPayout;
             if ($('payout-amount')) $('payout-amount').value = btn.dataset.due;
-            if ($('payout-pix') && partner?.pixKey) $('payout-pix').value = partner.pixKey;
+            $('payout-pix').value = (partner?.countryCode || 'BR') === btn.dataset.country ? partner?.pixKey || '' : '';
             if ($('payout-period') && !$('payout-period').value) {
               $('payout-period').value = `Fechamento ${new Date().toLocaleDateString('pt-BR')}`;
             }
@@ -1351,20 +1379,26 @@ export function createManagementController({
 
     const tbody = $('payouts-table-body');
     if (!tbody) return;
-    if (mgmtState.payouts.length === 0) {
+    const visibleTransfers = mgmtState.payouts.filter(matchesCountry);
+    if (visibleTransfers.length === 0) {
       tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px;color:#666a73;">Nenhum repasse registrado ainda.</td></tr>`;
       return;
     }
 
-    tbody.innerHTML = mgmtState.payouts
+    tbody.innerHTML = visibleTransfers
       .map(
         (p) => `
       <tr>
         <td><strong>${escapeHtml(p.recipientName)}</strong></td>
         <td>${p.recipientRole === 'motoboy' ? 'Motoboy' : 'Estabelecimento'}</td>
-        <td>${escapeHtml(p.periodLabel || '—')}</td>
-        <td>${escapeHtml(p.pixKey || '—')}</td>
-        <td><strong>${formatPrice(p.amount)}</strong></td>
+        <td>${escapeHtml(p.periodLabel || '—')}
+          ${mgmtState.payouts.some(other => other.id !== p.id && other.recipientId === p.recipientId &&
+            other.periodLabel === p.periodLabel && other.amount === p.amount &&
+            (other.countryCode || 'BR') === (p.countryCode || 'BR'))
+            ? '<div class="status-recusado">Possível duplicidade</div>' : ''}
+        </td>
+        <td>${escapeHtml(p.countryCode || 'BR')} • ${escapeHtml(p.pixKey || '—')}</td>
+        <td><strong>${fmtAmount(p)}</strong></td>
         <td><span class="status-badge ${p.status === 'pago' ? 'status-aprovado' : 'status-pendente'}">${p.status === 'pago' ? 'Pago' : 'Pendente'}</span></td>
         <td>
           ${
@@ -1383,16 +1417,15 @@ export function createManagementController({
         const payout = mgmtState.payouts.find((x) => x.id === btn.dataset.markPaid);
         if (!payout) return;
         try {
-          await updateDoc(doc(db, 'payouts', payout.id), {
-            status: 'pago',
-            paidAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+          if (!confirm(`Confirma que já transferiu ${fmtAmount(payout)} ao parceiro?`)) return;
+          if (!await submitPayout(payout.id, {
+            action: 'settleManual', status: 'pago', payoutId: payout.id,
+          })) return;
           await writeAuditLog({
             action: 'Marcou repasse PIX como pago',
             targetType: 'repasse',
             targetId: payout.id,
-            targetName: `${payout.recipientName} (${formatPrice(payout.amount)})`,
+            targetName: `${payout.recipientName} (${fmtAmount(payout)})`,
           });
           showToast('Repasse marcado como pago!', 'success');
         } catch (err) {
@@ -1403,6 +1436,20 @@ export function createManagementController({
     });
   }
 
+  function updatePayoutCountry() {
+    const pt = $('payout-country').value === 'PT';
+    $('payout-amount').min = pt ? '5' : '10';
+    $('payout-amount').labels[0].textContent = pt ? 'Valor líquido (€)' : 'Valor líquido (R$)';
+    $('payout-pix').labels[0].textContent = pt ? 'IBAN do parceiro' : 'Chave PIX do parceiro';
+    $('payout-pix').placeholder = pt ? 'PT50…' : 'CPF, CNPJ, e-mail ou celular';
+  }
+  $('payout-country').addEventListener('change', () => {
+    $('payout-pix').value = '';
+    $('payout-amount').value = '';
+    updatePayoutCountry();
+  });
+  updatePayoutCountry();
+  $('payout-form').addEventListener('input', () => { manualRequestId = null; });
   $('payout-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const uid = $('payout-recipient').value;
@@ -1418,28 +1465,22 @@ export function createManagementController({
     const notes = $('payout-notes').value.trim();
 
     try {
-      await addDoc(collection(db, 'payouts'), {
-        recipientId: partner.id,
-        recipientName: partner.name || partner.email || 'Parceiro',
-        recipientRole: partner.accountType === 'motoboy' ? 'motoboy' : 'restaurante',
-        pixKey,
-        amount,
-        ordersCount: 0,
-        periodLabel,
-        status,
-        notes,
-        paidAt: status === 'pago' ? serverTimestamp() : null,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        createdBy: state.user?.email || 'admin',
-      });
+      const countryCode = $('payout-country').value;
+      if (status === 'pago' && !confirm(`Confirma que já transferiu ${formatPrice(amount, countryCode)} ao parceiro?`)) return;
+      manualRequestId ??= crypto.randomUUID();
+      if (!await submitPayout('manual', {
+        action: 'manual', requestId: manualRequestId, recipientId: uid, countryCode,
+        amount, periodLabel, status, note: notes, payoutDestination: pixKey,
+      })) return;
       await writeAuditLog({
         action: `Registrou repasse (${status})`,
         targetType: 'repasse',
         targetId: partner.id,
-        targetName: `${partner.name || partner.email} • ${formatPrice(amount)}`,
+        targetName: `${partner.name || partner.email} • ${formatPrice(amount, countryCode)}`,
       });
+      manualRequestId = null;
       $('payout-form').reset();
+      updatePayoutCountry();
       showToast('Repasse registrado com sucesso!', 'success');
     } catch (err) {
       console.error(err);
@@ -1847,11 +1888,12 @@ export function createManagementController({
 
   $('btn-export-payouts-csv')?.addEventListener('click', () => {
     downloadCsv(
-      'trazai-repasses-pix.csv',
-      ['Parceiro', 'Funcao', 'Periodo', 'Chave PIX', 'Valor', 'Status'],
-      mgmtState.payouts.map((p) => [
+      'trazai-repasses.csv',
+      ['Parceiro', 'Funcao', 'Pais', 'Periodo', 'Destino', 'Valor', 'Status'],
+      mgmtState.payouts.filter(matchesCountry).map((p) => [
         p.recipientName,
         p.recipientRole,
+        p.countryCode || 'BR',
         p.periodLabel || '',
         p.pixKey || '',
         Number(p.amount || 0).toFixed(2),
@@ -2155,6 +2197,7 @@ export function createManagementController({
     renderBannerFeaturedPicker();
     renderCustomers();
     renderLiveMap();
+    renderPayoutRequests();
     renderPayouts();
     renderCoupons();
     renderAnnouncements();

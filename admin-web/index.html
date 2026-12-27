@@ -771,8 +771,8 @@
             <div class="panel">
               <div class="panel-header">
                 <div>
-                  <h3>Registrar Repasse (PIX / MB WAY / IBAN)</h3>
-                  <p>Controle de pagamentos líquidos para estabelecimentos e motoboys no Brasil e em Portugal</p>
+                  <h3>Registrar Repasse (PIX / IBAN)</h3>
+                  <p>Registre aqui somente repasses avulsos. Para um saque solicitado no app, use a tabela acima.</p>
                 </div>
               </div>
               <form id="payout-form" class="mgmt-form">
@@ -788,15 +788,22 @@
                 </div>
                 <div class="form-row-2">
                   <div class="form-group">
-                    <label for="payout-amount">Valor líquido (R$)</label>
-                    <input id="payout-amount" type="number" step="0.01" min="0" required />
+                    <label for="payout-amount">Valor líquido</label>
+                    <input id="payout-amount" type="number" step="0.01" min="10" required />
                   </div>
                   <div class="form-group">
                     <label for="payout-pix">Chave PIX do parceiro</label>
-                    <input id="payout-pix" type="text" placeholder="CPF, CNPJ, e-mail ou celular" maxlength="140" />
+                    <input id="payout-pix" required type="text" placeholder="CPF, CNPJ, e-mail ou celular" maxlength="140" />
                   </div>
                 </div>
                 <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="payout-country">País</label>
+                    <select id="payout-country">
+                      <option value="BR">Brasil (R$)</option>
+                      <option value="PT">Portugal (€)</option>
+                    </select>
+                  </div>
                   <div class="form-group">
                     <label for="payout-status">Status inicial</label>
                     <select id="payout-status">
@@ -820,7 +827,7 @@
               <div class="panel-header">
                 <div>
                   <h3>Saldos Líquidos a Repassar</h3>
-                  <p>Baseado nos pedidos entregues menos repasses já pagos</p>
+                  <p>Pedidos entregues e pagos online, descontando saques e repasses reservados ou pagos.</p>
                 </div>
                 <button id="btn-export-payouts-csv" class="btn btn-outline btn-sm" type="button">
                   <span class="material-symbols-rounded btn-icon">download</span>
@@ -844,7 +851,7 @@
                   <th>Parceiro</th>
                   <th>Função</th>
                   <th>Período</th>
-                  <th>Chave PIX</th>
+                  <th>País / Destino</th>
                   <th>Valor</th>
                   <th>Status</th>
                   <th>Ações</th>

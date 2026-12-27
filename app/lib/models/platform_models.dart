@@ -373,6 +373,7 @@ class PayoutModel {
     required this.recipientId,
     required this.recipientName,
     required this.recipientRole,
+    this.countryCode = 'BR',
     required this.amount,
     required this.periodLabel,
     required this.status,
@@ -386,6 +387,7 @@ class PayoutModel {
   final String recipientId;
   final String recipientName;
   final String recipientRole;
+  final String countryCode;
   final double amount;
   final String periodLabel;
   final String status; // pendente | pago
@@ -404,6 +406,7 @@ class PayoutModel {
       recipientId: data['recipientId'] as String? ?? '',
       recipientName: data['recipientName'] as String? ?? '',
       recipientRole: data['recipientRole'] as String? ?? 'restaurante',
+      countryCode: data['countryCode'] == 'PT' ? 'PT' : 'BR',
       amount: (data['amount'] as num?)?.toDouble() ?? 0.0,
       periodLabel: data['periodLabel'] as String? ?? '',
       status: data['status'] as String? ?? 'pendente',

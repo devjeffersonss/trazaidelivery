@@ -132,11 +132,17 @@ class FirebaseBackendApiService implements BackendApiService {
             body: jsonEncode({'data': data}),
           )
           .timeout(
-            (name == 'stripeCheckout' || name == 'managePlusSubscription')
+            (name == 'stripeCheckout' || name == 'managePlusSubscription' || name == 'requestPayout')
                 ? const Duration(seconds: 45)
                 : timeout,
           );
-      if (response.statusCode != 200) return null;
+      if (response.statusCode != 200) {
+        if (name == 'requestPayout') {
+          final error = jsonDecode(response.body)['error'];
+          return {'ok': false, 'reason': error?['details']?['reason']};
+        }
+        return null;
+      }
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
         final result = decoded['result'] ?? decoded['data'];
