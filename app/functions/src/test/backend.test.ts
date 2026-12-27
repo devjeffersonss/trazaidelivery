@@ -476,3 +476,87 @@ describe('TrazAi Push Notifications FCM (Idiomas, Código 4 Dígitos & Roteament
     );
   });
 });
+
+describe('Tarifas Independentes Brasil (BR) vs Portugal (PT) & Repasse ao Motoboy', () => {
+  const splitConfig = {
+    baseDeliveryFee: 5.0,
+    perKmFee: 2.5,
+    minDeliveryFee: 7.0,
+    minOrderValue: 20.0,
+    maxDeliveryKm: 30.0,
+    surgeMultiplier: 1.5,
+    surgeLabel: 'Chuva SP',
+    plusFreeDeliveryMaxKm: 8.0,
+    customerFeeMode: 'fixed' as const,
+    customerFeePercent: 10,
+    customerFeeFixed: 3.5,
+    restaurantFeeMode: 'percent' as const,
+    restaurantFeePercent: 12,
+    restaurantFeeFixed: 0,
+    courierFeeMode: 'fixed' as const,
+    courierFeePercent: 10,
+    courierFeeFixed: 1.5,
+
+    baseDeliveryFeePt: 2.0,
+    perKmFeePt: 1.0,
+    minDeliveryFeePt: 3.0,
+    minOrderValuePt: 10.0,
+    maxDeliveryKmPt: 15.0,
+    surgeMultiplierPt: 1.0,
+    surgeLabelPt: '',
+    plusFreeDeliveryMaxKmPt: 4.0,
+    customerFeeModePt: 'percent_plus_fixed' as const,
+    customerFeePercentPt: 5,
+    customerFeeFixedPt: 0.5,
+    restaurantFeeModePt: 'percent' as const,
+    restaurantFeePercentPt: 8,
+    restaurantFeeFixedPt: 0,
+    courierFeeModePt: 'free' as const,
+    courierFeePercentPt: 0,
+    courierFeeFixedPt: 0,
+  };
+
+  it('mantém modalidades, dinâmica, raio e repasse do entregador 100% independentes entre BR e PT', () => {
+    const brTariff = regionalTariff('BR', splitConfig);
+    const ptTariff = regionalTariff('PT', splitConfig);
+
+    assert.equal(brTariff.surgeMultiplier, 1.5);
+    assert.equal(ptTariff.surgeMultiplier, 1.0);
+    assert.equal(brTariff.maxDeliveryKm, 30.0);
+    assert.equal(ptTariff.maxDeliveryKm, 15.0);
+    assert.equal(brTariff.courierFeeMode, 'fixed');
+    assert.equal(ptTariff.courierFeeMode, 'free');
+
+    // Corrida de 4 km no Brasil (base 5 + 4*2.5 = 15 * 1.5 surge = 22.50)
+    // Taxa motoboy fixa R$ 1.50 -> Motoboy recebe 21.00 + R$ 5.00 gorjeta = 26.00
+    const brPricing = calculateAuthoritativePricing({
+      subtotal: 100,
+      discount: 0,
+      distanceKm: 4,
+      courierTip: 5,
+      config: splitConfig,
+      countryCode: 'BR',
+    });
+    assert.equal(brPricing.deliveryFee, 22.5);
+    assert.equal(brPricing.customerPlatformFee, 3.5);
+    assert.equal(brPricing.restaurantPlatformFee, 12.0);
+    assert.equal(brPricing.courierPlatformFee, 1.5);
+    assert.equal(brPricing.courierNetPayout, 26.0);
+
+    // Mesma corrida de 4 km em Portugal (base 2 + 4*1 = 6 * 1.0 = 6.00)
+    // Estafeta isento (free) -> recebe 100% do frete (6.00) + €2.00 gorjeta = 8.00
+    const ptPricing = calculateAuthoritativePricing({
+      subtotal: 100,
+      discount: 0,
+      distanceKm: 4,
+      courierTip: 2,
+      config: splitConfig,
+      countryCode: 'PT',
+    });
+    assert.equal(ptPricing.deliveryFee, 6.0);
+    assert.equal(ptPricing.courierPlatformFee, 0.0);
+    assert.equal(ptPricing.courierNetPayout, 8.0);
+    assert.equal(ptPricing.restaurantPlatformFee, 8.0);
+    assert.equal(ptPricing.customerPlatformFee, 5.8); // 5% de 106 + 0.50 = 5.80
+  });
+});

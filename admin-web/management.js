@@ -35,19 +35,35 @@ export function createManagementController({
       customerFeeMode: 'percent',
       customerFeePercent: 10,
       customerFeeFixed: 0,
+      customerFeeModePt: 'percent',
+      customerFeePercentPt: 10,
+      customerFeeFixedPt: 0,
       restaurantFeeMode: 'percent',
       restaurantFeePercent: 10,
       restaurantFeeFixed: 0,
+      restaurantFeeModePt: 'percent',
+      restaurantFeePercentPt: 10,
+      restaurantFeeFixedPt: 0,
       courierFeeMode: 'percent',
       courierFeePercent: 10,
       courierFeeFixed: 0,
+      courierFeeModePt: 'percent',
+      courierFeePercentPt: 10,
+      courierFeeFixedPt: 0,
       baseDeliveryFee: 4,
       perKmFee: 2,
       minDeliveryFee: 5,
+      baseDeliveryFeePt: 2.5,
+      perKmFeePt: 0.9,
+      minDeliveryFeePt: 3,
       surgeMultiplier: 1,
       surgeLabel: '',
+      surgeMultiplierPt: 1,
+      surgeLabelPt: '',
       minOrderValue: 0,
+      minOrderValuePt: 0,
       maxDeliveryKm: 25,
+      maxDeliveryKmPt: 20,
       restaurantAcceptTimeoutMinutes: 15,
       maintenanceMode: false,
       maintenanceMessage:
@@ -57,11 +73,14 @@ export function createManagementController({
       heroSubtitle:
         'Use cupons ativos e acompanhe seu pedido com código seguro.',
       featuredRestaurantIds: [],
-      showMotoboyBanner: true,
+      showHeroBanner: false,
+      showPartnerBanner: false,
+      showMotoboyBanner: false,
       plusEnabled: true,
       plusMonthlyPriceBr: 19.9,
       plusMonthlyPricePt: 4.99,
       plusFreeDeliveryMaxKm: 6,
+      plusFreeDeliveryMaxKmPt: 6,
       plusZeroPlatformFee: true,
       referralBonusBr: 10,
       referralBonusPt: 5,
@@ -88,18 +107,39 @@ export function createManagementController({
   const defaults = mgmtState.config;
   const tariffFields = {
     customerFeeMode: 'mode-customer', customerFeePercent: 'fee-customer', customerFeeFixed: 'fixed-customer',
+    customerFeeModePt: 'mode-customer-pt', customerFeePercentPt: 'fee-customer-pt', customerFeeFixedPt: 'fixed-customer-pt',
     restaurantFeeMode: 'mode-restaurant', restaurantFeePercent: 'fee-restaurant', restaurantFeeFixed: 'fixed-restaurant',
+    restaurantFeeModePt: 'mode-restaurant-pt', restaurantFeePercentPt: 'fee-restaurant-pt', restaurantFeeFixedPt: 'fixed-restaurant-pt',
     courierFeeMode: 'mode-courier', courierFeePercent: 'fee-courier', courierFeeFixed: 'fixed-courier',
+    courierFeeModePt: 'mode-courier-pt', courierFeePercentPt: 'fee-courier-pt', courierFeeFixedPt: 'fixed-courier-pt',
     baseDeliveryFee: 'base-fee', perKmFee: 'per-km', minDeliveryFee: 'min-delivery',
     baseDeliveryFeePt: 'base-fee-pt', perKmFeePt: 'per-km-pt', minDeliveryFeePt: 'min-delivery-pt',
     minOrderValue: 'min-order', minOrderValuePt: 'min-order-pt',
     surgeMultiplier: 'surge-mult', surgeLabel: 'surge-label',
-    maxDeliveryKm: 'max-km', restaurantAcceptTimeoutMinutes: 'accept-timeout',
+    surgeMultiplierPt: 'surge-mult-pt', surgeLabelPt: 'surge-label-pt',
+    maxDeliveryKm: 'max-km', maxDeliveryKmPt: 'max-km-pt', restaurantAcceptTimeoutMinutes: 'accept-timeout',
     maintenanceMode: 'maintenance-mode', maintenanceMessage: 'maintenance-msg',
     plusEnabled: 'plus-enabled', plusMonthlyPriceBr: 'plus-price-br', plusMonthlyPricePt: 'plus-price-pt',
-    plusFreeDeliveryMaxKm: 'plus-max-km', plusZeroPlatformFee: 'plus-zero-fee',
+    plusFreeDeliveryMaxKm: 'plus-max-km', plusFreeDeliveryMaxKmPt: 'plus-max-km-pt', plusZeroPlatformFee: 'plus-zero-fee',
     referralBonusBr: 'ref-bonus-br', referralBonusPt: 'ref-bonus-pt',
   };
+  let activeTariffCountry = 'BR';
+
+  function switchTariffCountry(country) {
+    activeTariffCountry = country === 'PT' ? 'PT' : 'BR';
+    tariffForm.querySelectorAll('[data-tariff-country]').forEach(btn => {
+      const isActive = btn.dataset.tariffCountry === activeTariffCountry;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
+    });
+    tariffForm.querySelectorAll('[data-country-panel]').forEach(panel => {
+      panel.hidden = panel.dataset.countryPanel !== activeTariffCountry;
+    });
+  }
+
+  tariffForm.querySelectorAll('[data-tariff-country]').forEach(btn => {
+    btn.addEventListener('click', () => switchTariffCountry(btn.dataset.tariffCountry));
+  });
   let loaded = false;
   let editing = false;
   let saving = false;
@@ -271,6 +311,9 @@ export function createManagementController({
       ['cfg-mode-customer', 'cfg-fee-customer', 'cfg-fixed-customer'],
       ['cfg-mode-restaurant', 'cfg-fee-restaurant', 'cfg-fixed-restaurant'],
       ['cfg-mode-courier', 'cfg-fee-courier', 'cfg-fixed-courier'],
+      ['cfg-mode-customer-pt', 'cfg-fee-customer-pt', 'cfg-fixed-customer-pt'],
+      ['cfg-mode-restaurant-pt', 'cfg-fee-restaurant-pt', 'cfg-fixed-restaurant-pt'],
+      ['cfg-mode-courier-pt', 'cfg-fee-courier-pt', 'cfg-fixed-courier-pt'],
     ].forEach(([modeId, pctId, fixId]) => {
       const mode = $(modeId)?.value || 'percent';
       const pctEl = $(pctId);
@@ -284,12 +327,30 @@ export function createManagementController({
     baseline = latest;
     const c = mgmtState.config;
     const values = {
-      baseDeliveryFeePt: 2.5, perKmFeePt: 0.9, minDeliveryFeePt: 3,
-      minOrderValuePt: c.minOrderValue, ...c,
+      ...defaults,
+      ...c,
+      customerFeeModePt: c.customerFeeModePt ?? c.customerFeeMode ?? defaults.customerFeeModePt,
+      customerFeePercentPt: c.customerFeePercentPt ?? c.customerFeePercent ?? defaults.customerFeePercentPt,
+      customerFeeFixedPt: c.customerFeeFixedPt ?? c.customerFeeFixed ?? defaults.customerFeeFixedPt,
+      restaurantFeeModePt: c.restaurantFeeModePt ?? c.restaurantFeeMode ?? defaults.restaurantFeeModePt,
+      restaurantFeePercentPt: c.restaurantFeePercentPt ?? c.restaurantFeePercent ?? defaults.restaurantFeePercentPt,
+      restaurantFeeFixedPt: c.restaurantFeeFixedPt ?? c.restaurantFeeFixed ?? defaults.restaurantFeeFixedPt,
+      courierFeeModePt: c.courierFeeModePt ?? c.courierFeeMode ?? defaults.courierFeeModePt,
+      courierFeePercentPt: c.courierFeePercentPt ?? c.courierFeePercent ?? defaults.courierFeePercentPt,
+      courierFeeFixedPt: c.courierFeeFixedPt ?? c.courierFeeFixed ?? defaults.courierFeeFixedPt,
+      baseDeliveryFeePt: c.baseDeliveryFeePt ?? defaults.baseDeliveryFeePt,
+      perKmFeePt: c.perKmFeePt ?? defaults.perKmFeePt,
+      minDeliveryFeePt: c.minDeliveryFeePt ?? defaults.minDeliveryFeePt,
+      minOrderValuePt: c.minOrderValuePt ?? c.minOrderValue ?? defaults.minOrderValuePt,
+      maxDeliveryKmPt: c.maxDeliveryKmPt ?? defaults.maxDeliveryKmPt,
+      surgeMultiplierPt: c.surgeMultiplierPt ?? defaults.surgeMultiplierPt,
+      surgeLabelPt: c.surgeLabelPt ?? defaults.surgeLabelPt,
+      plusFreeDeliveryMaxKmPt: c.plusFreeDeliveryMaxKmPt ?? c.plusFreeDeliveryMaxKm ?? defaults.plusFreeDeliveryMaxKmPt,
     };
     for (const [key, id] of Object.entries(tariffFields)) {
       const field = $('cfg-' + id);
-      if (field.type === 'checkbox') field.checked = values[key];
+      if (!field) continue;
+      if (field.type === 'checkbox') field.checked = Boolean(values[key]);
       else field.value = values[key] ?? '';
     }
     editing = false;
@@ -303,8 +364,14 @@ export function createManagementController({
     if ($('cfg-hero-badge')) $('cfg-hero-badge').value = c.heroBadge || '';
     if ($('cfg-hero-title')) $('cfg-hero-title').value = c.heroTitle || '';
     if ($('cfg-hero-subtitle')) $('cfg-hero-subtitle').value = c.heroSubtitle || '';
+    if ($('cfg-show-hero-banner')) {
+      $('cfg-show-hero-banner').checked = c.showHeroBanner === true;
+    }
+    if ($('cfg-show-partner-banner')) {
+      $('cfg-show-partner-banner').checked = c.showPartnerBanner === true;
+    }
     if ($('cfg-show-motoboy-banner')) {
-      $('cfg-show-motoboy-banner').checked = c.showMotoboyBanner !== false;
+      $('cfg-show-motoboy-banner').checked = c.showMotoboyBanner === true;
     }
   }
 
@@ -312,34 +379,75 @@ export function createManagementController({
     const box = $('cfg-preview-box');
     if (!box) return;
     syncModalityInputs();
-    const cMode = $('cfg-mode-customer')?.value || 'percent';
-    const cFee = Number($('cfg-fee-customer')?.value ?? 10);
-    const cFix = Number($('cfg-fixed-customer')?.value ?? 0);
-
-    const rMode = $('cfg-mode-restaurant')?.value || 'percent';
-    const rFee = Number($('cfg-fee-restaurant')?.value ?? 10);
-    const rFix = Number($('cfg-fixed-restaurant')?.value ?? 0);
-
-    const mMode = $('cfg-mode-courier')?.value || 'percent';
-    const mFee = Number($('cfg-fee-courier')?.value ?? 10);
-    const mFix = Number($('cfg-fixed-courier')?.value ?? 0);
-
     for (const id of ['cfg-plus-price-pt', 'cfg-plus-price-br']) {
-      $(id).min = $('cfg-plus-enabled').checked ? '1' : '0';
+      if ($(id)) $(id).min = $('cfg-plus-enabled')?.checked ? '1' : '0';
     }
-    const surge = Number($('cfg-surge-mult').value);
-    const sub = 50;
-    box.textContent = ['BR', 'PT'].map(country => {
-      const suffix = country === 'PT' ? '-pt' : '';
-      const value = id => Number($('cfg-' + id + suffix).value);
-      const raw = (value('base-fee') + 3 * value('per-km')) * surge;
-      const delivery = Math.round(Math.max(value('min-delivery'), raw) * 100) / 100;
+    const km = Math.max(0.5, Number($('cfg-sim-km')?.value ?? 3.5));
+    const sub = Math.max(0, Number($('cfg-sim-subtotal')?.value ?? 50));
+    const tip = Math.max(0, Number($('cfg-sim-tip')?.value ?? 0));
+    const kmLabel = $('cfg-sim-km-label');
+    if (kmLabel) kmLabel.textContent = `${km.toFixed(1).replace('.', ',')} km`;
+
+    box.innerHTML = ['BR', 'PT'].map(country => {
+      const s = country === 'PT' ? '-pt' : '';
+      const num = id => Number($('cfg-' + id + s)?.value ?? 0);
+      const str = id => $('cfg-' + id + s)?.value || 'percent';
+
+      const baseFee = num('base-fee');
+      const perKm = num('per-km');
+      const minDel = num('min-delivery');
+      const maxKm = num('max-km');
+      const surge = Math.max(1, num('surge-mult') || 1);
+
+      const cMode = str('mode-customer');
+      const cFee = num('fee-customer');
+      const cFix = num('fixed-customer');
+
+      const rMode = str('mode-restaurant');
+      const rFee = num('fee-restaurant');
+      const rFix = num('fixed-restaurant');
+
+      const mMode = str('mode-courier');
+      const mFee = num('fee-courier');
+      const mFix = num('fixed-courier');
+
+      const raw = (baseFee + km * perKm) * surge;
+      const delivery = Math.round(Math.max(minDel, raw) * 100) / 100;
       const custTax = computePartyFee(sub + delivery, cMode, cFee, cFix);
       const restTax = computePartyFee(sub, rMode, rFee, rFix, true);
       const courTax = computePartyFee(delivery, mMode, mFee, mFix, true);
+      const courierNet = Math.round((Math.max(0, delivery - courTax) + tip) * 100) / 100;
+      const storeNet = Math.round(Math.max(0, sub - restTax) * 100) / 100;
+      const platformRev = Math.round((custTax + restTax + courTax) * 100) / 100;
+      const clientTotal = Math.round((sub + delivery + custTax + tip) * 100) / 100;
+      const outOfRadius = km > maxKm;
       const price = amount => formatPrice(amount, country);
-      return `${country} • 3 km • Pedido ${price(sub)} • Frete ${price(delivery)} • Cliente ${price(custTax)} • Loja ${price(restTax)} • Motoboy ${price(courTax)} • Plataforma ${price(custTax + restTax + courTax)}`;
-    }).join('\n');
+      const flagClass = country === 'PT' ? 'country-pt' : 'country-br';
+      const title = country === 'PT' ? 'Portugal (€)' : 'Brasil (R$)';
+      const courierLabel = country === 'PT' ? 'Estafeta recebe líquido' : 'Motoboy recebe líquido';
+
+      return `
+        <div class="tariff-sim-card ${outOfRadius ? 'out-of-radius' : ''}">
+          <div class="tariff-sim-head">
+            <span class="country-chip ${flagClass}">${country}</span>
+            <strong>${title}</strong>
+            ${surge > 1 ? `<span class="sim-surge-badge">${surge.toFixed(2)}x</span>` : ''}
+            ${outOfRadius ? `<span class="sim-warn-badge">Acima do raio (${maxKm} km)</span>` : ''}
+          </div>
+          <div class="tariff-sim-highlight">
+            <span>${courierLabel}</span>
+            <strong>${price(courierNet)}</strong>
+            <small>Frete ${price(delivery)} − Taxa ${price(courTax)}${tip > 0 ? ` + Gorjeta ${price(tip)}` : ''}</small>
+          </div>
+          <div class="tariff-sim-rows">
+            <div><span>Frete bruto (${km.toFixed(1)} km)</span><strong>${price(delivery)}</strong></div>
+            <div><span>Total pago pelo cliente</span><strong>${price(clientTotal)}</strong></div>
+            <div><span>Loja recebe líquido</span><strong>${price(storeNet)}</strong></div>
+            <div><span>Receita da plataforma</span><strong>${price(platformRev)}</strong></div>
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   async function savePlatformConfig(partialPayload, logAction, expected) {
@@ -374,12 +482,19 @@ export function createManagementController({
     tariffForm.style.setProperty('--tariff-header', header.offsetHeight + 'px');
   }).observe(header);
 
-  tariffForm.addEventListener('input', () => {
-    editing = true;
+  tariffForm.addEventListener('input', (e) => {
+    const isSimControl = e.target?.id?.startsWith('cfg-sim-');
     updatePricingPreview();
-    tariffStatus('Alterações pendentes');
+    if (!isSimControl) {
+      editing = true;
+      tariffStatus('Alterações pendentes');
+    }
   });
-  tariffForm.addEventListener('invalid', () => {
+  tariffForm.addEventListener('invalid', (e) => {
+    const panel = e.target?.closest?.('[data-country-panel]');
+    if (panel && panel.hidden) {
+      switchTariffCountry(panel.dataset.countryPanel);
+    }
     tariffStatus('Revise o campo destacado antes de salvar.', true);
   }, true);
   $('tariff-reload').addEventListener('click', () => {
@@ -453,7 +568,43 @@ export function createManagementController({
     `,
       )
       .join('');
+    populateCouponRestaurantSelect();
   }
+
+  function populateCouponRestaurantSelect() {
+    const sel = $('coupon-restaurant');
+    if (!sel) return;
+    const prev = sel.value;
+    const stores = (state.restaurants || []).filter((r) => r.ownerId);
+    sel.innerHTML =
+      '<option value="">Selecione um estabelecimento…</option>' +
+      stores
+        .map(
+          (r) =>
+            `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name)} (${escapeHtml(r.countryCode || 'BR')})</option>`,
+        )
+        .join('');
+    if (prev && stores.some((r) => r.id === prev)) sel.value = prev;
+  }
+
+  function syncCouponFundedUI() {
+    const fundedBy = $('coupon-funded')?.value || 'plataforma';
+    const isStore = fundedBy === 'restaurante';
+    const group = $('coupon-restaurant-group');
+    const sel = $('coupon-restaurant');
+    const typeEl = $('coupon-type');
+    if (group) group.hidden = !isStore;
+    if (sel) sel.required = isStore;
+    if (isStore) {
+      populateCouponRestaurantSelect();
+      if (typeEl && typeEl.value === 'free_shipping') {
+        typeEl.value = 'percent';
+      }
+    }
+  }
+
+  $('coupon-funded')?.addEventListener('change', syncCouponFundedUI);
+  syncCouponFundedUI();
 
   $('banner-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -467,14 +618,52 @@ export function createManagementController({
           heroTitle: $('cfg-hero-title').value.trim(),
           heroSubtitle: $('cfg-hero-subtitle').value.trim(),
           featuredRestaurantIds: checkedIds,
+          showHeroBanner: Boolean($('cfg-show-hero-banner')?.checked),
+          showPartnerBanner: Boolean($('cfg-show-partner-banner')?.checked),
           showMotoboyBanner: Boolean($('cfg-show-motoboy-banner')?.checked),
         },
-        'Atualizou banner da Home e card de Motoboy',
+        'Atualizou banners promocionais e destaques da Home',
       );
-      showToast('Banner, destaques e visibilidade do card Motoboy atualizados!', 'success');
+      showToast('Banners promocionais e destaques atualizados no app!', 'success');
     } catch (err) {
       console.error(err);
       showToast('Erro ao salvar banner e destaques.', 'error');
+    }
+  });
+
+  $('cfg-show-hero-banner')?.addEventListener('change', async (e) => {
+    const show = Boolean(e.target.checked);
+    try {
+      await savePlatformConfig(
+        { showHeroBanner: show },
+        show ? 'Ativou Banner Promocional da Home' : 'Ocultou Banner Promocional da Home',
+      );
+      showToast(
+        show ? 'Banner promocional ATIVADO no app!' : 'Banner promocional OCULTADO no app!',
+        'success',
+      );
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao atualizar visibilidade do banner.', 'error');
+    }
+  });
+
+  $('cfg-show-partner-banner')?.addEventListener('change', async (e) => {
+    const show = Boolean(e.target.checked);
+    try {
+      await savePlatformConfig(
+        { showPartnerBanner: show },
+        show ? 'Ativou card Tem uma loja ou restaurante' : 'Ocultou card Tem uma loja ou restaurante',
+      );
+      showToast(
+        show
+          ? 'Card "Tem uma loja ou restaurante?" ATIVADO no app!'
+          : 'Card "Tem uma loja ou restaurante?" OCULTADO no app!',
+        'success',
+      );
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao atualizar visibilidade do card.', 'error');
     }
   });
 
@@ -516,21 +705,47 @@ export function createManagementController({
     const expStr = $('coupon-expires').value;
     const expiresAt = expStr ? Timestamp.fromDate(new Date(`${expStr}T23:59:59`)) : null;
 
+    if (type === 'percent' && (value <= 0 || value > 100)) {
+      showToast('Para cupom percentual, informe um valor entre 1% e 100%.', 'error');
+      return;
+    }
+    if (type === 'fixed' && value <= 0) {
+      showToast('Para cupom de valor fixo, informe um valor maior que zero.', 'error');
+      return;
+    }
+
+    const couponPayload = {
+      code,
+      description: desc,
+      type,
+      value,
+      minOrderValue,
+      maxUses,
+      usedCount: 0,
+      active: true,
+      fundedBy,
+      expiresAt,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    if (fundedBy === 'restaurante') {
+      if (type === 'free_shipping') {
+        showToast('Cupom subsidiado pelo estabelecimento deve ser Percentual ou Valor fixo.', 'error');
+        return;
+      }
+      const restaurantId = $('coupon-restaurant')?.value || '';
+      const store = (state.restaurants || []).find((r) => r.id === restaurantId);
+      if (!store || !store.ownerId) {
+        showToast('Selecione o estabelecimento patrocinador do cupom.', 'error');
+        return;
+      }
+      couponPayload.restaurantId = store.id;
+      couponPayload.ownerId = store.ownerId;
+    }
+
     try {
-      await setDoc(doc(db, 'coupons', code), {
-        code,
-        description: desc,
-        type,
-        value,
-        minOrderValue,
-        maxUses,
-        usedCount: 0,
-        active: true,
-        fundedBy,
-        expiresAt,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(doc(db, 'coupons', code), couponPayload);
       await writeAuditLog({
         action: 'Criou cupom promocional',
         targetType: 'cupom',
@@ -538,6 +753,7 @@ export function createManagementController({
         targetName: code,
       });
       $('coupon-form').reset();
+      syncCouponFundedUI();
       showToast(`Cupom ${code} publicado no aplicativo!`, 'success');
     } catch (err) {
       console.error(err);

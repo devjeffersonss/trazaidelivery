@@ -271,10 +271,11 @@ export async function quote(db: FirebaseFirestore.Firestore, uid: string, input:
   );
   const subtotal = round2(items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0));
   const courierTip = input.courierTip;
-  requireValid(subtotal >= regionalTariff(countryCode, cfg).minOrderValue, 'min_order');
+  const activeTariff = regionalTariff(countryCode, cfg);
+  requireValid(subtotal >= activeTariff.minOrderValue, 'min_order');
   requireValid(Number.isFinite(courierTip) && courierTip >= 0 && courierTip <= 500, 'invalid_tip');
   const distanceKm = await calculateOrderDistanceKm(store, input);
-  requireValid(distanceKm <= (cfg.maxDeliveryKm ?? 25), 'max_distance');
+  requireValid(distanceKm <= activeTariff.maxDeliveryKm, 'max_distance');
   const couponCode = clean(input.couponCode ?? '', 64);
   let couponId = '';
   let discount = 0;
@@ -290,7 +291,8 @@ export async function quote(db: FirebaseFirestore.Firestore, uid: string, input:
   if (couponCode) {
     const doc = input.couponId ? await db.collection('coupons').doc(docId(input.couponId)).get() : null;
     const coupon = doc?.data();
-    const isFirstOrderCoupon = couponCode === 'PRIMEIRA20' || coupon?.firstOrderOnly === true;
+    requireValid(Boolean(coupon), 'coupon_invalid');
+    const isFirstOrderCoupon = coupon?.firstOrderOnly === true;
     if (isFirstOrderCoupon || coupon?.onePerUser === true) {
       const history = await getCustomerHistory();
       const nonCanceled = history.docs
@@ -306,23 +308,18 @@ export async function quote(db: FirebaseFirestore.Firestore, uid: string, input:
         requireValid(!alreadyUsed, 'coupon_already_used');
       }
     }
-    if (coupon) {
-      requireValid((coupon.code ?? doc!.id).trim().toUpperCase() === couponCode &&
-        coupon.active !== false && subtotal >= (coupon.minOrderValue ?? 0) &&
-        (!coupon.expiresAt || coupon.expiresAt.toMillis() > Date.now()) &&
-        (!coupon.maxUses || (coupon.usedCount ?? 0) < coupon.maxUses), 'coupon_invalid');
-      couponId = doc!.id;
-      requireValid(coupon.fundedBy !== 'restaurante' ||
-        (coupon.restaurantId === restaurantId && coupon.ownerId === store.ownerId &&
-          coupon.type !== 'free_shipping'), 'coupon_invalid');
-      freeShipping = coupon.type === 'free_shipping';
-      discount = freeShipping ? 0 : coupon.type === 'percent' ?
-        round2(subtotal * coupon.value / 100) : round2(Number(coupon.value ?? 0));
-      if (coupon.fundedBy === 'restaurante') restaurantDiscount = Math.min(discount, subtotal);
-    } else {
-      requireValid(couponCode === 'PRIMEIRA20' && !input.couponId, 'coupon_invalid');
-      discount = round2(subtotal * 0.2);
-    }
+    requireValid((coupon!.code ?? doc!.id).trim().toUpperCase() === couponCode &&
+      coupon!.active !== false && subtotal >= (coupon!.minOrderValue ?? 0) &&
+      (!coupon!.expiresAt || coupon!.expiresAt.toMillis() > Date.now()) &&
+      (!coupon!.maxUses || (coupon!.usedCount ?? 0) < coupon!.maxUses), 'coupon_invalid');
+    couponId = doc!.id;
+    requireValid(coupon!.fundedBy !== 'restaurante' ||
+      (coupon!.restaurantId === restaurantId && coupon!.ownerId === store.ownerId &&
+        coupon!.type !== 'free_shipping'), 'coupon_invalid');
+    freeShipping = coupon!.type === 'free_shipping';
+    discount = freeShipping ? 0 : coupon!.type === 'percent' ?
+      round2(subtotal * coupon!.value / 100) : round2(Number(coupon!.value ?? 0));
+    if (coupon!.fundedBy === 'restaurante') restaurantDiscount = Math.min(discount, subtotal);
     discount = Math.min(subtotal, Math.max(0, round2(discount)));
   }
   const cashbackUsed = input.cashbackUsed ?? 0;
@@ -337,7 +334,7 @@ export async function quote(db: FirebaseFirestore.Firestore, uid: string, input:
   const { customerTotal: total, ...pricing } = calculateAuthoritativePricing({
     subtotal, distanceKm, courierTip, cashbackUsed, discount: discount + cashbackUsed, restaurantDiscount,
     countryCode, config: cfg, freeShipping: freeShipping ||
-      (isPlusOrder && distanceKm <= (cfg.plusFreeDeliveryMaxKm ?? 6)),
+      (isPlusOrder && distanceKm <= activeTariff.plusFreeDeliveryMaxKm),
     zeroCustomerFee: isPlusOrder && cfg.plusZeroPlatformFee !== false,
   });
   const serverTotalCents = Math.round(total * 100);

@@ -2,6 +2,26 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../services/app_services.dart';
 
+typedef CountryTariff = ({
+  double base,
+  double perKm,
+  double minimum,
+  double minOrder,
+  double maxDeliveryKm,
+  double surgeMultiplier,
+  String surgeLabel,
+  double plusFreeDeliveryMaxKm,
+  String customerFeeMode,
+  double customerFeePercent,
+  double customerFeeFixed,
+  String restaurantFeeMode,
+  double restaurantFeePercent,
+  double restaurantFeeFixed,
+  String courierFeeMode,
+  double courierFeePercent,
+  double courierFeeFixed,
+});
+
 class FeeModality {
   FeeModality._();
 
@@ -35,6 +55,15 @@ class PlatformConfig {
     this.courierFeeMode = FeeModality.percent,
     this.courierFeePercent = 10.0,
     this.courierFeeFixed = 0.0,
+    this.customerFeeModePt,
+    this.customerFeePercentPt,
+    this.customerFeeFixedPt,
+    this.restaurantFeeModePt,
+    this.restaurantFeePercentPt,
+    this.restaurantFeeFixedPt,
+    this.courierFeeModePt,
+    this.courierFeePercentPt,
+    this.courierFeeFixedPt,
     this.baseDeliveryFee = 4.0,
     this.perKmFee = 2.0,
     this.minDeliveryFee = 5.0,
@@ -42,6 +71,10 @@ class PlatformConfig {
     this.perKmFeePt = 0.9,
     this.minDeliveryFeePt = 3.0,
     this.minOrderValuePt,
+    this.maxDeliveryKmPt,
+    this.surgeMultiplierPt,
+    this.surgeLabelPt,
+    this.plusFreeDeliveryMaxKmPt,
     this.surgeMultiplier = 1.0,
     this.surgeLabel = '',
     this.minOrderValue = 0.0,
@@ -55,7 +88,9 @@ class PlatformConfig {
     this.heroSubtitle =
         'Mercado, farmácia, bebidas, pet shop e muito mais com rastreio ao vivo.',
     this.featuredRestaurantIds = const [],
-    this.showMotoboyBanner = true,
+    this.showHeroBanner = false,
+    this.showPartnerBanner = false,
+    this.showMotoboyBanner = false,
     this.dailyGoalDeliveries = 10,
     this.dailyGoalBonusBr = 25.0,
     this.dailyGoalBonusPt = 12.0,
@@ -79,6 +114,15 @@ class PlatformConfig {
   final String courierFeeMode;
   final double courierFeePercent;
   final double courierFeeFixed;
+  final String? customerFeeModePt;
+  final double? customerFeePercentPt;
+  final double? customerFeeFixedPt;
+  final String? restaurantFeeModePt;
+  final double? restaurantFeePercentPt;
+  final double? restaurantFeeFixedPt;
+  final String? courierFeeModePt;
+  final double? courierFeePercentPt;
+  final double? courierFeeFixedPt;
   final double baseDeliveryFee;
   final double perKmFee;
   final double minDeliveryFee;
@@ -86,14 +130,49 @@ class PlatformConfig {
   final double perKmFeePt;
   final double minDeliveryFeePt;
   final double? minOrderValuePt;
+  final double? maxDeliveryKmPt;
+  final double? surgeMultiplierPt;
+  final String? surgeLabelPt;
+  final double? plusFreeDeliveryMaxKmPt;
 
-  ({double base, double perKm, double minimum, double minOrder}) tariffFor(String country) {
-    if (country == 'PT') {
+  ({
+    double base,
+    double perKm,
+    double minimum,
+    double minOrder,
+    double maxDeliveryKm,
+    double surgeMultiplier,
+    String surgeLabel,
+    double plusFreeDeliveryMaxKm,
+    String customerFeeMode,
+    double customerFeePercent,
+    double customerFeeFixed,
+    String restaurantFeeMode,
+    double restaurantFeePercent,
+    double restaurantFeeFixed,
+    String courierFeeMode,
+    double courierFeePercent,
+    double courierFeeFixed,
+  }) tariffFor(String country) {
+    if (country.toUpperCase() == 'PT') {
       return (
         base: baseDeliveryFeePt,
         perKm: perKmFeePt,
         minimum: minDeliveryFeePt,
         minOrder: minOrderValuePt ?? minOrderValue,
+        maxDeliveryKm: maxDeliveryKmPt ?? maxDeliveryKm,
+        surgeMultiplier: surgeMultiplierPt ?? surgeMultiplier,
+        surgeLabel: surgeLabelPt ?? surgeLabel,
+        plusFreeDeliveryMaxKm: plusFreeDeliveryMaxKmPt ?? plusFreeDeliveryMaxKm,
+        customerFeeMode: customerFeeModePt ?? customerFeeMode,
+        customerFeePercent: customerFeePercentPt ?? customerFeePercent,
+        customerFeeFixed: customerFeeFixedPt ?? customerFeeFixed,
+        restaurantFeeMode: restaurantFeeModePt ?? restaurantFeeMode,
+        restaurantFeePercent: restaurantFeePercentPt ?? restaurantFeePercent,
+        restaurantFeeFixed: restaurantFeeFixedPt ?? restaurantFeeFixed,
+        courierFeeMode: courierFeeModePt ?? courierFeeMode,
+        courierFeePercent: courierFeePercentPt ?? courierFeePercent,
+        courierFeeFixed: courierFeeFixedPt ?? courierFeeFixed,
       );
     }
     return (
@@ -101,6 +180,19 @@ class PlatformConfig {
       perKm: perKmFee,
       minimum: minDeliveryFee,
       minOrder: minOrderValue,
+      maxDeliveryKm: maxDeliveryKm,
+      surgeMultiplier: surgeMultiplier,
+      surgeLabel: surgeLabel,
+      plusFreeDeliveryMaxKm: plusFreeDeliveryMaxKm,
+      customerFeeMode: customerFeeMode,
+      customerFeePercent: customerFeePercent,
+      customerFeeFixed: customerFeeFixed,
+      restaurantFeeMode: restaurantFeeMode,
+      restaurantFeePercent: restaurantFeePercent,
+      restaurantFeeFixed: restaurantFeeFixed,
+      courierFeeMode: courierFeeMode,
+      courierFeePercent: courierFeePercent,
+      courierFeeFixed: courierFeeFixed,
     );
   }
 
@@ -115,6 +207,8 @@ class PlatformConfig {
   final String heroTitle;
   final String heroSubtitle;
   final List<String> featuredRestaurantIds;
+  final bool showHeroBanner;
+  final bool showPartnerBanner;
   final bool showMotoboyBanner;
   final int dailyGoalDeliveries;
   final double dailyGoalBonusBr;
@@ -172,6 +266,27 @@ class PlatformConfig {
       courierFeeFixed:
           ((data['courierFeeFixed'] as num?)?.toDouble() ?? 0.0)
               .clamp(0.0, 100.0),
+      customerFeeModePt: data['customerFeeModePt'] is String
+          ? FeeModality.normalize(data['customerFeeModePt'] as String?)
+          : null,
+      customerFeePercentPt:
+          (data['customerFeePercentPt'] as num?)?.toDouble().clamp(0.0, 50.0),
+      customerFeeFixedPt:
+          (data['customerFeeFixedPt'] as num?)?.toDouble().clamp(0.0, 100.0),
+      restaurantFeeModePt: data['restaurantFeeModePt'] is String
+          ? FeeModality.normalize(data['restaurantFeeModePt'] as String?)
+          : null,
+      restaurantFeePercentPt:
+          (data['restaurantFeePercentPt'] as num?)?.toDouble().clamp(0.0, 50.0),
+      restaurantFeeFixedPt:
+          (data['restaurantFeeFixedPt'] as num?)?.toDouble().clamp(0.0, 100.0),
+      courierFeeModePt: data['courierFeeModePt'] is String
+          ? FeeModality.normalize(data['courierFeeModePt'] as String?)
+          : null,
+      courierFeePercentPt:
+          (data['courierFeePercentPt'] as num?)?.toDouble().clamp(0.0, 50.0),
+      courierFeeFixedPt:
+          (data['courierFeeFixedPt'] as num?)?.toDouble().clamp(0.0, 100.0),
       baseDeliveryFee:
           ((data['baseDeliveryFee'] as num?)?.toDouble() ?? 4.0)
               .clamp(0.0, 100.0),
@@ -181,6 +296,11 @@ class PlatformConfig {
       perKmFeePt: ((data['perKmFeePt'] as num?)?.toDouble() ?? 0.9).clamp(0.0, 50.0),
       minDeliveryFeePt: ((data['minDeliveryFeePt'] as num?)?.toDouble() ?? 3.0).clamp(0.0, 100.0),
       minOrderValuePt: (data['minOrderValuePt'] as num?)?.toDouble().clamp(0.0, 1000.0),
+      maxDeliveryKmPt: (data['maxDeliveryKmPt'] as num?)?.toDouble().clamp(1.0, 100.0),
+      surgeMultiplierPt: (data['surgeMultiplierPt'] as num?)?.toDouble().clamp(1.0, 5.0),
+      surgeLabelPt: (data['surgeLabelPt'] as String?)?.trim(),
+      plusFreeDeliveryMaxKmPt:
+          (data['plusFreeDeliveryMaxKmPt'] as num?)?.toDouble().clamp(0.0, 50.0),
       minDeliveryFee:
           ((data['minDeliveryFee'] as num?)?.toDouble() ?? 5.0)
               .clamp(0.0, 100.0),
@@ -214,7 +334,9 @@ class PlatformConfig {
           ? (data['heroSubtitle'] as String).trim()
           : defaults.heroSubtitle,
       featuredRestaurantIds: featured,
-      showMotoboyBanner: data['showMotoboyBanner'] as bool? ?? true,
+      showHeroBanner: data['showHeroBanner'] as bool? ?? false,
+      showPartnerBanner: data['showPartnerBanner'] as bool? ?? false,
+      showMotoboyBanner: data['showMotoboyBanner'] as bool? ?? false,
       dailyGoalDeliveries:
           ((data['dailyGoalDeliveries'] as num?)?.toInt() ?? 10).clamp(1, 100),
       dailyGoalBonusBr:

@@ -16,6 +16,7 @@ class DesktopProfile extends StatelessWidget {
     required this.addressCount,
     required this.favorites,
     required this.couponCount,
+    this.featuredCouponCode,
     required this.couponApplied,
     required this.plus,
     required this.referral,
@@ -32,6 +33,7 @@ class DesktopProfile extends StatelessWidget {
 
   final String name, email, address;
   final String? photo;
+  final String? featuredCouponCode;
   final List<String> favorites;
   final int addressCount, couponCount;
   final bool uploading, couponApplied;
@@ -105,12 +107,14 @@ class DesktopProfile extends StatelessWidget {
                     Expanded(
                       flex: 43,
                       child: _group(context, t('profile_benefits'), [
-                        _coupon(context),
-                        if (plus != null) ...[
+                        if (featuredCouponCode != null) ...[
+                          _coupon(context),
                           const SizedBox(height: 12),
-                          plus!,
                         ],
-                        const SizedBox(height: 12),
+                        if (plus != null) ...[
+                          plus!,
+                          const SizedBox(height: 12),
+                        ],
                         referral,
                       ]),
                     ),
@@ -526,7 +530,7 @@ class DesktopProfile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'PRIMEIRA20',
+                    featuredCouponCode ?? '',
                     style: TextStyle(
                       color: AppPalette.inkOf(context),
                       fontSize: 16,

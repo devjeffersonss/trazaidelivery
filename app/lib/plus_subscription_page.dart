@@ -251,7 +251,7 @@ class _PlusSubscriptionPageState extends State<PlusSubscriptionPage> {
                       const SizedBox(height: 16),
                       _BenefitRow(
                         text:
-                            'Entrega grátis em pedidos de até ${widget.platformConfig.plusFreeDeliveryMaxKm.toStringAsFixed(0)} km',
+                            'Entrega grátis em pedidos de até ${widget.platformConfig.tariffFor(AppServices.region.code).plusFreeDeliveryMaxKm.toStringAsFixed(0)} km',
                       ),
                       const SizedBox(height: 8),
                       const _BenefitRow(

@@ -48,10 +48,12 @@ class DeliveryPricingService {
   static PlatformConfig currentConfig = PlatformConfig.defaults;
 
   static double get platformRate => currentConfig.customerRate;
-  static ({double base, double perKm, double minimum, double minOrder}) get _tariff => currentConfig.tariffFor(AppServices.region.code);
-  static double get baseDeliveryFee => _tariff.base;
-  static double get ratePerKm => _tariff.perKm;
-  static double get minDeliveryFee => _tariff.minimum;
+  static double get baseDeliveryFee =>
+      currentConfig.tariffFor(AppServices.region.code).base;
+  static double get ratePerKm =>
+      currentConfig.tariffFor(AppServices.region.code).perKm;
+  static double get minDeliveryFee =>
+      currentConfig.tariffFor(AppServices.region.code).minimum;
   static const double minDistanceKm = 1.0;
   static const double defaultDistanceKm = 2.5;
   static const double roadDistanceFactor = 1.25;
@@ -105,12 +107,13 @@ class DeliveryPricingService {
     double distanceKm, {
     PlatformConfig? config,
     AppRegion? region,
+    String? countryCode,
   }) {
     final cfg = config ?? currentConfig;
-    final activeRegion = region ?? AppServices.region.current;
-    final tariff = cfg.tariffFor(activeRegion.code);
+    final code = countryCode ?? region?.code ?? AppServices.region.code;
+    final tariff = cfg.tariffFor(code);
     final safeKm = (distanceKm.clamp(minDistanceKm, 80.0) * 10).round() / 10;
-    final raw = (tariff.base + safeKm * tariff.perKm) * cfg.surgeMultiplier;
+    final raw = (tariff.base + safeKm * tariff.perKm) * tariff.surgeMultiplier;
     return round2(math.max(tariff.minimum, raw));
   }
 
@@ -146,24 +149,29 @@ class DeliveryPricingService {
     return round2(math.max(0.0, raw));
   }
 
-  static String customerFeeLabel(PlatformConfig cfg) {
-    final pctLabel = cfg.customerFeePercent == cfg.customerFeePercent.roundToDouble()
-        ? cfg.customerFeePercent.toStringAsFixed(0)
-        : cfg.customerFeePercent.toStringAsFixed(1).replaceAll('.', ',');
-    switch (FeeModality.normalize(cfg.customerFeeMode)) {
+  static String customerFeeLabel(PlatformConfig cfg, {String? countryCode}) {
+    final code = countryCode ?? AppServices.region.code;
+    final tariff = cfg.tariffFor(code);
+    final pctLabel =
+        tariff.customerFeePercent == tariff.customerFeePercent.roundToDouble()
+            ? tariff.customerFeePercent.toStringAsFixed(0)
+            : tariff.customerFeePercent
+                .toStringAsFixed(1)
+                .replaceAll('.', ',');
+    switch (FeeModality.normalize(tariff.customerFeeMode)) {
       case FeeModality.free:
         return 'Taxa da plataforma (Isenta)';
       case FeeModality.fixed:
         return 'Taxa da plataforma (Fixa)';
       case FeeModality.percentPlusFixed:
-        return 'Taxa da plataforma ($pctLabel% + ${AppServices.region.formatPrice(cfg.customerFeeFixed)})';
+        return 'Taxa da plataforma ($pctLabel% + ${AppRegion.fromCode(code).formatPrice(tariff.customerFeeFixed)})';
       case FeeModality.percent:
       default:
         return 'Taxa da plataforma ($pctLabel%)';
     }
   }
 
-  /// Calcula o split completo de um pedido usando as modalidades e taxas configuradas no painel gestor.
+  /// Calcula o split completo de um pedido usando as modalidades e taxas independentes por país (BR / PT).
   static PricingBreakdown calculateBreakdown({
     required double subtotal,
     double discount = 0.0,
@@ -173,8 +181,11 @@ class DeliveryPricingService {
     bool freeShipping = false,
     bool isPlusMember = false,
     double restaurantDiscount = 0,
+    String? countryCode,
   }) {
     final cfg = config ?? currentConfig;
+    final code = countryCode ?? AppServices.region.code;
+    final tariff = cfg.tariffFor(code);
     final safeSubtotal = round2(math.max(0.0, subtotal));
     final safeDiscount = round2(discount.clamp(0.0, safeSubtotal));
     final safeTip = round2(courierTip.clamp(0.0, 500.0));
@@ -182,10 +193,11 @@ class DeliveryPricingService {
     final feeBase = round2(itemsBase + restaurantDiscount.clamp(0, safeDiscount));
     final safeKm =
         (distanceKm.clamp(minDistanceKm, 80.0) * 10).roundToDouble() / 10;
-    final rawDeliveryFee = calculateDeliveryFee(safeKm, config: cfg);
+    final rawDeliveryFee =
+        calculateDeliveryFee(safeKm, config: cfg, countryCode: code);
     final plusFreeDelivery = isPlusMember &&
         cfg.plusEnabled &&
-        safeKm <= cfg.plusFreeDeliveryMaxKm;
+        safeKm <= tariff.plusFreeDeliveryMaxKm;
     final customerDeliveryFee =
         (freeShipping || plusFreeDelivery) ? 0.0 : rawDeliveryFee;
 
@@ -195,23 +207,23 @@ class DeliveryPricingService {
         ? 0.0
         : computePartyFee(
             base: feeBase + customerDeliveryFee,
-            mode: cfg.customerFeeMode,
-            percent: cfg.customerFeePercent,
-            fixed: cfg.customerFeeFixed,
+            mode: tariff.customerFeeMode,
+            percent: tariff.customerFeePercent,
+            fixed: tariff.customerFeeFixed,
             capAtBase: false,
           );
     final restaurantPlatformFee = computePartyFee(
       base: feeBase,
-      mode: cfg.restaurantFeeMode,
-      percent: cfg.restaurantFeePercent,
-      fixed: cfg.restaurantFeeFixed,
+      mode: tariff.restaurantFeeMode,
+      percent: tariff.restaurantFeePercent,
+      fixed: tariff.restaurantFeeFixed,
       capAtBase: true,
     );
     final courierPlatformFee = computePartyFee(
       base: rawDeliveryFee,
-      mode: cfg.courierFeeMode,
-      percent: cfg.courierFeePercent,
-      fixed: cfg.courierFeeFixed,
+      mode: tariff.courierFeeMode,
+      percent: tariff.courierFeePercent,
+      fixed: tariff.courierFeeFixed,
       capAtBase: true,
     );
 
@@ -239,10 +251,10 @@ class DeliveryPricingService {
       courierNetPayout: courierNetPayout,
       customerTotal: customerTotal,
       courierTip: safeTip,
-      surgeMultiplier: cfg.surgeMultiplier,
-      customerFeePercent: cfg.customerFeePercent,
-      restaurantFeePercent: cfg.restaurantFeePercent,
-      courierFeePercent: cfg.courierFeePercent,
+      surgeMultiplier: tariff.surgeMultiplier,
+      customerFeePercent: tariff.customerFeePercent,
+      restaurantFeePercent: tariff.restaurantFeePercent,
+      courierFeePercent: tariff.courierFeePercent,
     );
   }
 

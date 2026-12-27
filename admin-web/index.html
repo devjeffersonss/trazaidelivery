@@ -940,6 +940,12 @@
                     <input id="coupon-expires" type="date" />
                   </div>
                 </div>
+                <div class="form-group" id="coupon-restaurant-group" hidden>
+                  <label for="coupon-restaurant">Estabelecimento patrocinador do cupom</label>
+                  <select id="coupon-restaurant">
+                    <option value="">Selecione um estabelecimento…</option>
+                  </select>
+                </div>
                 <div class="form-group">
                   <label for="coupon-desc">Descrição curta</label>
                   <input id="coupon-desc" type="text" placeholder="Ex.: Desconto especial de boas-vindas" maxlength="150" />
@@ -959,6 +965,15 @@
                 </div>
               </div>
               <form id="banner-form" class="mgmt-form">
+                <div class="maintenance-card" style="background:#f8fafc;border-color:#e2e8f0;">
+                  <label class="switch-row" for="cfg-show-hero-banner">
+                    <div>
+                      <strong>Banner Promocional Principal na Home</strong>
+                      <div style="font-size:12px;color:#666a73;">Ative para exibir ou desative para ocultar o banner promocional no topo do aplicativo (Web e Mobile).</div>
+                    </div>
+                    <input id="cfg-show-hero-banner" type="checkbox" class="toggle-check" />
+                  </label>
+                </div>
                 <div class="form-group">
                   <label for="cfg-hero-badge">Selo superior do banner</label>
                   <input id="cfg-hero-badge" type="text" maxlength="60" placeholder="CLUBE TRAZAI • EXPRESS" />
@@ -976,12 +991,21 @@
                   <div id="featured-stores-picker" class="featured-picker"></div>
                 </div>
                 <div class="maintenance-card" style="background:#f8fafc;border-color:#e2e8f0;">
+                  <label class="switch-row" for="cfg-show-partner-banner">
+                    <div>
+                      <strong>Card "Tem uma loja ou restaurante?" na Home</strong>
+                      <div style="font-size:12px;color:#666a73;">Ative para exibir ou desative para ocultar o convite de cadastro de parceiros na Home.</div>
+                    </div>
+                    <input id="cfg-show-partner-banner" type="checkbox" class="toggle-check" />
+                  </label>
+                </div>
+                <div class="maintenance-card" style="background:#f8fafc;border-color:#e2e8f0;">
                   <label class="switch-row" for="cfg-show-motoboy-banner">
                     <div>
                       <strong>Card "Seja um Motoboy Parceiro" na Home</strong>
                       <div style="font-size:12px;color:#666a73;">Ative para exibir ou desative para ocultar esse card imediatamente no aplicativo dos clientes.</div>
                     </div>
-                    <input id="cfg-show-motoboy-banner" type="checkbox" class="toggle-check" checked />
+                    <input id="cfg-show-motoboy-banner" type="checkbox" class="toggle-check" />
                   </label>
                 </div>
                 <button class="btn btn-primary" type="submit">
@@ -1008,213 +1032,421 @@
           <form id="platform-config-form" class="dashboard-grid">
             <div class="tariff-bar">
               <div>
-                <strong>Brasil e Portugal</strong>
+                <strong>Tarifas &amp; Operação Independentes</strong>
                 <span id="tariff-status" role="status">Carregando configurações…</span>
               </div>
-              <button type="button" class="btn" id="tariff-reload" hidden>Recarregar valores</button>
-              <button type="submit" class="btn btn-primary" disabled>
-                <span class="material-symbols-rounded btn-icon" aria-hidden="true">save</span>
-                Salvar tarifas
-              </button>
-            </div>
-            <div class="panel">
-              <div class="panel-header">
-                <div>
-                  <h3>Modalidades de Ganho &amp; Frete por KM</h3>
-                  <p>Comissões e tarifa dinâmica comuns aos dois países. Valores fixos na moeda local.</p>
-                </div>
-              </div>
-              <div class="mgmt-form">
-                <div class="modality-grid">
-                  <!-- Modalidade Cliente -->
-                  <div class="modality-card">
-                    <div class="modality-head">
-                      <span class="material-symbols-rounded">person</span>
-                      <strong>Cliente (Taxa de Serviço)</strong>
-                    </div>
-                    <div class="form-group">
-                      <label for="cfg-mode-customer">Modalidade de ganho</label>
-                      <select id="cfg-mode-customer">
-                        <option value="percent">Percentual (%)</option>
-                        <option value="fixed">Valor fixo por pedido</option>
-                        <option value="percent_plus_fixed">Híbrido (% + Valor fixo)</option>
-                        <option value="free">Isento (Taxa zero)</option>
-                      </select>
-                    </div>
-                    <div class="form-row-2">
-                      <div class="form-group">
-                        <label for="cfg-fee-customer">Percentual (%)</label>
-                        <input id="cfg-fee-customer" type="number" step="0.01" min="0" max="50" value="10" required />
-                      </div>
-                      <div class="form-group">
-                        <label for="cfg-fixed-customer">Valor fixo (R$/€)</label>
-                        <input id="cfg-fixed-customer" type="number" step="0.01" min="0" max="100" value="0" required />
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Modalidade Estabelecimento / Restaurante -->
-                  <div class="modality-card">
-                    <div class="modality-head">
-                      <span class="material-symbols-rounded">storefront</span>
-                      <strong>Estabelecimento / Restaurante</strong>
-                    </div>
-                    <div class="form-group">
-                      <label for="cfg-mode-restaurant">Modalidade de ganho</label>
-                      <select id="cfg-mode-restaurant">
-                        <option value="percent">Percentual (%)</option>
-                        <option value="fixed">Valor fixo por pedido</option>
-                        <option value="percent_plus_fixed">Híbrido (% + Valor fixo)</option>
-                        <option value="free">Isento (Taxa zero)</option>
-                      </select>
-                    </div>
-                    <div class="form-row-2">
-                      <div class="form-group">
-                        <label for="cfg-fee-restaurant">Comissão (%)</label>
-                        <input id="cfg-fee-restaurant" type="number" step="0.01" min="0" max="50" value="10" required />
-                      </div>
-                      <div class="form-group">
-                        <label for="cfg-fixed-restaurant">Valor fixo (R$/€)</label>
-                        <input id="cfg-fixed-restaurant" type="number" step="0.01" min="0" max="100" value="0" required />
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Modalidade Motoboy / Entregador -->
-                  <div class="modality-card">
-                    <div class="modality-head">
-                      <span class="material-symbols-rounded">two_wheeler</span>
-                      <strong>Motoboy / Entregador</strong>
-                    </div>
-                    <div class="form-group">
-                      <label for="cfg-mode-courier">Modalidade de ganho</label>
-                      <select id="cfg-mode-courier">
-                        <option value="percent">Percentual (%)</option>
-                        <option value="fixed">Valor fixo por corrida</option>
-                        <option value="percent_plus_fixed">Híbrido (% + Valor fixo)</option>
-                        <option value="free">Isento (Taxa zero)</option>
-                      </select>
-                    </div>
-                    <div class="form-row-2">
-                      <div class="form-group">
-                        <label for="cfg-fee-courier">Taxa (%)</label>
-                        <input id="cfg-fee-courier" type="number" step="0.01" min="0" max="50" value="10" required />
-                      </div>
-                      <div class="form-group">
-                        <label for="cfg-fixed-courier">Valor fixo (R$/€)</label>
-                        <input id="cfg-fixed-courier" type="number" step="0.01" min="0" max="100" value="0" required />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="form-row-3">
-                  <div class="form-group">
-                    <label for="cfg-base-fee">Base entrega (R$)</label>
-                    <input id="cfg-base-fee" type="number" step="0.01" min="0" max="100" value="4" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="cfg-per-km">Valor por km (R$)</label>
-                    <input id="cfg-per-km" type="number" step="0.01" min="0" max="50" value="2" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="cfg-min-delivery">Mínimo corrida (R$)</label>
-                    <input id="cfg-min-delivery" type="number" step="0.01" min="0" max="100" value="5" required />
-                  </div>
-                </div>
-                <div class="form-row-3">
-                  <div class="form-group">
-                    <label for="cfg-base-fee-pt">Base entrega (€)</label>
-                    <input id="cfg-base-fee-pt" type="number" step="0.01" min="0" max="100" value="2.5" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="cfg-per-km-pt">Valor por km (€)</label>
-                    <input id="cfg-per-km-pt" type="number" step="0.01" min="0" max="50" value="0.9" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="cfg-min-delivery-pt">Mínimo corrida (€)</label>
-                    <input id="cfg-min-delivery-pt" type="number" step="0.01" min="0" max="100" value="3" required />
-                  </div>
-                </div>
-
-                <div class="form-row-2">
-                  <div class="form-group">
-                    <label for="cfg-surge-mult">Tarifa Dinâmica / Pico (1.0 = normal)</label>
-                    <input id="cfg-surge-mult" type="number" step="0.01" min="1" max="5" value="1" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="cfg-surge-label">Motivo da dinâmica (ex.: Chuva forte)</label>
-                    <input id="cfg-surge-label" type="text" maxlength="80" placeholder="Opcional (ex.: Horário de pico)" />
-                  </div>
-                </div>
-
-                <div id="cfg-preview-box" class="config-preview-box"></div>
+              <div class="tariff-bar-actions">
+                <button type="button" class="btn" id="tariff-reload" hidden>Recarregar valores</button>
+                <button type="submit" class="btn btn-primary" disabled>
+                  <span class="material-symbols-rounded btn-icon" aria-hidden="true">save</span>
+                  Salvar tarifas
+                </button>
               </div>
             </div>
 
-            <div class="panel">
-              <div class="panel-header">
-                <div>
-                  <h3>Limites Operacionais &amp; Modo Manutenção</h3>
-                  <p>Controle de raio máximo, pedido mínimo e pausa global do aplicativo</p>
+            <!-- SELETOR INDEPENDENTE DE PAÍS (BRASIL vs PORTUGAL) -->
+            <div class="tariff-country-bar" role="tablist" aria-label="Selecionar país das tarifas">
+              <div class="tariff-country-tabs">
+                <button type="button" class="tariff-country-tab active" data-tariff-country="BR" role="tab" aria-selected="true" aria-controls="tariff-panel-br">
+                  <span class="country-chip country-br">BR</span>
+                  <span>Brasil (R$)</span>
+                </button>
+                <button type="button" class="tariff-country-tab" data-tariff-country="PT" role="tab" aria-selected="false" aria-controls="tariff-panel-pt">
+                  <span class="country-chip country-pt">PT</span>
+                  <span>Portugal (€)</span>
+                </button>
+              </div>
+              <div class="tariff-independence-note">
+                <span class="material-symbols-rounded" aria-hidden="true">verified_user</span>
+                <span>Configurações 100% independentes: alterações no Brasil não afetam Portugal e vice-versa.</span>
+              </div>
+            </div>
+
+            <!-- ================= PAINEL BRASIL (R$) ================= -->
+            <div id="tariff-panel-br" class="tariff-country-panel" data-country-panel="BR">
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h3>Frete por KM &amp; Distância — Brasil (R$)</h3>
+                    <p>Calculado pela distância real de rota entre o estabelecimento de recolha e o endereço do cliente.</p>
+                  </div>
+                  <span class="country-chip country-br">BRASIL • R$</span>
+                </div>
+                <div class="mgmt-form">
+                  <div class="form-row-3">
+                    <div class="form-group">
+                      <label for="cfg-base-fee">Taxa base da corrida (R$)</label>
+                      <input id="cfg-base-fee" type="number" step="0.01" min="0" max="100" value="4" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-per-km">Valor por km rodado (R$)</label>
+                      <input id="cfg-per-km" type="number" step="0.01" min="0" max="50" value="2" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-min-delivery">Mínimo da corrida (R$)</label>
+                      <input id="cfg-min-delivery" type="number" step="0.01" min="0" max="100" value="5" required />
+                    </div>
+                  </div>
+                  <div class="form-row-2">
+                    <div class="form-group">
+                      <label for="cfg-max-km">Raio máximo de entrega BR (km)</label>
+                      <input id="cfg-max-km" type="number" step="0.1" min="1" max="100" value="25" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-min-order">Pedido mínimo BR (R$)</label>
+                      <input id="cfg-min-order" type="number" step="0.01" min="0" max="1000" value="0" required />
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div class="mgmt-form">
-                <div class="form-row-3">
-                  <div class="form-group">
-                    <label for="cfg-min-order">Pedido mínimo (R$)</label>
-                    <input id="cfg-min-order" type="number" step="0.01" min="0" max="1000" value="0" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="cfg-min-order-pt">Pedido mínimo (€)</label>
-                    <input id="cfg-min-order-pt" type="number" step="0.01" min="0" max="1000" value="0" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="cfg-max-km">Raio máximo (km)</label>
-                    <input id="cfg-max-km" type="number" step="0.01" min="1" max="80" value="25" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="cfg-accept-timeout">Prazo de aceite (min)</label>
-                    <input id="cfg-accept-timeout" type="number" step="1" min="1" max="120" value="15" disabled />
-                    <small>Cancelamento automático inativo.</small>
+
+              <div class="panel tariff-modalities-panel">
+                <div class="panel-header">
+                  <div>
+                    <h3>Modalidades de Ganho &amp; Comissões — Brasil (R$)</h3>
+                    <p>Defina como a plataforma cobra em cada ponta no Brasil. Gorjeta do motoboy sempre tem 0% de comissão.</p>
                   </div>
                 </div>
-
-                <div class="maintenance-card" style="background:#fffbeb;border-color:#fde68a;margin-bottom:14px;">
-                  <label class="switch-row" for="cfg-plus-enabled">
-                    <div>
-                      <strong>Clube TrazAi Plus (Assinatura)</strong>
-                      <div style="font-size:12px;color:#666a73;">Entrega grátis até o limite de km e opção de taxa de serviço zerada para membros Plus.</div>
+                <div class="mgmt-form">
+                  <div class="modality-grid">
+                    <div class="modality-card">
+                      <div class="modality-head">
+                        <span class="material-symbols-rounded">person</span>
+                        <strong>Cliente (Taxa de Serviço)</strong>
+                      </div>
+                      <div class="form-group">
+                        <label for="cfg-mode-customer">Modalidade BR</label>
+                        <select id="cfg-mode-customer">
+                          <option value="percent">Percentual (%)</option>
+                          <option value="fixed">Valor fixo por pedido (R$)</option>
+                          <option value="percent_plus_fixed">Híbrido (% + R$ fixo)</option>
+                          <option value="free">Isento (Taxa zero)</option>
+                        </select>
+                      </div>
+                      <div class="form-row-2">
+                        <div class="form-group">
+                          <label for="cfg-fee-customer">Percentual (%)</label>
+                          <input id="cfg-fee-customer" type="number" step="0.01" min="0" max="50" value="10" required />
+                        </div>
+                        <div class="form-group">
+                          <label for="cfg-fixed-customer">Valor fixo (R$)</label>
+                          <input id="cfg-fixed-customer" type="number" step="0.01" min="0" max="100" value="0" required />
+                        </div>
+                      </div>
                     </div>
-                    <input id="cfg-plus-enabled" type="checkbox" class="toggle-check" checked />
-                  </label>
-                  <div class="form-row-3" style="margin-top:10px;">
+
+                    <div class="modality-card">
+                      <div class="modality-head">
+                        <span class="material-symbols-rounded">storefront</span>
+                        <strong>Estabelecimento / Loja</strong>
+                      </div>
+                      <div class="form-group">
+                        <label for="cfg-mode-restaurant">Modalidade BR</label>
+                        <select id="cfg-mode-restaurant">
+                          <option value="percent">Percentual (%)</option>
+                          <option value="fixed">Valor fixo por pedido (R$)</option>
+                          <option value="percent_plus_fixed">Híbrido (% + R$ fixo)</option>
+                          <option value="free">Isento (Taxa zero)</option>
+                        </select>
+                      </div>
+                      <div class="form-row-2">
+                        <div class="form-group">
+                          <label for="cfg-fee-restaurant">Comissão (%)</label>
+                          <input id="cfg-fee-restaurant" type="number" step="0.01" min="0" max="50" value="10" required />
+                        </div>
+                        <div class="form-group">
+                          <label for="cfg-fixed-restaurant">Valor fixo (R$)</label>
+                          <input id="cfg-fixed-restaurant" type="number" step="0.01" min="0" max="100" value="0" required />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="modality-card">
+                      <div class="modality-head">
+                        <span class="material-symbols-rounded">two_wheeler</span>
+                        <strong>Motoboy / Entregador</strong>
+                      </div>
+                      <div class="form-group">
+                        <label for="cfg-mode-courier">Modalidade BR</label>
+                        <select id="cfg-mode-courier">
+                          <option value="percent">Percentual (%)</option>
+                          <option value="fixed">Valor fixo por corrida (R$)</option>
+                          <option value="percent_plus_fixed">Híbrido (% + R$ fixo)</option>
+                          <option value="free">Isento (100% ao motoboy)</option>
+                        </select>
+                      </div>
+                      <div class="form-row-2">
+                        <div class="form-group">
+                          <label for="cfg-fee-courier">Taxa (%)</label>
+                          <input id="cfg-fee-courier" type="number" step="0.01" min="0" max="50" value="10" required />
+                        </div>
+                        <div class="form-group">
+                          <label for="cfg-fixed-courier">Valor fixo (R$)</label>
+                          <input id="cfg-fixed-courier" type="number" step="0.01" min="0" max="100" value="0" required />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h3>Tarifa Dinâmica, TrazAi Plus &amp; Indicação — Brasil (R$)</h3>
+                    <p>Multiplicador de pico e valores exclusivos para a operação no Brasil.</p>
+                  </div>
+                </div>
+                <div class="mgmt-form">
+                  <div class="form-row-2">
                     <div class="form-group">
-                      <label for="cfg-plus-price-br">Mensalidade BR (R$)</label>
+                      <label for="cfg-surge-mult">Tarifa Dinâmica / Pico BR (1.0 = normal)</label>
+                      <input id="cfg-surge-mult" type="number" step="0.01" min="1" max="5" value="1" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-surge-label">Motivo da dinâmica BR (ex.: Chuva forte)</label>
+                      <input id="cfg-surge-label" type="text" maxlength="80" placeholder="Opcional (ex.: Horário de pico)" />
+                    </div>
+                  </div>
+                  <div class="form-row-3">
+                    <div class="form-group">
+                      <label for="cfg-plus-price-br">Mensalidade Plus BR (R$)</label>
                       <input id="cfg-plus-price-br" type="number" step="0.01" min="1" max="500" value="19.90" required />
                     </div>
                     <div class="form-group">
-                      <label for="cfg-plus-price-pt">Mensalidade PT (€)</label>
-                      <input id="cfg-plus-price-pt" type="number" step="0.01" min="1" max="500" value="4.99" required />
+                      <label for="cfg-plus-max-km">Plus frete grátis até BR (km)</label>
+                      <input id="cfg-plus-max-km" type="number" step="0.1" min="0" max="50" value="6" required />
                     </div>
-                    <div class="form-group">
-                      <label for="cfg-plus-max-km">Frete grátis até (km)</label>
-                      <input id="cfg-plus-max-km" type="number" step="0.01" min="0" max="50" value="6" required />
-                    </div>
-                  </div>
-                  <label class="switch-row" for="cfg-plus-zero-fee" style="margin-top:6px;">
-                    <span style="font-size:12.5px;font-weight:600;">Zerar taxa de serviço da plataforma para membros Plus</span>
-                    <input id="cfg-plus-zero-fee" type="checkbox" class="toggle-check" checked />
-                  </label>
-                  <div class="form-row-2" style="margin-top:10px;">
                     <div class="form-group">
                       <label for="cfg-ref-bonus-br">Bônus Indique &amp; Ganhe BR (R$)</label>
                       <input id="cfg-ref-bonus-br" type="number" step="0.01" min="0" max="200" value="10" required />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ================= PAINEL PORTUGAL (€) ================= -->
+            <div id="tariff-panel-pt" class="tariff-country-panel" data-country-panel="PT" hidden>
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h3>Frete por KM &amp; Distância — Portugal (€)</h3>
+                    <p>Configuração totalmente separada para o mercado português em Euros (€).</p>
+                  </div>
+                  <span class="country-chip country-pt">PORTUGAL • €</span>
+                </div>
+                <div class="mgmt-form">
+                  <div class="form-row-3">
+                    <div class="form-group">
+                      <label for="cfg-base-fee-pt">Taxa base da entrega (€)</label>
+                      <input id="cfg-base-fee-pt" type="number" step="0.01" min="0" max="100" value="2.5" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-per-km-pt">Valor por km rodado (€)</label>
+                      <input id="cfg-per-km-pt" type="number" step="0.01" min="0" max="50" value="0.9" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-min-delivery-pt">Mínimo da entrega (€)</label>
+                      <input id="cfg-min-delivery-pt" type="number" step="0.01" min="0" max="100" value="3" required />
+                    </div>
+                  </div>
+                  <div class="form-row-2">
+                    <div class="form-group">
+                      <label for="cfg-max-km-pt">Raio máximo de entrega PT (km)</label>
+                      <input id="cfg-max-km-pt" type="number" step="0.1" min="1" max="100" value="20" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-min-order-pt">Pedido mínimo PT (€)</label>
+                      <input id="cfg-min-order-pt" type="number" step="0.01" min="0" max="1000" value="0" required />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel tariff-modalities-panel">
+                <div class="panel-header">
+                  <div>
+                    <h3>Modalidades de Ganho &amp; Comissões — Portugal (€)</h3>
+                    <p>Defina as taxas exclusivas para Portugal. Gorjeta do estafeta sempre tem 0% de comissão.</p>
+                  </div>
+                </div>
+                <div class="mgmt-form">
+                  <div class="modality-grid">
+                    <div class="modality-card">
+                      <div class="modality-head">
+                        <span class="material-symbols-rounded">person</span>
+                        <strong>Cliente (Taxa de Serviço)</strong>
+                      </div>
+                      <div class="form-group">
+                        <label for="cfg-mode-customer-pt">Modalidade PT</label>
+                        <select id="cfg-mode-customer-pt">
+                          <option value="percent">Percentual (%)</option>
+                          <option value="fixed">Valor fixo por pedido (€)</option>
+                          <option value="percent_plus_fixed">Híbrido (% + € fixo)</option>
+                          <option value="free">Isento (Taxa zero)</option>
+                        </select>
+                      </div>
+                      <div class="form-row-2">
+                        <div class="form-group">
+                          <label for="cfg-fee-customer-pt">Percentual (%)</label>
+                          <input id="cfg-fee-customer-pt" type="number" step="0.01" min="0" max="50" value="10" required />
+                        </div>
+                        <div class="form-group">
+                          <label for="cfg-fixed-customer-pt">Valor fixo (€)</label>
+                          <input id="cfg-fixed-customer-pt" type="number" step="0.01" min="0" max="100" value="0" required />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="modality-card">
+                      <div class="modality-head">
+                        <span class="material-symbols-rounded">storefront</span>
+                        <strong>Estabelecimento / Loja</strong>
+                      </div>
+                      <div class="form-group">
+                        <label for="cfg-mode-restaurant-pt">Modalidade PT</label>
+                        <select id="cfg-mode-restaurant-pt">
+                          <option value="percent">Percentual (%)</option>
+                          <option value="fixed">Valor fixo por pedido (€)</option>
+                          <option value="percent_plus_fixed">Híbrido (% + € fixo)</option>
+                          <option value="free">Isento (Taxa zero)</option>
+                        </select>
+                      </div>
+                      <div class="form-row-2">
+                        <div class="form-group">
+                          <label for="cfg-fee-restaurant-pt">Comissão (%)</label>
+                          <input id="cfg-fee-restaurant-pt" type="number" step="0.01" min="0" max="50" value="10" required />
+                        </div>
+                        <div class="form-group">
+                          <label for="cfg-fixed-restaurant-pt">Valor fixo (€)</label>
+                          <input id="cfg-fixed-restaurant-pt" type="number" step="0.01" min="0" max="100" value="0" required />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="modality-card">
+                      <div class="modality-head">
+                        <span class="material-symbols-rounded">two_wheeler</span>
+                        <strong>Estafeta / Entregador</strong>
+                      </div>
+                      <div class="form-group">
+                        <label for="cfg-mode-courier-pt">Modalidade PT</label>
+                        <select id="cfg-mode-courier-pt">
+                          <option value="percent">Percentual (%)</option>
+                          <option value="fixed">Valor fixo por entrega (€)</option>
+                          <option value="percent_plus_fixed">Híbrido (% + € fixo)</option>
+                          <option value="free">Isento (100% ao estafeta)</option>
+                        </select>
+                      </div>
+                      <div class="form-row-2">
+                        <div class="form-group">
+                          <label for="cfg-fee-courier-pt">Taxa (%)</label>
+                          <input id="cfg-fee-courier-pt" type="number" step="0.01" min="0" max="50" value="10" required />
+                        </div>
+                        <div class="form-group">
+                          <label for="cfg-fixed-courier-pt">Valor fixo (€)</label>
+                          <input id="cfg-fixed-courier-pt" type="number" step="0.01" min="0" max="100" value="0" required />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h3>Tarifa Dinâmica, TrazAi Plus &amp; Indicação — Portugal (€)</h3>
+                    <p>Multiplicador de pico e valores exclusivos para a operação em Portugal.</p>
+                  </div>
+                </div>
+                <div class="mgmt-form">
+                  <div class="form-row-2">
+                    <div class="form-group">
+                      <label for="cfg-surge-mult-pt">Tarifa Dinâmica / Pico PT (1.0 = normal)</label>
+                      <input id="cfg-surge-mult-pt" type="number" step="0.01" min="1" max="5" value="1" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-surge-label-pt">Motivo da dinâmica PT (ex.: Chuva forte)</label>
+                      <input id="cfg-surge-label-pt" type="text" maxlength="80" placeholder="Opcional (ex.: Hora de ponta)" />
+                    </div>
+                  </div>
+                  <div class="form-row-3">
+                    <div class="form-group">
+                      <label for="cfg-plus-price-pt">Mensalidade Plus PT (€)</label>
+                      <input id="cfg-plus-price-pt" type="number" step="0.01" min="1" max="500" value="4.99" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-plus-max-km-pt">Plus entrega grátis até PT (km)</label>
+                      <input id="cfg-plus-max-km-pt" type="number" step="0.1" min="0" max="50" value="6" required />
                     </div>
                     <div class="form-group">
                       <label for="cfg-ref-bonus-pt">Bônus Indique &amp; Ganhe PT (€)</label>
                       <input id="cfg-ref-bonus-pt" type="number" step="0.01" min="0" max="200" value="5" required />
                     </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ================= SIMULADOR EM TEMPO REAL (BR vs PT) ================= -->
+            <div class="panel" id="cfg-simulator-panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Simulador de Corrida &amp; Ganho Líquido do Entregador</h3>
+                  <p>Ajuste a distância loja → cliente e o valor do pedido para conferir exatamente quanto o motoboy recebe em cada país.</p>
+                </div>
+              </div>
+              <div class="mgmt-form">
+                <div class="sim-controls">
+                  <div class="form-group sim-range-group">
+                    <label for="cfg-sim-km">
+                      Distância estabelecimento → cliente: <strong id="cfg-sim-km-label">3,5 km</strong>
+                    </label>
+                    <input id="cfg-sim-km" type="range" min="1" max="25" step="0.5" value="3.5" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-sim-subtotal">Valor dos itens (R$ / €)</label>
+                    <input id="cfg-sim-subtotal" type="number" step="1" min="1" max="1000" value="50" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-sim-tip">Gorjeta (100% entregador)</label>
+                    <input id="cfg-sim-tip" type="number" step="0.5" min="0" max="100" value="0" />
+                  </div>
+                </div>
+                <div id="cfg-preview-box" class="tariff-sim-grid"></div>
+              </div>
+            </div>
+
+            <!-- ================= CONTROLES GLOBAIS ================= -->
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Controles Globais da Plataforma</h3>
+                  <p>Benefícios gerais do Clube TrazAi Plus e modo manutenção global.</p>
+                </div>
+              </div>
+              <div class="mgmt-form">
+                <div class="maintenance-card" style="background:#fffbeb;border-color:#fde68a;margin-bottom:14px;">
+                  <label class="switch-row" for="cfg-plus-enabled">
+                    <div>
+                      <strong>Clube TrazAi Plus (Assinatura)</strong>
+                      <div style="font-size:12px;color:#666a73;">Entrega grátis até o limite de km de cada país sem descontar do ganho do entregador.</div>
+                    </div>
+                    <input id="cfg-plus-enabled" type="checkbox" class="toggle-check" checked />
+                  </label>
+                  <label class="switch-row" for="cfg-plus-zero-fee" style="margin-top:10px;">
+                    <span style="font-size:12.5px;font-weight:600;">Zerar taxa de serviço da plataforma para membros Plus</span>
+                    <input id="cfg-plus-zero-fee" type="checkbox" class="toggle-check" checked />
+                  </label>
+                </div>
+
+                <div class="form-row-2" style="margin-bottom:14px;">
+                  <div class="form-group">
+                    <label for="cfg-accept-timeout">Prazo de aceite (min)</label>
+                    <input id="cfg-accept-timeout" type="number" step="1" min="1" max="120" value="15" disabled />
+                    <small>Cancelamento automático inativo.</small>
                   </div>
                 </div>
 

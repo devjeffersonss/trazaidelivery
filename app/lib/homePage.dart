@@ -779,7 +779,19 @@ class _HomePageState extends State<HomePage> {
     (sum, item) => sum + (item.dish.price * item.quantity),
   );
 
-  double get _cartDiscount => _couponApplied ? _cartSubtotal * 0.20 : 0.0;
+  List<CouponModel> get _usableCoupons =>
+      _activeCoupons.where((c) => c.isUsable).toList();
+
+  CouponModel? get _featuredCoupon =>
+      _usableCoupons.isEmpty ? null : _usableCoupons.first;
+
+  double get _cartDiscount {
+    final coupon = _featuredCoupon;
+    if (!_couponApplied || coupon == null || coupon.type == 'free_shipping') {
+      return 0.0;
+    }
+    return coupon.computeDiscount(subtotal: _cartSubtotal, deliveryFee: 0.0);
+  }
 
   double get _cartTotal =>
       (_cartSubtotal - _cartDiscount).clamp(0.0, double.infinity);
@@ -954,7 +966,10 @@ class _HomePageState extends State<HomePage> {
           items: items,
           destination: destination,
           customerName: _userName,
-          initialCouponCode: _couponApplied ? 'PRIMEIRA20' : null,
+          initialCouponCode:
+              (_couponApplied && _featuredCoupon != null)
+                  ? _featuredCoupon!.code
+                  : null,
           availableCashback: DeliveryPricingService.round2(
             _availableCashbackBalance + _referralBonusBalance,
           ),
@@ -1871,15 +1886,15 @@ class _HomePageState extends State<HomePage> {
                         }),
                         _bagSuggestions(context, setModalState),
                         const Divider(height: 24),
-                        if (_couponApplied)
+                        if (_couponApplied && _featuredCoupon != null)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'Desconto (PRIMEIRA20)',
-                                  style: TextStyle(color: Color(0xFF2E7D32)),
+                                Text(
+                                  'Desconto (${_featuredCoupon!.code})',
+                                  style: const TextStyle(color: Color(0xFF2E7D32)),
                                 ),
                                 Text(
                                   '- ${_formatPrice(_cartDiscount)}',
@@ -2546,7 +2561,10 @@ class _HomePageState extends State<HomePage> {
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    itemCount: restaurants.length == 1 ? 2 : restaurants.length,
+                    itemCount: (restaurants.length == 1 &&
+                            _platformConfig.showPartnerBanner)
+                        ? 2
+                        : restaurants.length,
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: storeColumns,
                       crossAxisSpacing: 16,
@@ -2561,35 +2579,40 @@ class _HomePageState extends State<HomePage> {
                     },
                   ),
 
-                const SizedBox(height: 24),
-                // 2. Hero Bento equilibrado (mesma altura, sem sidebar vazia abaixo)
-                if (showRightHeroCard)
-                  IntrinsicHeight(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 242),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            flex: 7,
-                            child: _buildDesktopPromoBanner(compact: false),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            flex: 3,
-                            child: _platformConfig.plusEnabled
-                                ? _buildDesktopPlusHeroCard()
-                                : _buildDesktopMotoboyCard(),
-                          ),
-                        ],
+                if (_platformConfig.showHeroBanner || showRightHeroCard) ...[
+                  const SizedBox(height: 24),
+                  if (_platformConfig.showHeroBanner && showRightHeroCard)
+                    IntrinsicHeight(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 242),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              flex: 7,
+                              child: _buildDesktopPromoBanner(compact: false),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              flex: 3,
+                              child: _platformConfig.plusEnabled
+                                  ? _buildDesktopPlusHeroCard()
+                                  : _buildDesktopMotoboyCard(),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  )
-                else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 240),
-                    child: _buildDesktopPromoBanner(compact: true),
-                  ),
+                    )
+                  else if (_platformConfig.showHeroBanner)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 240),
+                      child: _buildDesktopPromoBanner(compact: true),
+                    )
+                  else
+                    _platformConfig.plusEnabled
+                        ? _buildDesktopPlusHeroCard()
+                        : _buildDesktopMotoboyCard(wide: true),
+                ],
 
                 // 3. Pedir novamente (com foto real do produto e visual limpo)
                 if (_recentDeliveredOrders.isNotEmpty &&
@@ -2819,11 +2842,12 @@ class _HomePageState extends State<HomePage> {
     final plusPrice = _platformConfig.plusMonthlyPriceFor(
       AppServices.region.code,
     );
+    final activeTariff = _platformConfig.tariffFor(AppServices.region.code);
     final benefit = i18n
         .t('plus_short_sub')
         .replaceAll(
           '{km}',
-          _platformConfig.plusFreeDeliveryMaxKm.toStringAsFixed(2),
+          activeTariff.plusFreeDeliveryMaxKm.toStringAsFixed(2),
         );
     return MotionHoverLift(
       liftY: -2,
@@ -3459,8 +3483,8 @@ class _HomePageState extends State<HomePage> {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: Text(
-                    _platformConfig.isSurgeActive
-                        ? '$heroSub • ${_platformConfig.surgeMultiplier.toStringAsFixed(1)}x'
+                    _platformConfig.tariffFor(AppServices.region.code).surgeMultiplier > 1.0
+                        ? '$heroSub • ${_platformConfig.tariffFor(AppServices.region.code).surgeMultiplier.toStringAsFixed(1)}x'
                         : heroSub,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -3470,42 +3494,45 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                MotionPressScale(
-                  child: FilledButton(
-                    onPressed: () {
-                      setState(() => _couponApplied = true);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Cupom PRIMEIRA20 aplicado à sua sacola!',
+                if (_featuredCoupon != null) ...[
+                  const SizedBox(height: 16),
+                  MotionPressScale(
+                    child: FilledButton(
+                      onPressed: () {
+                        final code = _featuredCoupon!.code;
+                        setState(() => _couponApplied = true);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Cupom $code aplicado à sua sacola!',
+                            ),
+                            behavior: SnackBarBehavior.floating,
                           ),
-                          behavior: SnackBarBehavior.floating,
+                        );
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppPalette.surfaceOf(context),
+                        foregroundColor: AppPalette.crimsonTextOf(context),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
                         ),
-                      );
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppPalette.surfaceOf(context),
-                      foregroundColor: AppPalette.crimsonTextOf(context),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: Text(
-                      _couponApplied
-                          ? i18n.t('coupon_applied_btn')
-                          : i18n.t('apply_coupon'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13.5,
+                      child: Text(
+                        _couponApplied
+                            ? i18n.t('coupon_applied_btn')
+                            : i18n.t('apply_coupon'),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -3514,7 +3541,28 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildDesktopMotoboyCard() {
+  Widget _buildDesktopMotoboyCard({bool wide = false}) {
+    final ctaButton = Container(
+      width: wide ? null : double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: wide ? 20 : 12,
+        vertical: wide ? 11 : 9,
+      ),
+      decoration: BoxDecoration(
+        color: AppPalette.surfaceOf(context),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        AppServices.i18n.t('motoboy_banner_cta'),
+        style: TextStyle(
+          color: AppPalette.crimsonTextOf(context),
+          fontSize: 12.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+
     return MotionPressScale(
       child: InkWell(
         key: const Key('home_motoboy_register_card'),
@@ -3527,7 +3575,10 @@ class _HomePageState extends State<HomePage> {
         },
         borderRadius: BorderRadius.circular(20),
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.symmetric(
+            horizontal: wide ? 20 : 16,
+            vertical: wide ? 14 : 16,
+          ),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             gradient: const LinearGradient(
@@ -3537,67 +3588,97 @@ class _HomePageState extends State<HomePage> {
             ),
             border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppPalette.crimson,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.two_wheeler_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      AppServices.i18n.t('motoboy_banner_title'),
-                      style: const TextStyle(
+          child: wide
+              ? Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppPalette.crimson,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.two_wheeler_rounded,
                         color: Colors.white,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
+                        size: 22,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                AppServices.i18n.t('motoboy_banner_sub'),
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  height: 1.35,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            AppServices.i18n.t('motoboy_banner_title'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            AppServices.i18n.t('motoboy_banner_sub'),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12.5,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    ctaButton,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppPalette.crimson,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.two_wheeler_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            AppServices.i18n.t('motoboy_banner_title'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      AppServices.i18n.t('motoboy_banner_sub'),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ctaButton,
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: BoxDecoration(
-                  color: AppPalette.surfaceOf(context),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  AppServices.i18n.t('motoboy_banner_cta'),
-                  style: TextStyle(
-                    color: AppPalette.crimsonTextOf(context),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -3806,7 +3887,8 @@ class _HomePageState extends State<HomePage> {
           SliverToBoxAdapter(child: _buildFeaturedDishesList(deals)),
         ],
         if (!searching) ...[
-          SliverToBoxAdapter(child: _buildPromoBanner()),
+          if (_platformConfig.showHeroBanner)
+            SliverToBoxAdapter(child: _buildPromoBanner()),
           if (_platformConfig.showMotoboyBanner)
             SliverToBoxAdapter(child: _buildMotoboyPartnerCard()),
         ],
@@ -4030,46 +4112,49 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _platformConfig.isSurgeActive
-                          ? '${_platformConfig.heroSubtitle} • Dinâmica ${_platformConfig.surgeMultiplier.toStringAsFixed(1)}x'
+                      _platformConfig.tariffFor(AppServices.region.code).surgeMultiplier > 1.0
+                          ? '${_platformConfig.heroSubtitle} • Dinâmica ${_platformConfig.tariffFor(AppServices.region.code).surgeMultiplier.toStringAsFixed(1)}x'
                           : _platformConfig.heroSubtitle,
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 12,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    MotionPressScale(
-                      child: FilledButton(
-                        onPressed: () {
-                          setState(() => _couponApplied = true);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Cupom PRIMEIRA20 aplicado à sua sacola!',
+                    if (_featuredCoupon != null) ...[
+                      const SizedBox(height: 12),
+                      MotionPressScale(
+                        child: FilledButton(
+                          onPressed: () {
+                            final code = _featuredCoupon!.code;
+                            setState(() => _couponApplied = true);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Cupom $code aplicado à sua sacola!',
+                                ),
+                                behavior: SnackBarBehavior.floating,
                               ),
-                              behavior: SnackBarBehavior.floating,
+                            );
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: const Color(0xFFEA1D2C),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
                             ),
-                          );
-                        },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFFEA1D2C),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: Text(
-                          _couponApplied
-                              ? '${AppServices.i18n.t('coupon_applied_btn')} ✓'
-                              : AppServices.i18n.t('apply_coupon'),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          child: Text(
+                            _couponApplied
+                                ? '${AppServices.i18n.t('coupon_applied_btn')} ✓'
+                                : AppServices.i18n.t('apply_coupon'),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -4107,7 +4192,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildMotoboyPartnerCard() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
       child: MotionPressScale(
         child: InkWell(
           key: const Key('home_motoboy_register_card'),
@@ -6678,9 +6763,10 @@ class _HomePageState extends State<HomePage> {
     if (!_platformConfig.plusEnabled) return const SizedBox.shrink();
     final price = _platformConfig.plusMonthlyPriceFor(AppServices.region.code);
     final t = AppServices.i18n.t;
+    final activeTariff = _platformConfig.tariffFor(AppServices.region.code);
     final benefit = t('profile_plus_info').replaceAll(
       '{km}',
-      _platformConfig.plusFreeDeliveryMaxKm.toStringAsFixed(2),
+      activeTariff.plusFreeDeliveryMaxKm.toStringAsFixed(2),
     );
     final expiry = _isPlusMember ? _plusExpiresAt : null;
     return InkWell(
@@ -6937,7 +7023,10 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildProfileSettingsCard() {
+  Widget _buildProfileSettingsCard({
+    required List<RestaurantModel> favorites,
+    required List<String> coupons,
+  }) {
     final surface = AppPalette.surfaceOf(context);
     final border = AppPalette.borderOf(context);
     final i18n = AppServices.i18n;
@@ -6989,24 +7078,30 @@ class _HomePageState extends State<HomePage> {
           ),
           const Divider(height: 1),
           ListTile(
+            key: const Key('client_profile_favorites_tile'),
             leading: const Icon(Icons.favorite_outline_rounded),
             title: Text(
-              '${i18n.t('favorites')} (${_favoriteRestaurantIds.length})',
+              '${i18n.t('favorites')} (${favorites.length})',
             ),
             trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => setState(() => _selectedNavIndex = 0),
+            onTap: () => _showProfileFavorites(favorites),
           ),
           const Divider(height: 1),
           ListTile(
+            key: const Key('client_profile_coupons_tile'),
             leading: const Icon(Icons.local_offer_outlined),
             title: Text(i18n.t('coupons')),
             subtitle: Text(
-              _couponApplied
-                  ? 'PRIMEIRA20 ${i18n.t('coupon_applied_btn')}'
-                  : i18n.t('coupon_one_available'),
+              coupons.isEmpty
+                  ? 'Nenhum cupom disponível no momento'
+                  : (_couponApplied && _featuredCoupon != null)
+                      ? '${_featuredCoupon!.code} ${i18n.t('coupon_applied_btn')}'
+                      : coupons.length == 1
+                          ? i18n.t('coupon_one_available')
+                          : '${coupons.length} ${i18n.t('available_coupons').toLowerCase()}',
             ),
             trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => setState(() => _selectedNavIndex = 0),
+            onTap: () => _showProfileCoupons(coupons),
           ),
           const Divider(height: 1),
           ListTile(
@@ -7073,6 +7168,8 @@ class _HomePageState extends State<HomePage> {
 
   void _showProfileCoupons(List<String> codes) {
     final t = AppServices.i18n.t;
+    final usable = _usableCoupons;
+    final featuredCode = _featuredCoupon?.code;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -7084,39 +7181,98 @@ class _HomePageState extends State<HomePage> {
         children: [
           Text(
             t('available_coupons'),
-            style: Theme.of(sheet).textTheme.titleLarge,
+            style: Theme.of(sheet).textTheme.titleLarge?.copyWith(
+              color: AppPalette.inkOf(sheet),
+            ),
           ),
           const SizedBox(height: 12),
-          for (final code in codes)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.confirmation_number_outlined),
-              title: Text(code),
-              subtitle: Text(
-                t(
-                  code == 'PRIMEIRA20'
-                      ? 'profile_coupon_desc'
-                      : 'profile_checkout_offer',
-                ),
+          if (codes.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.local_offer_outlined,
+                    size: 40,
+                    color: AppPalette.mutedOf(sheet),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Nenhum cupom disponível no momento.',
+                    style: TextStyle(
+                      color: AppPalette.mutedOf(sheet),
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ],
               ),
-              trailing: code == 'PRIMEIRA20'
-                  ? TextButton(
-                      onPressed: () {
-                        Navigator.pop(sheet);
-                        _applyProfileCoupon();
-                      },
-                      child: Text(
-                        t(_couponApplied ? 'profile_shop' : 'apply_coupon'),
+            )
+          else
+            for (final code in codes) ...[
+              Builder(
+                builder: (ctx) {
+                  final match = usable
+                      .where((c) => c.code == code)
+                      .cast<CouponModel?>()
+                      .firstOrNull;
+                  final subtitle = match != null
+                      ? '${match.shortBenefitLabel}${match.minOrderValue > 0 ? ' • mín. ${_formatPrice(match.minOrderValue)}' : ''}'
+                      : t('profile_checkout_offer');
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.confirmation_number_outlined,
+                      color: AppPalette.crimson,
+                    ),
+                    title: Text(
+                      code,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppPalette.inkOf(sheet),
                       ),
-                    )
-                  : null,
-            ),
+                    ),
+                    subtitle: Text(
+                      subtitle,
+                      style: TextStyle(color: AppPalette.mutedOf(sheet)),
+                    ),
+                    trailing: code == featuredCode
+                        ? TextButton(
+                            onPressed: () {
+                              Navigator.pop(sheet);
+                              _applyProfileCoupon();
+                            },
+                            child: Text(
+                              t(_couponApplied ? 'profile_shop' : 'apply_coupon'),
+                            ),
+                          )
+                        : TextButton(
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(text: code));
+                              Navigator.pop(sheet);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('$code • ${t('profile_copied')}'),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            },
+                            child: Text(t('referral_copy')),
+                          ),
+                  );
+                },
+              ),
+            ],
         ],
       ),
     );
   }
 
   void _applyProfileCoupon() {
+    final featured = _featuredCoupon;
+    if (featured == null) {
+      setState(() => _selectedNavIndex = 0);
+      return;
+    }
     if (_couponApplied) {
       setState(() => _selectedNavIndex = 0);
       return;
@@ -7125,7 +7281,7 @@ class _HomePageState extends State<HomePage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'PRIMEIRA20 • ${AppServices.i18n.t('coupon_applied_btn')}',
+          '${featured.code} • ${AppServices.i18n.t('coupon_applied_btn')}',
         ),
         behavior: SnackBarBehavior.floating,
       ),
@@ -7133,10 +7289,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _showProfileFavorites(List<RestaurantModel> favorites) {
-    if (favorites.isEmpty) {
-      setState(() => _selectedNavIndex = 0);
-      return;
-    }
+    final t = AppServices.i18n.t;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -7147,42 +7300,79 @@ class _HomePageState extends State<HomePage> {
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
           Text(
-            AppServices.i18n.t('favorites'),
-            style: Theme.of(sheet).textTheme.titleLarge,
+            t('favorites'),
+            style: Theme.of(sheet).textTheme.titleLarge?.copyWith(
+              color: AppPalette.inkOf(sheet),
+            ),
           ),
           const SizedBox(height: 12),
-          for (final store in favorites)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(store.icon, color: store.brandColor),
-              title: Text(store.name),
-              subtitle: Text(
-                store.effectiveIsOpen()
-                    ? AppServices.i18n.categoryLabel(store.category)
-                    : AppServices.i18n.t('closed_label'),
+          if (favorites.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.favorite_outline_rounded,
+                    size: 40,
+                    color: AppPalette.mutedOf(sheet),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    t('profile_shop'),
+                    style: TextStyle(
+                      color: AppPalette.mutedOf(sheet),
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      setState(() => _selectedNavIndex = 0);
+                    },
+                    child: Text(t('nav_home')),
+                  ),
+                ],
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () {
-                Navigator.pop(sheet);
-                _openRestaurantSheet(store);
-              },
-            ),
+            )
+          else
+            for (final store in favorites)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(store.icon, color: store.brandColor),
+                title: Text(
+                  store.name,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppPalette.inkOf(sheet),
+                  ),
+                ),
+                subtitle: Text(
+                  store.effectiveIsOpen()
+                      ? AppServices.i18n.categoryLabel(store.category)
+                      : t('closed_label'),
+                  style: TextStyle(color: AppPalette.mutedOf(sheet)),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _openRestaurantSheet(store);
+                },
+              ),
         ],
       ),
     );
   }
 
   Widget _buildProfileTab({bool isWide = false}) {
+    final favorites = _allRestaurants
+        .where((r) => _favoriteRestaurantIds.contains(r.id))
+        .toList();
+    final coupons = {
+      for (final coupon in _usableCoupons) coupon.code,
+    }.toList();
+
     if (isWide) {
-      final favorites = _allRestaurants
-          .where((r) => _favoriteRestaurantIds.contains(r.id))
-          .toList();
-      // A sacola oferece PRIMEIRA20. Os outros códigos ficam no checkout.
-      final coupons = {
-        'PRIMEIRA20',
-        for (final coupon in _activeCoupons)
-          if (coupon.isUsable) coupon.code,
-      }.toList();
       return DesktopProfile(
         name: _userName,
         email: _userEmail,
@@ -7192,6 +7382,7 @@ class _HomePageState extends State<HomePage> {
         addressCount: _savedAddresses.length,
         favorites: favorites.map((r) => r.name).toList(),
         couponCount: coupons.length,
+        featuredCouponCode: _featuredCoupon?.code,
         couponApplied: _couponApplied,
         plus: _platformConfig.plusEnabled ? _buildTrazAiPlusCard() : null,
         referral: _buildReferralCard(),
@@ -7226,7 +7417,10 @@ class _HomePageState extends State<HomePage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
             children: [
-              _buildProfileSettingsCard(),
+              _buildProfileSettingsCard(
+                favorites: favorites,
+                coupons: coupons,
+              ),
               const SizedBox(height: 14),
               _buildTrazAiPlusCard(),
               if (_platformConfig.plusEnabled) const SizedBox(height: 14),

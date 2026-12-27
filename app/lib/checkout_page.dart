@@ -104,7 +104,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
   CouponModel? _selectedCoupon;
   List<CouponModel> _availableCoupons = const [];
   PlatformConfig _platformConfig = DeliveryPricingService.currentConfig;
-  ({double base, double perKm, double minimum, double minOrder}) get _tariff => _platformConfig.tariffFor(AppServices.region.code);
+  String get _effectiveCountryCode => widget.restaurant.countryCode.isNotEmpty
+      ? widget.restaurant.countryCode
+      : AppServices.region.code;
+  CountryTariff get _tariff => _platformConfig.tariffFor(_effectiveCountryCode);
   StreamSubscription<List<CouponModel>>? _couponsSub;
   StreamSubscription<PlatformConfig>? _configSub;
   double _courierTip = 0.0;
@@ -224,9 +227,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
         deliveryFee: 0.0,
       );
     }
-    if (_couponCode == 'PRIMEIRA20') {
-      return DeliveryPricingService.round2(_subtotal * 0.20);
-    }
     return 0.0;
   }
 
@@ -252,7 +252,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
   bool get _isPlusFreeDelivery =>
       widget.isPlusMember &&
       _platformConfig.plusEnabled &&
-      _distanceKm <= _platformConfig.plusFreeDeliveryMaxKm;
+      _distanceKm <= _tariff.plusFreeDeliveryMaxKm;
 
   bool get _isPlusZeroFee =>
       widget.isPlusMember &&
@@ -270,6 +270,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     config: _platformConfig,
     freeShipping: _isFreeShippingCoupon,
     isPlusMember: widget.isPlusMember,
+    countryCode: _effectiveCountryCode,
   );
 
   double get _deliveryFee => (_isFreeShippingCoupon || _isPlusFreeDelivery)
@@ -336,11 +337,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
       return;
     }
 
-    if (_distanceKm > _platformConfig.maxDeliveryKm) {
+    if (_distanceKm > _tariff.maxDeliveryKm) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${i18n.t('checkout_radius')} (${DeliveryPricingService.formatKm(_platformConfig.maxDeliveryKm)}).',
+            '${i18n.t('checkout_radius')} (${DeliveryPricingService.formatKm(_tariff.maxDeliveryKm)}).',
           ),
           backgroundColor: const Color(0xFFC62828),
           behavior: SnackBarBehavior.floating,
@@ -355,11 +356,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
         await _routeFuture;
         if (!mounted) return;
       }
-      if (_distanceKm > _platformConfig.maxDeliveryKm) {
+      if (_distanceKm > _tariff.maxDeliveryKm) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${i18n.t('checkout_radius')} (${DeliveryPricingService.formatKm(_platformConfig.maxDeliveryKm)}).',
+              '${i18n.t('checkout_radius')} (${DeliveryPricingService.formatKm(_tariff.maxDeliveryKm)}).',
             ),
             backgroundColor: const Color(0xFFC62828),
             behavior: SnackBarBehavior.floating,
@@ -666,7 +667,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               const SizedBox(height: 2),
                               Text(
                                 _isPlusFreeDelivery
-                                    ? 'Entrega GRÁTIS aplicada (até ${_platformConfig.plusFreeDeliveryMaxKm.toStringAsFixed(2)} km)${_isPlusZeroFee ? ' + Taxa de serviço zerada!' : '.'}'
+                                    ? 'Entrega GRÁTIS aplicada (até ${_tariff.plusFreeDeliveryMaxKm.toStringAsFixed(2)} km)${_isPlusZeroFee ? ' + Taxa de serviço zerada!' : '.'}'
                                     : _isPlusZeroFee
                                     ? 'Taxa de serviço zerada neste pedido!'
                                     : 'Membro Plus verificado.',
@@ -729,51 +730,37 @@ class _CheckoutPageState extends State<CheckoutPage> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                _buildCard(
-                  title: i18n.t('available_coupons'),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (!_availableCoupons.any((c) => c.code == 'PRIMEIRA20'))
-                        ChoiceChip(
-                          label: Text(
-                            'PRIMEIRA20 • ${i18n.t('checkout_coupon')}',
-                          ),
-                          selected:
-                              _couponCode == 'PRIMEIRA20' &&
-                              _selectedCoupon == null,
-                          selectedColor: AppPalette.selectedChipOf(context),
-                          onSelected: (selected) {
-                            setState(() {
-                              _selectedCoupon = null;
-                              _couponCode = selected ? 'PRIMEIRA20' : null;
-                            });
-                          },
-                        ),
-                      ..._availableCoupons.map((coupon) {
-                        final meetsMin = _subtotal >= coupon.minOrderValue;
-                        final isSelected = _selectedCoupon?.id == coupon.id;
-                        return ChoiceChip(
-                          label: Text(
-                            '${coupon.code} • ${coupon.shortBenefitLabel}${coupon.minOrderValue > 0 ? ' (mín. ${_formatPrice(coupon.minOrderValue)})' : ''}',
-                          ),
-                          selected: isSelected,
-                          selectedColor: AppPalette.selectedChipOf(context),
-                          onSelected: meetsMin
-                              ? (selected) {
-                                  setState(() {
-                                    _selectedCoupon = selected ? coupon : null;
-                                    _couponCode = selected ? coupon.code : null;
-                                  });
-                                }
-                              : null,
-                        );
-                      }),
-                    ],
+                if (_availableCoupons.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  _buildCard(
+                    title: i18n.t('available_coupons'),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ..._availableCoupons.map((coupon) {
+                          final meetsMin = _subtotal >= coupon.minOrderValue;
+                          final isSelected = _selectedCoupon?.id == coupon.id;
+                          return ChoiceChip(
+                            label: Text(
+                              '${coupon.code} • ${coupon.shortBenefitLabel}${coupon.minOrderValue > 0 ? ' (mín. ${_formatPrice(coupon.minOrderValue)})' : ''}',
+                            ),
+                            selected: isSelected,
+                            selectedColor: AppPalette.selectedChipOf(context),
+                            onSelected: meetsMin
+                                ? (selected) {
+                                    setState(() {
+                                      _selectedCoupon = selected ? coupon : null;
+                                      _couponCode = selected ? coupon.code : null;
+                                    });
+                                  }
+                                : null,
+                          );
+                        }),
+                      ],
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 14),
                 _buildCard(
                   title:
@@ -999,7 +986,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       ],
                       const SizedBox(height: 6),
                       _buildPriceRow(
-                        '${i18n.t('checkout_delivery')} (${DeliveryPricingService.formatKm(_distanceKm)})${_platformConfig.isSurgeActive ? ' • ${_platformConfig.surgeMultiplier.toStringAsFixed(2)}x' : ''}',
+                        '${i18n.t('checkout_delivery')} (${DeliveryPricingService.formatKm(_distanceKm)})${_tariff.surgeMultiplier > 1.0 ? ' • ${_tariff.surgeMultiplier.toStringAsFixed(2)}x' : ''}',
                         _isFreeShippingCoupon
                             ? '${i18n.t('checkout_free')} ($_couponCode)'
                             : _isPlusFreeDelivery
@@ -1014,6 +1001,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       _buildPriceRow(
                         DeliveryPricingService.customerFeeLabel(
                           _platformConfig,
+                          countryCode: _effectiveCountryCode,
                         ),
                         _pricing.customerPlatformFee <= 0
                             ? (_isPlusZeroFee
@@ -1079,7 +1067,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         ),
                       ],
                       const SizedBox(height: 8),
-                      if (_platformConfig.isSurgeActive) ...[
+                      if (_tariff.surgeMultiplier > 1.0) ...[
                         Container(
                           width: double.infinity,
                           margin: const EdgeInsets.only(bottom: 6),
@@ -1106,7 +1094,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  '${i18n.t('checkout_surge')} (${_platformConfig.surgeMultiplier.toStringAsFixed(2)}x)${_platformConfig.surgeLabel.isNotEmpty ? ' • ${_platformConfig.surgeLabel}' : ''}',
+                                  '${i18n.t('checkout_surge')} (${_tariff.surgeMultiplier.toStringAsFixed(2)}x)${_tariff.surgeLabel.isNotEmpty ? ' • ${_tariff.surgeLabel}' : ''}',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,

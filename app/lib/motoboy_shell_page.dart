@@ -901,12 +901,28 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
 
   double _courierEarningFor(DeliveryOrder order) {
     if (order.courierNetPayout > 0) return order.courierNetPayout;
-    final gross = order.deliveryFee > 0
-        ? order.deliveryFee
-        : DeliveryPricingService.calculateDeliveryFee(order.distanceKm);
-    return DeliveryPricingService.round2(
-      gross * (1 - DeliveryPricingService.platformRate),
+    final breakdown = DeliveryPricingService.calculateBreakdown(
+      subtotal: order.subtotal,
+      distanceKm: order.distanceKm,
+      courierTip: order.courierTip,
+      config: _platformConfig,
+      countryCode: order.countryCode,
     );
+    if (order.deliveryFee > 0) {
+      final tariff = _platformConfig.tariffFor(order.countryCode);
+      final fee = DeliveryPricingService.computePartyFee(
+        base: order.deliveryFee,
+        mode: tariff.courierFeeMode,
+        percent: tariff.courierFeePercent,
+        fixed: tariff.courierFeeFixed,
+        capAtBase: true,
+      );
+      return DeliveryPricingService.round2(
+        (order.deliveryFee - fee).clamp(0.0, double.infinity) +
+            order.courierTip,
+      );
+    }
+    return breakdown.courierNetPayout;
   }
 
   bool _isToday(DateTime date) {

@@ -12,15 +12,31 @@ export interface PlatformPricingConfig {
   courierFeeMode?: FeeMode;
   courierFeePercent: number;
   courierFeeFixed?: number;
+  customerFeeModePt?: FeeMode;
+  customerFeePercentPt?: number;
+  customerFeeFixedPt?: number;
+  restaurantFeeModePt?: FeeMode;
+  restaurantFeePercentPt?: number;
+  restaurantFeeFixedPt?: number;
+  courierFeeModePt?: FeeMode;
+  courierFeePercentPt?: number;
+  courierFeeFixedPt?: number;
   baseDeliveryFee: number;
   perKmFee: number;
   minDeliveryFee: number;
   minOrderValue?: number;
+  maxDeliveryKm?: number;
+  plusFreeDeliveryMaxKm?: number;
   baseDeliveryFeePt?: number;
   perKmFeePt?: number;
   minDeliveryFeePt?: number;
   minOrderValuePt?: number;
+  maxDeliveryKmPt?: number;
+  plusFreeDeliveryMaxKmPt?: number;
   surgeMultiplier: number;
+  surgeMultiplierPt?: number;
+  surgeLabel?: string;
+  surgeLabelPt?: string;
   restaurantAcceptTimeoutMinutes: number;
 }
 
@@ -73,6 +89,18 @@ export function regionalTariff(countryCode: string, config: Partial<PlatformPric
       perKmFee: config.perKmFeePt ?? DEFAULT_PT_CONFIG.perKmFee,
       minDeliveryFee: config.minDeliveryFeePt ?? DEFAULT_PT_CONFIG.minDeliveryFee,
       minOrderValue: config.minOrderValuePt ?? config.minOrderValue ?? 0,
+      maxDeliveryKm: config.maxDeliveryKmPt ?? config.maxDeliveryKm ?? 25,
+      plusFreeDeliveryMaxKm: config.plusFreeDeliveryMaxKmPt ?? config.plusFreeDeliveryMaxKm ?? 6,
+      surgeMultiplier: config.surgeMultiplierPt ?? config.surgeMultiplier ?? DEFAULT_PT_CONFIG.surgeMultiplier,
+      customerFeeMode: config.customerFeeModePt ?? config.customerFeeMode ?? 'percent',
+      customerFeePercent: config.customerFeePercentPt ?? config.customerFeePercent ?? DEFAULT_PT_CONFIG.customerFeePercent,
+      customerFeeFixed: config.customerFeeFixedPt ?? config.customerFeeFixed ?? 0,
+      restaurantFeeMode: config.restaurantFeeModePt ?? config.restaurantFeeMode ?? 'percent',
+      restaurantFeePercent: config.restaurantFeePercentPt ?? config.restaurantFeePercent ?? DEFAULT_PT_CONFIG.restaurantFeePercent,
+      restaurantFeeFixed: config.restaurantFeeFixedPt ?? config.restaurantFeeFixed ?? 0,
+      courierFeeMode: config.courierFeeModePt ?? config.courierFeeMode ?? 'percent',
+      courierFeePercent: config.courierFeePercentPt ?? config.courierFeePercent ?? DEFAULT_PT_CONFIG.courierFeePercent,
+      courierFeeFixed: config.courierFeeFixedPt ?? config.courierFeeFixed ?? 0,
     };
   }
   return {
@@ -80,6 +108,18 @@ export function regionalTariff(countryCode: string, config: Partial<PlatformPric
     perKmFee: config.perKmFee ?? DEFAULT_BR_CONFIG.perKmFee,
     minDeliveryFee: config.minDeliveryFee ?? DEFAULT_BR_CONFIG.minDeliveryFee,
     minOrderValue: config.minOrderValue ?? 0,
+    maxDeliveryKm: config.maxDeliveryKm ?? 25,
+    plusFreeDeliveryMaxKm: config.plusFreeDeliveryMaxKm ?? 6,
+    surgeMultiplier: config.surgeMultiplier ?? DEFAULT_BR_CONFIG.surgeMultiplier,
+    customerFeeMode: config.customerFeeMode ?? 'percent',
+    customerFeePercent: config.customerFeePercent ?? DEFAULT_BR_CONFIG.customerFeePercent,
+    customerFeeFixed: config.customerFeeFixed ?? 0,
+    restaurantFeeMode: config.restaurantFeeMode ?? 'percent',
+    restaurantFeePercent: config.restaurantFeePercent ?? DEFAULT_BR_CONFIG.restaurantFeePercent,
+    restaurantFeeFixed: config.restaurantFeeFixed ?? 0,
+    courierFeeMode: config.courierFeeMode ?? 'percent',
+    courierFeePercent: config.courierFeePercent ?? DEFAULT_BR_CONFIG.courierFeePercent,
+    courierFeeFixed: config.courierFeeFixed ?? 0,
   };
 }
 

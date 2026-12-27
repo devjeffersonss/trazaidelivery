@@ -1537,13 +1537,17 @@ class _FakeFirestoreService implements FirestoreService {
     _supportMessagesController.add(List<SupportMessage>.from(list));
   }
 
+  PlatformConfig platformConfig = PlatformConfig.defaults;
+
   @override
   Stream<PlatformConfig> streamPlatformConfig() =>
-      Stream.value(PlatformConfig.defaults);
+      Stream.value(platformConfig);
+
+  final List<CouponModel> seededCoupons = [];
 
   @override
   Stream<List<CouponModel>> streamActiveCoupons() =>
-      Stream.value(const <CouponModel>[]);
+      Stream.value(List<CouponModel>.unmodifiable(seededCoupons));
 
   @override
   Stream<List<CouponModel>> streamStoreCoupons(String restaurantId) => Stream.value(const []);
@@ -2474,6 +2478,10 @@ void main() {
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
 
+      // Habilita o banner de Motoboy via painel Admin para testar sua exibição
+      fakeFirestore.platformConfig = const PlatformConfig(
+        showMotoboyBanner: true,
+      );
       await tester.ensureVisible(find.text('Cadastrar como Cliente'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cadastrar como Cliente'));
@@ -3573,6 +3581,16 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await fakeAuth.signInWithGoogle();
+      fakeFirestore.seededCoupons.add(
+        const CouponModel(
+          id: 'cupom_admin_1',
+          code: 'BEMVINDO20',
+          type: 'percent',
+          value: 20,
+          minOrderValue: 0,
+          active: true,
+        ),
+      );
       await tester.pumpWidget(MaterialApp(
         theme: AppTheme.darkTheme,
         home: const HomePage(),
@@ -4540,6 +4558,68 @@ void main() {
         ),
         'orders/moto-77/proofs/delivery_proof_1700000000004.jpg',
       );
+    },
+  );
+
+  test(
+    'PlatformConfig e DeliveryPricingService mantêm tarifas BR e PT 100% independentes no cálculo de frete e ganho do motoboy',
+    () {
+      final config = PlatformConfig.fromMap({
+        'baseDeliveryFee': 5.0,
+        'perKmFee': 2.5,
+        'minDeliveryFee': 7.0,
+        'maxDeliveryKm': 30.0,
+        'surgeMultiplier': 1.5,
+        'surgeLabel': 'Chuva SP',
+        'plusFreeDeliveryMaxKm': 8.0,
+        'customerFeeMode': 'fixed',
+        'customerFeeFixed': 3.5,
+        'restaurantFeeMode': 'percent',
+        'restaurantFeePercent': 12.0,
+        'courierFeeMode': 'fixed',
+        'courierFeeFixed': 1.5,
+        'baseDeliveryFeePt': 2.0,
+        'perKmFeePt': 1.0,
+        'minDeliveryFeePt': 3.0,
+        'maxDeliveryKmPt': 15.0,
+        'surgeMultiplierPt': 1.0,
+        'surgeLabelPt': '',
+        'plusFreeDeliveryMaxKmPt': 4.0,
+        'customerFeeModePt': 'percent_plus_fixed',
+        'customerFeePercentPt': 5.0,
+        'customerFeeFixedPt': 0.5,
+        'restaurantFeeModePt': 'percent',
+        'restaurantFeePercentPt': 8.0,
+        'courierFeeModePt': 'free',
+        'courierFeePercentPt': 0.0,
+        'courierFeeFixedPt': 0.0,
+      });
+
+      final br = DeliveryPricingService.calculateBreakdown(
+        subtotal: 100,
+        distanceKm: 4,
+        courierTip: 5,
+        config: config,
+        countryCode: 'BR',
+      );
+      expect(br.deliveryFee, 22.5);
+      expect(br.customerPlatformFee, 3.5);
+      expect(br.restaurantPlatformFee, 12.0);
+      expect(br.courierPlatformFee, 1.5);
+      expect(br.courierNetPayout, 26.0);
+
+      final pt = DeliveryPricingService.calculateBreakdown(
+        subtotal: 100,
+        distanceKm: 4,
+        courierTip: 2,
+        config: config,
+        countryCode: 'PT',
+      );
+      expect(pt.deliveryFee, 6.0);
+      expect(pt.courierPlatformFee, 0.0);
+      expect(pt.courierNetPayout, 8.0);
+      expect(pt.restaurantPlatformFee, 8.0);
+      expect(pt.customerPlatformFee, 5.8);
     },
   );
 }

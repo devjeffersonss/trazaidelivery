@@ -304,19 +304,27 @@ service cloud.firestore {
     // Fields:
     //   - customerFeeMode: string (optional, enum: percent|fixed|percent_plus_fixed|free) or null
     //   - customerFeePercent: number (0..50), customerFeeFixed: number (optional, 0..100) or null
+    //   - customerFeeModePt: string (optional, enum: percent|fixed|percent_plus_fixed|free) or null
+    //   - customerFeePercentPt: number (optional, 0..50) or null, customerFeeFixedPt: number (optional, 0..100) or null
     //   - restaurantFeeMode: string (optional, enum: percent|fixed|percent_plus_fixed|free) or null
     //   - restaurantFeePercent: number (0..50), restaurantFeeFixed: number (optional, 0..100) or null
+    //   - restaurantFeeModePt: string (optional, enum: percent|fixed|percent_plus_fixed|free) or null
+    //   - restaurantFeePercentPt: number (optional, 0..50) or null, restaurantFeeFixedPt: number (optional, 0..100) or null
     //   - courierFeeMode: string (optional, enum: percent|fixed|percent_plus_fixed|free) or null
     //   - courierFeePercent: number (0..50), courierFeeFixed: number (optional, 0..100) or null
+    //   - courierFeeModePt: string (optional, enum: percent|fixed|percent_plus_fixed|free) or null
+    //   - courierFeePercentPt: number (optional, 0..50) or null, courierFeeFixedPt: number (optional, 0..100) or null
     //   - baseDeliveryFee: number (0..100), perKmFee: number (0..50), minDeliveryFee: number (0..100)
     //   - surgeMultiplier: number (1..5), surgeLabel: string (optional, <= 80) or null
-    //   - minOrderValue: number (0..1000), maxDeliveryKm: number (1..100), restaurantAcceptTimeoutMinutes: number (1..120)
+    //   - surgeMultiplierPt: number (optional, 1..5) or null, surgeLabelPt: string (optional, <= 80) or null
+    //   - minOrderValue: number (0..1000), maxDeliveryKm: number (1..100), maxDeliveryKmPt: number (optional, 1..100) or null, restaurantAcceptTimeoutMinutes: number (1..120)
     //   - maintenanceMode: bool, maintenanceMessage: string (optional, <= 300) or null
     //   - heroBadge: string (optional, <= 60) or null, heroTitle: string (optional, <= 120) or null, heroSubtitle: string (optional, <= 200) or null
     //   - featuredRestaurantIds: list (optional, size <= 30), showMotoboyBanner: bool (optional)
+    //   - showHeroBanner: bool (optional) or null, showPartnerBanner: bool (optional) or null
     //   - dailyGoalDeliveries: int (optional, 1..100) or null, dailyGoalBonusBr: number (optional, 0..500) or null, dailyGoalBonusPt: number (optional, 0..500) or null
     //   - plusEnabled: bool (optional) or null, plusMonthlyPriceBr: number (optional, 0..500) or null, plusMonthlyPricePt: number (optional, 0..500) or null
-    //   - plusFreeDeliveryMaxKm: number (optional, 0..50) or null, plusZeroPlatformFee: bool (optional) or null
+    //   - plusFreeDeliveryMaxKm: number (optional, 0..50) or null, plusFreeDeliveryMaxKmPt: number (optional, 0..50) or null, plusZeroPlatformFee: bool (optional) or null
     //   - referralBonusBr: number (optional, 0..200) or null, referralBonusPt: number (optional, 0..200) or null
     //   - updatedAt: timestamp (required), updatedBy: string (optional, <= 128) or null
     //
@@ -506,12 +514,6 @@ service cloud.firestore {
     // Validate optional country code (null or 'BR' / 'PT')
     function isOptCountryCode(val) {
       return val == null || (val is string && val in ['BR', 'PT']);
-    }
-
-    // Validate optional earning modality (null or 'percent' | 'fixed' | 'percent_plus_fixed' | 'free')
-    function isOptFeeMode(val) {
-      return val == null ||
-        (val is string && val in ['percent', 'fixed', 'percent_plus_fixed', 'free']);
     }
 
     // Validate required KYC document image (bounded https:// URL <= 2048 or base64 raster data URI <= 220000)
@@ -1627,67 +1629,170 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    // Compact batch helpers for platform_config to stay well within Firestore's 1000-expression limit
+    // even when all 50+ BR + PT fields are written together.
+    // Note: in CEL, `>=` / `<=` against an int literal already enforces numeric type (non-numbers fail evaluation -> deny).
+    function isCfgNum0_50(a, b, c, d) {
+      return a >= 0 && a <= 50 && b >= 0 && b <= 50 && c >= 0 && c <= 50 && d >= 0 && d <= 50;
+    }
+
+    function isCfgNum0_100(a, b) {
+      return a >= 0 && a <= 100 && b >= 0 && b <= 100;
+    }
+
+    function isCfgOpt0_50(a, b, c, d, e, f) {
+      return (a == null || (a >= 0 && a <= 50)) &&
+        (b == null || (b >= 0 && b <= 50)) &&
+        (c == null || (c >= 0 && c <= 50)) &&
+        (d == null || (d >= 0 && d <= 50)) &&
+        (e == null || (e >= 0 && e <= 50)) &&
+        (f == null || (f >= 0 && f <= 50));
+    }
+
+    function isCfgOpt0_100(a, b, c, d) {
+      return (a == null || (a >= 0 && a <= 100)) &&
+        (b == null || (b >= 0 && b <= 100)) &&
+        (c == null || (c >= 0 && c <= 100)) &&
+        (d == null || (d >= 0 && d <= 100));
+    }
+
+    function isCfgOpt0_500(a, b, c, d) {
+      return (a == null || (a >= 0 && a <= 500)) &&
+        (b == null || (b >= 0 && b <= 500)) &&
+        (c == null || (c >= 0 && c <= 500)) &&
+        (d == null || (d >= 0 && d <= 500));
+    }
+
+    function isCfgOpt0_200(a, b) {
+      return (a == null || (a >= 0 && a <= 200)) &&
+        (b == null || (b >= 0 && b <= 200));
+    }
+
+    function isCfgCore4(minOrder, surge, maxKm, timeout) {
+      return minOrder >= 0 && minOrder <= 1000 &&
+        surge >= 1 && surge <= 5 &&
+        maxKm >= 1 && maxKm <= 100 &&
+        timeout >= 1 && timeout <= 120;
+    }
+
+    function isCfgOpt1(a, ha, b, hb) {
+      return (a == null || (a >= 1 && a <= ha)) &&
+        (b == null || (b >= 1 && b <= hb));
+    }
+
+    function isCfgOptStrs(surge, surgePt, maint, updatedBy, badge, title, subtitle) {
+      return (surge == null || (surge is string && surge.size() <= 80)) &&
+        (surgePt == null || (surgePt is string && surgePt.size() <= 80)) &&
+        (maint == null || (maint is string && maint.size() <= 300)) &&
+        (updatedBy == null || (updatedBy is string && updatedBy.size() <= 128)) &&
+        (badge == null || (badge is string && badge.size() <= 60)) &&
+        (title == null || (title is string && title.size() <= 120)) &&
+        (subtitle == null || (subtitle is string && subtitle.size() <= 200));
+    }
+
     function isValidPlatformConfig(data) {
       let keys = data.keys();
       // Validate defaults for absent fields to stay within the Firestore expression budget.
       return keys.hasOnly([
           'customerFeeMode', 'customerFeePercent', 'customerFeeFixed',
+          'customerFeeModePt', 'customerFeePercentPt', 'customerFeeFixedPt',
           'restaurantFeeMode', 'restaurantFeePercent', 'restaurantFeeFixed',
+          'restaurantFeeModePt', 'restaurantFeePercentPt', 'restaurantFeeFixedPt',
           'courierFeeMode', 'courierFeePercent', 'courierFeeFixed',
+          'courierFeeModePt', 'courierFeePercentPt', 'courierFeeFixedPt',
           'baseDeliveryFee', 'perKmFee', 'minDeliveryFee',
           'baseDeliveryFeePt', 'perKmFeePt', 'minDeliveryFeePt', 'minOrderValuePt',
           'surgeMultiplier', 'surgeLabel',
-          'minOrderValue', 'maxDeliveryKm', 'restaurantAcceptTimeoutMinutes',
+          'surgeMultiplierPt', 'surgeLabelPt',
+          'minOrderValue', 'maxDeliveryKm', 'maxDeliveryKmPt', 'restaurantAcceptTimeoutMinutes',
           'maintenanceMode', 'maintenanceMessage',
           'heroBadge', 'heroTitle', 'heroSubtitle',
-          'featuredRestaurantIds', 'showMotoboyBanner',
+          'featuredRestaurantIds', 'showMotoboyBanner', 'showHeroBanner', 'showPartnerBanner',
           'dailyGoalDeliveries', 'dailyGoalBonusBr', 'dailyGoalBonusPt',
           'plusEnabled', 'plusMonthlyPriceBr', 'plusMonthlyPricePt',
-          'plusFreeDeliveryMaxKm', 'plusZeroPlatformFee',
+          'plusFreeDeliveryMaxKm', 'plusFreeDeliveryMaxKmPt', 'plusZeroPlatformFee',
           'referralBonusBr', 'referralBonusPt',
           'updatedAt', 'updatedBy'
         ]) &&
         data.get('updatedAt', null) is timestamp &&
-        isOptFeeMode(data.get('customerFeeMode', null)) &&
-        isValidNumberRange(data.get('customerFeePercent', 0), 0, 50) &&
-        isOptNumberRange(data.get('customerFeeFixed', null), 0, 100) &&
-        isOptFeeMode(data.get('restaurantFeeMode', null)) &&
-        isValidNumberRange(data.get('restaurantFeePercent', 0), 0, 50) &&
-        isOptNumberRange(data.get('restaurantFeeFixed', null), 0, 100) &&
-        isOptFeeMode(data.get('courierFeeMode', null)) &&
-        isValidNumberRange(data.get('courierFeePercent', 0), 0, 50) &&
-        isOptNumberRange(data.get('courierFeeFixed', null), 0, 100) &&
-        isOptNumberRange(data.get('baseDeliveryFeePt', null), 0, 100) &&
-        isOptNumberRange(data.get('perKmFeePt', null), 0, 50) &&
-        isOptNumberRange(data.get('minDeliveryFeePt', null), 0, 100) &&
-        isOptNumberRange(data.get('minOrderValuePt', null), 0, 1000) &&
-        isValidNumberRange(data.get('baseDeliveryFee', 0), 0, 100) &&
-        isValidNumberRange(data.get('perKmFee', 0), 0, 50) &&
-        isValidNumberRange(data.get('minDeliveryFee', 0), 0, 100) &&
-        isValidNumberRange(data.get('surgeMultiplier', 1), 1, 5) &&
-        isOptString(data.get('surgeLabel', null), 80) &&
-        isValidNumberRange(data.get('minOrderValue', 0), 0, 1000) &&
-        isValidNumberRange(data.get('maxDeliveryKm', 1), 1, 100) &&
-        isValidNumberRange(data.get('restaurantAcceptTimeoutMinutes', 1), 1, 120) &&
-        data.get('maintenanceMode', false) is bool &&
-        isOptString(data.get('maintenanceMessage', null), 300) &&
-        isOptString(data.get('heroBadge', null), 60) &&
-        isOptString(data.get('heroTitle', null), 120) &&
-        isOptString(data.get('heroSubtitle', null), 200) &&
-        isValidList(data.get('featuredRestaurantIds', []), 30) &&
-        data.get('showMotoboyBanner', false) is bool &&
+        [
+          data.get('customerFeeMode', null), data.get('customerFeeModePt', null),
+          data.get('restaurantFeeMode', null), data.get('restaurantFeeModePt', null),
+          data.get('courierFeeMode', null), data.get('courierFeeModePt', null)
+        ].toSet().hasOnly([null, 'percent', 'fixed', 'percent_plus_fixed', 'free']) &&
+        [
+          data.get('maintenanceMode', false),
+          data.get('showMotoboyBanner', false)
+        ].toSet().hasOnly([true, false]) &&
+        [
+          data.get('plusEnabled', true),
+          data.get('plusZeroPlatformFee', true),
+          data.get('showHeroBanner', null),
+          data.get('showPartnerBanner', null)
+        ].toSet().hasOnly([null, true, false]) &&
+        isCfgNum0_50(
+          data.get('customerFeePercent', 0),
+          data.get('restaurantFeePercent', 0),
+          data.get('courierFeePercent', 0),
+          data.get('perKmFee', 0)
+        ) &&
+        isCfgNum0_100(
+          data.get('baseDeliveryFee', 0),
+          data.get('minDeliveryFee', 0)
+        ) &&
+        isCfgOpt0_50(
+          data.get('customerFeePercentPt', null),
+          data.get('restaurantFeePercentPt', null),
+          data.get('courierFeePercentPt', null),
+          data.get('perKmFeePt', null),
+          data.get('plusFreeDeliveryMaxKm', null),
+          data.get('plusFreeDeliveryMaxKmPt', null)
+        ) &&
+        isCfgOpt0_100(
+          data.get('customerFeeFixed', null),
+          data.get('customerFeeFixedPt', null),
+          data.get('restaurantFeeFixed', null),
+          data.get('restaurantFeeFixedPt', null)
+        ) &&
+        isCfgOpt0_100(
+          data.get('courierFeeFixed', null),
+          data.get('courierFeeFixedPt', null),
+          data.get('baseDeliveryFeePt', null),
+          data.get('minDeliveryFeePt', null)
+        ) &&
+        isCfgOpt0_500(
+          data.get('dailyGoalBonusBr', null),
+          data.get('dailyGoalBonusPt', null),
+          data.get('plusMonthlyPriceBr', null),
+          data.get('plusMonthlyPricePt', null)
+        ) &&
+        isCfgOpt0_200(
+          data.get('referralBonusBr', null),
+          data.get('referralBonusPt', null)
+        ) &&
+        isCfgOpt1(
+          data.get('surgeMultiplierPt', null), 5,
+          data.get('maxDeliveryKmPt', null), 100
+        ) &&
+        isCfgCore4(
+          data.get('minOrderValue', 0),
+          data.get('surgeMultiplier', 1),
+          data.get('maxDeliveryKm', 1),
+          data.get('restaurantAcceptTimeoutMinutes', 1)
+        ) &&
+        (data.get('minOrderValuePt', null) == null || (data.minOrderValuePt >= 0 && data.minOrderValuePt <= 1000)) &&
         (data.get('dailyGoalDeliveries', null) == null ||
           (data.dailyGoalDeliveries is int && data.dailyGoalDeliveries >= 1 && data.dailyGoalDeliveries <= 100)) &&
-        isOptNumberRange(data.get('dailyGoalBonusBr', null), 0, 500) &&
-        isOptNumberRange(data.get('dailyGoalBonusPt', null), 0, 500) &&
-        data.get('plusEnabled', true) in [null, true, false] &&
-        isOptNumberRange(data.get('plusMonthlyPriceBr', null), 0, 500) &&
-        isOptNumberRange(data.get('plusMonthlyPricePt', null), 0, 500) &&
-        isOptNumberRange(data.get('plusFreeDeliveryMaxKm', null), 0, 50) &&
-        data.get('plusZeroPlatformFee', true) in [null, true, false] &&
-        isOptNumberRange(data.get('referralBonusBr', null), 0, 200) &&
-        isOptNumberRange(data.get('referralBonusPt', null), 0, 200) &&
-        isOptString(data.get('updatedBy', null), 128);
+        isValidList(data.get('featuredRestaurantIds', []), 30) &&
+        isCfgOptStrs(
+          data.get('surgeLabel', null),
+          data.get('surgeLabelPt', null),
+          data.get('maintenanceMessage', null),
+          data.get('updatedBy', null),
+          data.get('heroBadge', null),
+          data.get('heroTitle', null),
+          data.get('heroSubtitle', null)
+        );
     }
 
     function isValidCoupon(data) {

@@ -308,7 +308,7 @@ enum AppRegion {
 
   String deliveryRuleSummary(PlatformConfig config) {
     final tariff = config.tariffFor(code);
-    final radius = config.maxDeliveryKm.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+    final radius = tariff.maxDeliveryKm.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
     return 'Base ${formatPrice(tariff.base)} + ${formatPrice(tariff.perKm)}/km '
         '(mín. ${formatPrice(tariff.minimum)} • raio $radius km)';
   }
