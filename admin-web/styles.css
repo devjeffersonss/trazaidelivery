@@ -3132,6 +3132,320 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   opacity: 0.8;
 }
 
+/* Theme Toggle & Semantic Maintenance Cards */
+.theme-toggle-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-snappy), border-color var(--dur-fast) var(--ease-snappy), color var(--dur-fast) var(--ease-snappy);
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--bg);
+}
+
+.theme-toggle-btn .material-symbols-rounded {
+  font-size: 19px;
+}
+
+.maintenance-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.maintenance-card-neutral {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.maintenance-card-gold {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+/* ============================================================
+   OBSIDIAN DARK MODE ([data-theme="dark"]) — DESIGN.md PARITY
+   ============================================================ */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --action: #ea1d2c;
+  --accent-text: #ff6873;
+  --red-soft: rgba(234, 29, 44, 0.16);
+  --bg: #0b0d12;
+  --surface: #151923;
+  --border: #262c3d;
+  --border-strong: #353e56;
+  --text: #f3f4f6;
+  --muted: #9ca3af;
+  --green-soft: rgba(22, 163, 74, 0.18);
+  --amber-soft: rgba(217, 119, 6, 0.18);
+  --danger-soft: rgba(220, 38, 38, 0.18);
+  --blue-soft: rgba(37, 99, 235, 0.20);
+  --shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 18px 36px -8px rgba(0, 0, 0, 0.62), 0 6px 14px -2px rgba(0, 0, 0, 0.40);
+  --lg-rim-light: var(--lg-rim-dark);
+  --lg-surface-light:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 45%, rgba(255, 255, 255, 0.03) 100%),
+    linear-gradient(155deg, rgba(21, 25, 35, 0.92) 0%, rgba(16, 19, 28, 0.88) 100%);
+  --lg-surface-well: linear-gradient(135deg, rgba(27, 32, 48, 0.88) 0%, rgba(19, 23, 34, 0.80) 100%);
+  --lg-border-light: rgba(255, 255, 255, 0.09);
+  --lg-border-hairline: rgba(255, 255, 255, 0.08);
+  scrollbar-color: #343c52 #0f1117;
+}
+
+[data-theme="dark"] body {
+  background-image:
+    radial-gradient(760px 440px at 88% 8%, rgba(234, 29, 44, 0.10), transparent 70%),
+    radial-gradient(680px 460px at 14% 42%, rgba(37, 99, 235, 0.07), transparent 72%),
+    radial-gradient(700px 440px at 82% 84%, rgba(22, 163, 74, 0.06), transparent 72%);
+}
+
+[data-theme="dark"] .topbar {
+  background: rgba(15, 17, 23, 0.84);
+  border-bottom-color: var(--border);
+}
+
+[data-theme="dark"] .panel,
+[data-theme="dark"] .kpi-card,
+[data-theme="dark"] .modal-card,
+[data-theme="dark"] .tariff-bar,
+[data-theme="dark"] .tariff-country-bar,
+[data-theme="dark"] .auth-card {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme="dark"] .list-row,
+[data-theme="dark"] .entity-details,
+[data-theme="dark"] .chat-box,
+[data-theme="dark"] .featured-picker,
+[data-theme="dark"] .kyc-meta-item,
+[data-theme="dark"] .kyc-photo-card,
+[data-theme="dark"] .kyc-check-item,
+[data-theme="dark"] .modality-card,
+[data-theme="dark"] .tariff-sim-card {
+  background: #1b2030;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme="dark"] .form-group input,
+[data-theme="dark"] .form-group select,
+[data-theme="dark"] .form-group textarea,
+[data-theme="dark"] .mgmt-form input,
+[data-theme="dark"] .mgmt-form select,
+[data-theme="dark"] .mgmt-form textarea,
+[data-theme="dark"] .search-input,
+[data-theme="dark"] .region-select,
+[data-theme="dark"] .chat-reply-form input {
+  background: #111520;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme="dark"] .form-group input:focus,
+[data-theme="dark"] .form-group select:focus,
+[data-theme="dark"] .form-group textarea:focus,
+[data-theme="dark"] .mgmt-form input:focus,
+[data-theme="dark"] .mgmt-form select:focus,
+[data-theme="dark"] .mgmt-form textarea:focus,
+[data-theme="dark"] .search-input:focus {
+  background: #161b29;
+  border-color: var(--red);
+}
+
+[data-theme="dark"] .modality-card input:disabled,
+[data-theme="dark"] .mgmt-form input:disabled {
+  background: #0d1018;
+  opacity: 0.45;
+}
+
+[data-theme="dark"] .btn-outline,
+[data-theme="dark"] .featured-chip,
+[data-theme="dark"] .chat-msg.user {
+  background: #1b2030;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme="dark"] .btn-outline:hover:not(:disabled),
+[data-theme="dark"] .region-select:hover {
+  background: #232a3d;
+  border-color: var(--border-strong);
+}
+
+[data-theme="dark"] .btn-danger-outline {
+  background: rgba(220, 38, 38, 0.10);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .pill {
+  background: #151923;
+  border-color: var(--border);
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .pill:hover {
+  background: #1e2433;
+  border-color: var(--border-strong);
+}
+
+[data-theme="dark"] .pill.active {
+  background: var(--action);
+  border-color: var(--action);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .data-table th {
+  background: #111520;
+  color: var(--muted);
+  border-bottom-color: var(--border);
+}
+
+[data-theme="dark"] .data-table td {
+  border-bottom-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme="dark"] .data-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+[data-theme="dark"] .tariff-country-tab.active {
+  background: #1e2433;
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+[data-theme="dark"] #tariff-status {
+  color: var(--muted);
+}
+
+[data-theme="dark"] #tariff-status[data-error] {
+  color: #f87171;
+}
+
+[data-theme="dark"] .tariff-independence-note,
+[data-theme="dark"] .config-preview-box,
+[data-theme="dark"] .account-summary-pill.pill-master {
+  background: rgba(20, 83, 45, 0.35);
+  border-color: rgba(74, 222, 128, 0.32);
+  color: #86efac;
+}
+
+[data-theme="dark"] .tariff-independence-note .material-symbols-rounded,
+[data-theme="dark"] .account-summary-pill.pill-master strong {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .tariff-sim-highlight {
+  background: linear-gradient(135deg, rgba(20, 83, 45, 0.42) 0%, rgba(6, 78, 59, 0.35) 100%);
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+[data-theme="dark"] .tariff-sim-highlight span,
+[data-theme="dark"] .tariff-sim-highlight small {
+  color: #a7f3d0;
+}
+
+[data-theme="dark"] .tariff-sim-highlight strong {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .tariff-sim-card.out-of-radius {
+  background: rgba(127, 29, 29, 0.28);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+[data-theme="dark"] .maintenance-card {
+  background: rgba(146, 64, 14, 0.20);
+  border-color: rgba(251, 191, 36, 0.30);
+}
+
+[data-theme="dark"] .maintenance-card-neutral {
+  background: #1b2030;
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .maintenance-card-gold,
+[data-theme="dark"] .account-summary-pill.pill-warn {
+  background: rgba(146, 64, 14, 0.24);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+[data-theme="dark"] .account-summary-pill.pill-warn strong {
+  color: #fbbf24;
+}
+
+[data-theme="dark"] .role-chip {
+  background: #1e2433;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .role-badge-cliente,
+[data-theme="dark"] .country-pt {
+  background: rgba(37, 99, 235, 0.24);
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .role-badge-motoboy,
+[data-theme="dark"] .country-br {
+  background: rgba(217, 119, 6, 0.24);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .role-badge-restaurante {
+  background: rgba(219, 39, 119, 0.24);
+  color: #f9a8d4;
+}
+
+[data-theme="dark"] .status-aprovado,
+[data-theme="dark"] .status-entregue,
+[data-theme="dark"] .status-resolvido,
+[data-theme="dark"] .kyc-badge-aprovado {
+  background: rgba(22, 163, 74, 0.22);
+  color: #86efac;
+}
+
+[data-theme="dark"] .status-pendente,
+[data-theme="dark"] .kyc-badge-em_analise {
+  background: rgba(217, 119, 6, 0.22);
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .status-suspenso,
+[data-theme="dark"] .status-rejeitado,
+[data-theme="dark"] .status-cancelado,
+[data-theme="dark"] .kyc-badge-reprovado {
+  background: rgba(220, 38, 38, 0.22);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .reason-box {
+  background: rgba(127, 29, 29, 0.28);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fecaca;
+}
+
+[data-theme="dark"] .live-chip {
+  background: rgba(22, 163, 74, 0.18);
+  border-color: rgba(74, 222, 128, 0.30);
+  color: #86efac;
+}
+
+[data-theme="dark"] .btn-link-reveal {
+  color: #ff6873;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

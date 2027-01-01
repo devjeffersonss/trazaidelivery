@@ -127,7 +127,7 @@ class RegionTogglePill extends StatelessWidget {
               size: 15,
               color: selected
                   ? (darkSurface ? AppPalette.obsidian : Colors.white)
-                  : (darkSurface ? Colors.white70 : Colors.grey.shade600),
+                  : (darkSurface ? Colors.white70 : AppPalette.mutedOf(context)),
             ),
             const SizedBox(width: 6),
             Flexible(
@@ -140,7 +140,7 @@ class RegionTogglePill extends StatelessWidget {
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   color: selected
                       ? (darkSurface ? AppPalette.obsidian : Colors.white)
-                      : (darkSurface ? Colors.white70 : Colors.grey.shade700),
+                      : (darkSurface ? Colors.white70 : AppPalette.inkOf(context)),
                 ),
               ),
             ),

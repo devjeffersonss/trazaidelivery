@@ -29,6 +29,15 @@
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.3/leaflet-maplibre-gl.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('trazai_admin_theme');
+        var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+      } catch (_) {}
+    })();
+  </script>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -264,6 +273,9 @@
           </div>
         </div>
         <div class="topbar-right">
+          <button id="btn-theme-toggle" class="theme-toggle-btn" type="button" aria-label="Alternar modo claro e escuro" title="Alternar modo claro e escuro">
+            <span id="theme-toggle-icon" class="material-symbols-rounded" aria-hidden="true">dark_mode</span>
+          </button>
           <select id="global-region-select" class="region-select" aria-label="Filtrar país de operação">
             <option value="ALL">Brasil &amp; Portugal</option>
             <option value="BR">Brasil (R$ • PIX)</option>
@@ -992,11 +1004,11 @@
                 </div>
               </div>
               <form id="banner-form" class="mgmt-form">
-                <div class="maintenance-card" style="background:#f8fafc;border-color:#e2e8f0;">
+                <div class="maintenance-card maintenance-card-neutral">
                   <label class="switch-row" for="cfg-show-hero-banner">
                     <div>
                       <strong>Banner Promocional Principal na Home</strong>
-                      <div style="font-size:12px;color:#666a73;">Ative para exibir ou desative para ocultar o banner promocional no topo do aplicativo (Web e Mobile).</div>
+                      <div class="maintenance-sub">Ative para exibir ou desative para ocultar o banner promocional no topo do aplicativo (Web e Mobile).</div>
                     </div>
                     <input id="cfg-show-hero-banner" type="checkbox" class="toggle-check" />
                   </label>
@@ -1017,20 +1029,20 @@
                   <label>Estabelecimentos Patrocinados / Destaque no topo</label>
                   <div id="featured-stores-picker" class="featured-picker"></div>
                 </div>
-                <div class="maintenance-card" style="background:#f8fafc;border-color:#e2e8f0;">
+                <div class="maintenance-card maintenance-card-neutral">
                   <label class="switch-row" for="cfg-show-partner-banner">
                     <div>
                       <strong>Card "Tem uma loja ou restaurante?" na Home</strong>
-                      <div style="font-size:12px;color:#666a73;">Ative para exibir ou desative para ocultar o convite de cadastro de parceiros na Home.</div>
+                      <div class="maintenance-sub">Ative para exibir ou desative para ocultar o convite de cadastro de parceiros na Home.</div>
                     </div>
                     <input id="cfg-show-partner-banner" type="checkbox" class="toggle-check" />
                   </label>
                 </div>
-                <div class="maintenance-card" style="background:#f8fafc;border-color:#e2e8f0;">
+                <div class="maintenance-card maintenance-card-neutral">
                   <label class="switch-row" for="cfg-show-motoboy-banner">
                     <div>
                       <strong>Card "Seja um Motoboy Parceiro" na Home</strong>
-                      <div style="font-size:12px;color:#666a73;">Ative para exibir ou desative para ocultar esse card imediatamente no aplicativo dos clientes.</div>
+                      <div class="maintenance-sub">Ative para exibir ou desative para ocultar esse card imediatamente no aplicativo dos clientes.</div>
                     </div>
                     <input id="cfg-show-motoboy-banner" type="checkbox" class="toggle-check" />
                   </label>
@@ -1455,11 +1467,11 @@
                 </div>
               </div>
               <div class="mgmt-form">
-                <div class="maintenance-card" style="background:#fffbeb;border-color:#fde68a;margin-bottom:14px;">
+                <div class="maintenance-card maintenance-card-gold" style="margin-bottom:14px;">
                   <label class="switch-row" for="cfg-plus-enabled">
                     <div>
                       <strong>Clube TrazAi Plus (Assinatura)</strong>
-                      <div style="font-size:12px;color:#666a73;">Entrega grátis até o limite de km de cada país sem descontar do ganho do entregador.</div>
+                      <div class="maintenance-sub">Entrega grátis até o limite de km de cada país sem descontar do ganho do entregador.</div>
                     </div>
                     <input id="cfg-plus-enabled" type="checkbox" class="toggle-check" checked />
                   </label>
@@ -1481,7 +1493,7 @@
                   <label class="switch-row" for="cfg-maintenance-mode">
                     <div>
                       <strong>Modo Manutenção Global</strong>
-                      <div style="font-size:12px;color:#666a73;">Quando ativo, exibe tela de aviso em todo o aplicativo em tempo real.</div>
+                      <div class="maintenance-sub">Quando ativo, exibe tela de aviso em todo o aplicativo em tempo real.</div>
                     </div>
                     <input id="cfg-maintenance-mode" type="checkbox" class="toggle-check" />
                   </label>
@@ -1959,7 +1971,7 @@
     <div class="kyc-lightbox-bar">
       <strong id="kyc-zoom-title">Documento</strong>
       <div style="display:flex;gap:8px;">
-        <button id="kyc-zoom-rotate" class="btn btn-outline btn-sm" type="button" style="background:#fff;">
+        <button id="kyc-zoom-rotate" class="btn btn-outline btn-sm" type="button">
           <span class="material-symbols-rounded btn-icon">rotate_right</span>
           Girar 90°
         </button>
@@ -2010,7 +2022,7 @@
     <div class="modal-header">
       <div>
         <h3 id="account-edit-title">Modificar Conta Cadastrada</h3>
-        <p id="account-edit-sub" style="margin:2px 0 0;font-size:12.5px;color:#666a73;"></p>
+        <p id="account-edit-sub" style="margin:2px 0 0;font-size:12.5px;color:var(--muted);"></p>
       </div>
       <button id="account-edit-close" type="button" class="icon-btn" aria-label="Fechar">
         <span class="material-symbols-rounded">close</span>

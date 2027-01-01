@@ -602,9 +602,24 @@ class _OrderFeedbackPageState extends State<OrderFeedbackPage> {
                                               ? FontWeight.w800
                                               : FontWeight.w600,
                                           fontSize: 12.5,
+                                          color: selected
+                                              ? (AppPalette.isDark(context)
+                                                  ? const Color(0xFF4ADE80)
+                                                  : const Color(0xFF15803D))
+                                              : AppPalette.inkOf(context),
                                         ),
                                       ),
                                       selected: selected,
+                                      backgroundColor:
+                                          AppPalette.subtleSurfaceOf(context),
+                                      side: BorderSide(
+                                        color: selected
+                                            ? (AppPalette.isDark(context)
+                                                ? const Color(0xFF22C55E)
+                                                    .withValues(alpha: 0.55)
+                                                : const Color(0xFF86EFAC))
+                                            : AppPalette.borderOf(context),
+                                      ),
                                       selectedColor: AppPalette.selectedChipOf(
                                         context,
                                         light: const Color(0xFFDCFCE7),
@@ -634,9 +649,21 @@ class _OrderFeedbackPageState extends State<OrderFeedbackPage> {
                                 controller: _commentController,
                                 maxLines: 3,
                                 maxLength: 300,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: AppPalette.inkOf(context),
+                                ),
                                 decoration: InputDecoration(
                                   hintText:
                                       'Conte mais detalhes sobre o pedido ou a entrega...',
+                                  hintStyle: TextStyle(
+                                    fontSize: 13,
+                                    color: AppPalette.mutedOf(context),
+                                  ),
+                                  counterStyle: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppPalette.mutedOf(context),
+                                  ),
                                   filled: true,
                                   fillColor: AppPalette.subtleSurfaceOf(
                                     context,

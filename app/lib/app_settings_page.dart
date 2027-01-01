@@ -131,7 +131,6 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
     required String label,
     required String value,
   }) {
-    final isDark = AppPalette.isDark(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
@@ -148,7 +147,7 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: isDark ? AppPalette.darkMuted : Colors.grey.shade600,
+                    color: AppPalette.mutedOf(context),
                   ),
                 ),
                 const SizedBox(height: 1),

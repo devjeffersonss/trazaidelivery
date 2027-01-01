@@ -44,6 +44,42 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 // ============================================================
+// Theme (Light / Dark Obsidian)
+// ============================================================
+function applyAdminTheme(mode) {
+  const isDark = mode === 'dark';
+  document.documentElement.toggleAttribute('data-theme', false);
+  if (isDark) document.documentElement.setAttribute('data-theme', 'dark');
+  const icon = document.getElementById('theme-toggle-icon');
+  if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+  const btn = document.getElementById('btn-theme-toggle');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(isDark));
+    btn.title = isDark ? 'Mudar para modo claro' : 'Mudar para modo escuro';
+  }
+}
+
+(function initAdminTheme() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem('trazai_admin_theme');
+  } catch (_) {}
+  const initial = saved
+    ? saved
+    : window.matchMedia?.('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light';
+  applyAdminTheme(initial);
+  document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    try {
+      localStorage.setItem('trazai_admin_theme', next);
+    } catch (_) {}
+    applyAdminTheme(next);
+  });
+})();
+
+// ============================================================
 // State
 // ============================================================
 const state = {

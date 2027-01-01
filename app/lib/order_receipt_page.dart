@@ -210,11 +210,12 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                     spacing: 12,
                     runSpacing: 8,
                     children: [
-                      const Text(
+                      Text(
                         'Bobina térmica',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
+                          color: AppPalette.inkOf(context),
                         ),
                       ),
                       SegmentedButton<ThermalPaperSize>(
@@ -328,8 +329,14 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                         key: const Key('send_receipt_chat_button'),
                         onPressed: _isBusy ? null : _sendReceiptToCustomerChat,
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFE8F5E9),
-                          foregroundColor: const Color(0xFF2E7D32),
+                          backgroundColor: AppPalette.selectedChipOf(
+                            context,
+                            light: const Color(0xFFE8F5E9),
+                            dark: const Color(0xFF143A26),
+                          ),
+                          foregroundColor: AppPalette.isDark(context)
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFF2E7D32),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -349,8 +356,8 @@ class _OrderReceiptPageState extends State<OrderReceiptPage> {
                       key: const Key('share_receipt_pdf_button'),
                       onPressed: _isBusy ? null : _sharePdf,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.grey.shade800,
-                        side: BorderSide(color: Colors.grey.shade300),
+                        foregroundColor: AppPalette.inkOf(context),
+                        side: BorderSide(color: AppPalette.borderOf(context)),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),

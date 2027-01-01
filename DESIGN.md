@@ -89,7 +89,9 @@ O agente `design` mantém os componentes de base nas três interfaces. O agente 
 | Botão e campo | Raio de 12 px | `--control-radius` |
 | Cartão | Raio de 18 px | `--radius` |
 
-Use #C81421 para ações com texto branco e #B9121E para texto de destaque em superfícies claras. Sobre Obsidian, use #FF6873. Mantenha #EA1D2C na marca e nos elementos gráficos. O Gestor e a landing page têm superfícies claras com áreas Obsidian.
+| Palco de produto | `ProductShowcaseStage` / `ProductFallbackStage` | `--surface` / `--lg-surface-well` |
+
+Use #C81421 para ações com texto branco e #B9121E para texto de destaque em superfícies claras. Sobre Obsidian, use #FF6873. Mantenha #EA1D2C na marca e nos elementos gráficos. O Painel Gestor (`admin-web/`) suporta alternância completa Light / Dark (`[data-theme="dark"]`, persistida em `trazai_admin_theme`), alinhada aos mesmos tokens Obsidian do App Flutter.
 
 ## 8. Checklist Pré-Entrega UI/UX
 1. Testar visualmente em **Light Mode** e **Dark Mode** (zero texto escuro sobre escuro ou caixa branca estourando no escuro).

@@ -147,6 +147,127 @@ class CatalogPhoto extends StatelessWidget {
   );
 }
 
+/// Palco fotográfico editorial para packshots (suaviza o contraste do fundo
+/// branco no Dark Mode com vinheta de estúdio) e itens sem foto.
+class ProductShowcaseStage {
+  ProductShowcaseStage._();
+
+  static BoxDecoration decoration(
+    BuildContext context, {
+    required bool hasImage,
+    required Color accentColor,
+    double borderRadius = 15,
+  }) {
+    final isDark = AppPalette.isDark(context);
+    if (hasImage) {
+      return BoxDecoration(
+        borderRadius: BorderRadius.circular(borderRadius),
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.12),
+          radius: 1.05,
+          colors: isDark
+              ? const [Color(0xFFFDFEFE), Color(0xFFE4E9F2)]
+              : const [Color(0xFFFFFFFF), Color(0xFFF3F5FA)],
+        ),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.16)
+              : AppPalette.borderOf(context),
+        ),
+      );
+    }
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(borderRadius),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: isDark
+            ? [
+                Color.alphaBlend(
+                  accentColor.withValues(alpha: 0.24),
+                  const Color(0xFF1A2030),
+                ),
+                Color.alphaBlend(
+                  accentColor.withValues(alpha: 0.08),
+                  const Color(0xFF111520),
+                ),
+              ]
+            : [
+                Color.alphaBlend(
+                  accentColor.withValues(alpha: 0.16),
+                  Colors.white,
+                ),
+                Color.alphaBlend(
+                  accentColor.withValues(alpha: 0.06),
+                  const Color(0xFFF3F5FB),
+                ),
+              ],
+      ),
+      border: Border.all(
+        color: accentColor.withValues(alpha: isDark ? 0.30 : 0.20),
+      ),
+    );
+  }
+}
+
+class ProductFallbackStage extends StatelessWidget {
+  const ProductFallbackStage({
+    super.key,
+    required this.icon,
+    required this.accentColor,
+    this.size = 56,
+  });
+
+  final IconData icon;
+  final Color accentColor;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppPalette.isDark(context);
+    final haloSize = size * 1.32;
+    return Center(
+      child: Container(
+        width: haloSize,
+        height: haloSize,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: accentColor.withValues(alpha: isDark ? 0.14 : 0.10),
+          border: Border.all(
+            color: accentColor.withValues(alpha: isDark ? 0.24 : 0.16),
+          ),
+        ),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: AppPalette.surfaceOf(context),
+            borderRadius: BorderRadius.circular(size * 0.30),
+            border: Border.all(
+              color: accentColor.withValues(alpha: isDark ? 0.28 : 0.18),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: accentColor.withValues(alpha: isDark ? 0.26 : 0.16),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Icon(
+            icon,
+            size: size * 0.50,
+            color: isDark
+                ? Color.lerp(accentColor, Colors.white, 0.22)
+                : accentColor,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class ProductPhoto extends StatelessWidget {
   const ProductPhoto({
     super.key,
@@ -160,21 +281,23 @@ class ProductPhoto extends StatelessWidget {
   final Widget fallback;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, bounds) => Container(
-      height: (bounds.maxWidth * .75).clamp(180.0, 280.0),
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: imageUrl?.trim().isNotEmpty == true
-            ? Colors.white
-            : accentColor.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppPalette.borderOf(context)),
+  Widget build(BuildContext context) {
+    final hasImage = imageUrl?.trim().isNotEmpty == true;
+    return LayoutBuilder(
+      builder: (context, bounds) => Container(
+        height: (bounds.maxWidth * .75).clamp(180.0, 280.0),
+        width: double.infinity,
+        clipBehavior: Clip.antiAlias,
+        decoration: ProductShowcaseStage.decoration(
+          context,
+          hasImage: hasImage,
+          accentColor: accentColor,
+          borderRadius: 16,
+        ),
+        child: CatalogPhoto(imageUrl: imageUrl, fallback: fallback),
       ),
-      child: CatalogPhoto(imageUrl: imageUrl, fallback: fallback),
-    ),
-  );
+    );
+  }
 }
 
 class AppAvatar extends StatelessWidget {
