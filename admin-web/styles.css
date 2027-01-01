@@ -3028,6 +3028,110 @@ p, .modal-desc, .auth-hint, .fb-comment-quote, .reason-box, .empty-state {
   }
 }
 
+/* Registered Accounts (Master Management) */
+.accounts-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.account-summary-pill {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.account-summary-pill span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+}
+
+.account-summary-pill strong {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.account-summary-pill.pill-warn {
+  border-color: #fed7aa;
+  background: #fff7ed;
+}
+
+.account-summary-pill.pill-warn strong {
+  color: #c2410c;
+}
+
+.account-summary-pill.pill-master {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.account-summary-pill.pill-master strong {
+  font-size: 13.5px;
+  color: #166534;
+}
+
+.role-badge-cliente {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.role-badge-motoboy {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.role-badge-restaurante {
+  background: #fce7f3;
+  color: #9d174d;
+}
+
+.master-lock-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+}
+
+.btn-danger {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+}
+
+.btn-danger:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+#account-edit-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.btn-link-reveal {
+  background: none;
+  border: none;
+  padding: 0 4px;
+  color: var(--red);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.btn-link-reveal:hover {
+  opacity: 0.8;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

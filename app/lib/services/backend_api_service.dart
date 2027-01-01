@@ -73,6 +73,10 @@ abstract class BackendApiService {
     required String orderId,
     required String deliveryCode,
   });
+
+  Future<Map<String, dynamic>?> exportMyData();
+
+  Future<Map<String, dynamic>?> deleteMyAccount();
 }
 
 /// Cliente HTTP autenticado (via Firebase Auth ID Token) para as Cloud Functions v2
@@ -190,4 +194,12 @@ class FirebaseBackendApiService implements BackendApiService {
     });
     return result?['ok'] == true;
   }
+
+  @override
+  Future<Map<String, dynamic>?> exportMyData() =>
+      _callFunction('exportMyData', const {});
+
+  @override
+  Future<Map<String, dynamic>?> deleteMyAccount() =>
+      _callFunction('deleteMyAccount', const {});
 }

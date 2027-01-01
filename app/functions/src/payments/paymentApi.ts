@@ -3,6 +3,11 @@ import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 
 import {
+  DELIVERY_CODE_LOCKOUT_MS,
+  MAX_DELIVERY_CODE_ATTEMPTS,
+  evaluateDeliveryCodeAttempt,
+} from '../security';
+import {
   REGION,
   calculateAuthoritativePricing,
   formatMoney,
@@ -31,7 +36,11 @@ interface CreateChargeRequest {
  * Salva metadados na coleção server-only `payment_intents/{chargeId}`.
  */
 export const createPaymentCharge = onCall(
-  { region: REGION, cors: true },
+  {
+    region: REGION,
+    cors: true,
+    ...(process.env.ENFORCE_APP_CHECK === 'true' ? { enforceAppCheck: true } : {}),
+  },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
@@ -384,7 +393,11 @@ export const paymentWebhook = onRequest(
  * conclua a corrida mediante código exato.
  */
 export const confirmDeliveryCodeServer = onCall(
-  { region: REGION, cors: true },
+  {
+    region: REGION,
+    cors: true,
+    ...(process.env.ENFORCE_APP_CHECK === 'true' ? { enforceAppCheck: true } : {}),
+  },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
@@ -421,16 +434,47 @@ export const confirmDeliveryCodeServer = onCall(
           'Este pedido não está mais em rota de entrega.',
         );
       }
-      if (String(data.deliveryCode || '').trim() !== enteredCode) {
+      const nowMs = Date.now();
+      const lockedUntilMs = data.deliveryCodeLockedUntil?.toMillis?.() ?? null;
+      const failedAttempts = Number(data.deliveryCodeFailedAttempts ?? 0);
+      const attempt = evaluateDeliveryCodeAttempt({
+        failedAttempts,
+        lockedUntilMs,
+        nowMs,
+      });
+
+      if (attempt.locked) {
         throw new HttpsError(
-          'invalid-argument',
-          'Código incorreto. Peça ao cliente os 4 dígitos exibidos no app.',
+          'resource-exhausted',
+          `Muitas tentativas incorretas. Aguarde ${attempt.retryAfterSeconds}s antes de tentar novamente.`,
+        );
+      }
+
+      if (String(data.deliveryCode || '').trim() !== enteredCode) {
+        const failPatch: Record<string, unknown> = {
+          deliveryCodeFailedAttempts: attempt.nextFailedAttempts,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        if (attempt.shouldLockNow) {
+          failPatch.deliveryCodeLockedUntil = admin.firestore.Timestamp.fromMillis(
+            nowMs + DELIVERY_CODE_LOCKOUT_MS,
+          );
+        }
+        tx.update(orderRef, failPatch);
+        const remaining = Math.max(0, MAX_DELIVERY_CODE_ATTEMPTS - attempt.nextFailedAttempts);
+        throw new HttpsError(
+          attempt.shouldLockNow ? 'resource-exhausted' : 'invalid-argument',
+          attempt.shouldLockNow
+            ? 'Código bloqueado por 5 minutos após 5 tentativas incorretas.'
+            : `Código incorreto. Restam ${remaining} tentativa(s).`,
         );
       }
 
       tx.update(orderRef, {
         status: 'entregue',
         deliveryCodeConfirmed: true,
+        deliveryCodeFailedAttempts: 0,
+        deliveryCodeLockedUntil: null,
         paymentStatus:
           data.paymentStatus === 'pendente_entrega' ? 'pago' : data.paymentStatus,
         deliveredAt: admin.firestore.FieldValue.serverTimestamp(),

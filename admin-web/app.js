@@ -391,7 +391,7 @@ async function writeAuditLog({ action, targetType, targetId, targetName, reason 
       targetName: String(targetName || 'Sem nome').slice(0, 150),
       reason: String(reason || '').slice(0, 300),
       adminUid: state.user.uid,
-      adminEmail: state.user.email || 'admin@saborja.com',
+      adminEmail: state.user.email || state.user.uid,
       createdAt: serverTimestamp(),
     });
   } catch (err) {
@@ -923,6 +923,7 @@ onAuthStateChanged(auth, (user) => {
 const sectionMeta = {
   dashboard: ['Dashboard', 'Painel executivo em tempo real da operação TrazAi'],
   approvals: ['Fila de Aprovação', 'Aprove, recuse ou suspenda cadastros de estabelecimentos e motoboys'],
+  accounts: ['Contas Cadastradas', 'Gestão Master de usuários comuns, motoboys e estabelecimentos (modificar, suspender e excluir)'],
   restaurants: ['Estabelecimentos', 'Ative, suspenda, inspecione catálogos ou apague lojas'],
   motoboys: ['Motoboys', 'Controle de entregadores, veículos, placas e desempenho'],
   customers: ['Clientes & Antifraude', 'Histórico de pedidos, score de cancelamentos e bloqueio preventivo'],

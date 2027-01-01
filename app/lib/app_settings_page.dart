@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -256,6 +258,152 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _exportMyData() async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Preparando exportação segura dos seus dados...'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    try {
+      final data = await AppServices.backend.exportMyData();
+      if (!mounted) return;
+      if (data == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível exportar seus dados agora.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      final pretty = const JsonEncoder.withIndent('  ').convert(data);
+      await Clipboard.setData(ClipboardData(text: pretty));
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Seus dados (LGPD / RGPD)'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'O arquivo JSON completo foi copiado para sua área de transferência.',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 10),
+                  SelectableText(
+                    pretty.length > 2000
+                        ? '${pretty.substring(0, 2000)}\n... (copiado completo)'
+                        : pretty,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Fechar'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Erro ao exportar dados. Tente novamente.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmDeleteMyAccount() async {
+    final confirmCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Excluir conta permanentemente?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Esta ação é irreversível. Seu perfil, documentos e acesso serão removidos e seus pedidos antigos serão anonimizados conforme a LGPD / RGPD.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: confirmCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Digite EXCLUIR para confirmar',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () {
+              if (confirmCtrl.text.trim().toUpperCase() == 'EXCLUIR') {
+                Navigator.pop(ctx, true);
+              }
+            },
+            child: const Text('Excluir conta'),
+          ),
+        ],
+      ),
+    );
+    confirmCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final res = await AppServices.backend.deleteMyAccount();
+      if (!mounted) return;
+      if (res?['ok'] == true) {
+        await AppServices.auth.signOut();
+        if (!mounted) return;
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível excluir a conta (verifique se há pedido em andamento).',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Erro ao excluir a conta. Tente novamente.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -765,6 +913,45 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                                 ),
                               );
                             },
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            key: const Key('settings_export_data_tile'),
+                            leading: const Icon(
+                              Icons.download_rounded,
+                              color: Color(0xFF0F766E),
+                            ),
+                            title: const Text('Exportar meus dados (LGPD / RGPD)'),
+                            subtitle: const Text(
+                              'Baixe uma cópia em JSON do seu perfil e histórico.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: _exportMyData,
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            key: const Key('settings_delete_account_tile'),
+                            leading: const Icon(
+                              Icons.delete_forever_rounded,
+                              color: Color(0xFFDC2626),
+                            ),
+                            title: const Text(
+                              'Excluir minha conta permanentemente',
+                              style: TextStyle(
+                                color: Color(0xFFDC2626),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: const Text(
+                              'Remove seu acesso e anonimiza seus dados pessoais.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            trailing: const Icon(
+                              Icons.chevron_right_rounded,
+                              color: Color(0xFFDC2626),
+                            ),
+                            onTap: _confirmDeleteMyAccount,
                           ),
                         ],
                       ),

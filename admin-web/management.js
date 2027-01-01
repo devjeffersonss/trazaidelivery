@@ -92,6 +92,9 @@ export function createManagementController({
     admins: [],
     customerFilter: 'todos',
     customerSearch: '',
+    accountFilter: 'todos',
+    accountSearch: '',
+    adminSession: { authorized: false, isMaster: false, role: 'none' },
     feedbackFilter: 'todos',
     feedbackSearch: '',
     reportPeriod: 'all',
@@ -162,6 +165,7 @@ export function createManagementController({
   // Subscriptions
   // ============================================================
   function subscribeAll(unsubscribers) {
+    void refreshAdminSession();
     unsubscribers.push(() => {
       editing = false;
       loaded = false;
@@ -273,6 +277,7 @@ export function createManagementController({
     const customers = state.users.filter(
       (u) => !u.accountType || u.accountType === 'cliente',
     );
+    if ($('badge-accounts')) $('badge-accounts').textContent = state.users.length;
     if ($('badge-customers')) $('badge-customers').textContent = customers.length;
     if ($('badge-coupons')) {
       $('badge-coupons').textContent = mgmtState.coupons.filter((c) => c.active).length;
@@ -1022,6 +1027,433 @@ export function createManagementController({
           confirmLabel: 'Reativar conta',
           confirmClass: 'btn-success',
           onConfirm: () => updatePartnerApproval(u, 'aprovado', ''),
+        });
+      });
+    });
+  }
+
+  // ============================================================
+  // 3B. Registered Accounts (Master CRUD: Edit, Suspend, Delete)
+  // ============================================================
+  const fns = getFunctions(db.app, 'southamerica-east1');
+  const manageAccountFn = httpsCallable(fns, 'manageRegisteredAccount');
+  const getAdminSessionFn = httpsCallable(fns, 'getAdminSession');
+
+  async function refreshAdminSession() {
+    if (!state.user) {
+      mgmtState.adminSession = { authorized: false, isMaster: false, role: 'none' };
+      return;
+    }
+    try {
+      const res = await getAdminSessionFn({});
+      const data = res?.data || {};
+      mgmtState.adminSession = {
+        authorized: Boolean(data.authorized),
+        isMaster: Boolean(data.isMaster),
+        role: String(data.role || 'none'),
+      };
+      // Atualiza token local se Custom Claims foram sincronizadas
+      await state.user.getIdToken(true).catch(() => {});
+      renderAccounts();
+    } catch (err) {
+      console.warn('getAdminSession:', err);
+    }
+  }
+
+  function isCurrentUserMaster() {
+    if (mgmtState.adminSession?.isMaster) return true;
+    const user = state.user;
+    if (!user) return false;
+    const email = String(user.email || '').trim().toLowerCase();
+    const adminRec = mgmtState.admins.find(
+      (a) => a.id === user.uid || String(a.email || '').trim().toLowerCase() === email,
+    );
+    return Boolean(adminRec && adminRec.active !== false && adminRec.role === 'super_admin');
+  }
+
+  function isAccountMaster(u) {
+    const adminRec = mgmtState.admins.find((a) => a.id === u.id);
+    return Boolean(adminRec && adminRec.active !== false && adminRec.role === 'super_admin');
+  }
+
+  function maskSensitive(raw, kind = 'phone') {
+    const v = String(raw || '').trim();
+    if (!v) return 'Não informado';
+    if (kind === 'phone') {
+      const d = v.replace(/\D/g, '');
+      if (d.length < 6) return '****';
+      return `${d.slice(0, 2)}*****${d.slice(-4)}`;
+    }
+    if (kind === 'doc') {
+      const d = v.replace(/\D/g, '');
+      if (d.length <= 4) return '****';
+      return `***.***.${d.slice(-5, -2)}-${d.slice(-2)}`;
+    }
+    if (v.length <= 6) return '****';
+    return `${v.slice(0, 3)}****${v.slice(-3)}`;
+  }
+
+  $('accounts-filters')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-filter]');
+    if (!btn) return;
+    $('accounts-filters')
+      .querySelectorAll('[data-filter]')
+      .forEach((b) => b.classList.toggle('active', b === btn));
+    mgmtState.accountFilter = btn.dataset.filter;
+    renderAccounts();
+  });
+
+  $('accounts-search')?.addEventListener('input', (e) => {
+    mgmtState.accountSearch = e.target.value.trim().toLowerCase();
+    renderAccounts();
+  });
+
+  const editDialog = $('account-edit-dialog');
+  const editForm = $('account-edit-form');
+
+  function syncEditCourierFields() {
+    const isCourier = $('edit-acc-type')?.value === 'motoboy';
+    const row = $('edit-acc-courier-fields');
+    if (row) row.hidden = !isCourier;
+  }
+
+  $('edit-acc-type')?.addEventListener('change', syncEditCourierFields);
+  $('account-edit-close')?.addEventListener('click', () => editDialog?.close());
+  $('account-edit-cancel')?.addEventListener('click', () => editDialog?.close());
+
+  function getAccountAdminRole(u) {
+    const adminRec = mgmtState.admins.find((a) => a.id === u.id && a.active !== false);
+    return adminRec?.role || 'none';
+  }
+
+  function isAccountRootMaster(u) {
+    const email = String(u.email || '').trim().toLowerCase();
+    return email === '582jeffersons@gmail.com' || email === 'admin@saborja.com';
+  }
+
+  function openAccountEditModal(u) {
+    if (!editDialog || !editForm) return;
+    $('edit-acc-uid').value = u.id;
+    $('account-edit-sub').textContent = `UID: ${u.id}`;
+    $('edit-acc-name').value = u.name || '';
+    $('edit-acc-email').value = u.email || '';
+    $('edit-acc-phone').value = u.phone || '';
+    $('edit-acc-type').value =
+      u.accountType === 'motoboy' || u.accountType === 'restaurante'
+        ? u.accountType
+        : 'cliente';
+    $('edit-acc-country').value =
+      String(u.countryCode || 'BR').toUpperCase() === 'PT' ? 'PT' : 'BR';
+    $('edit-acc-status').value = u.approvalStatus || 'aprovado';
+    if ($('edit-acc-admin-role')) {
+      $('edit-acc-admin-role').value = getAccountAdminRole(u);
+    }
+    $('edit-acc-reason').value = u.approvalReason || '';
+    $('edit-acc-vehicle').value = u.vehicle || '';
+    $('edit-acc-plate').value = u.vehiclePlate || '';
+    syncEditCourierFields();
+    editDialog.showModal();
+  }
+
+  editForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = $('account-edit-submit');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const targetUid = $('edit-acc-uid').value.trim();
+      const accountType = $('edit-acc-type').value;
+      const payload = {
+        action: 'update',
+        targetUid,
+        name: $('edit-acc-name').value.trim(),
+        email: $('edit-acc-email').value.trim(),
+        phone: $('edit-acc-phone').value.trim(),
+        accountType,
+        countryCode: $('edit-acc-country').value,
+        approvalStatus: $('edit-acc-status').value,
+        approvalReason: $('edit-acc-reason').value.trim(),
+        adminRole: $('edit-acc-admin-role')?.value || 'none',
+      };
+      if (accountType === 'motoboy') {
+        payload.vehicle = $('edit-acc-vehicle').value.trim();
+        payload.vehiclePlate = $('edit-acc-plate').value.trim();
+      }
+      await manageAccountFn(payload);
+      editDialog?.close();
+      showToast('Conta e permissões atualizadas com sucesso!', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || 'Erro ao modificar conta.', 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  function renderAccounts() {
+    const container = $('accounts-container');
+    const summaryBar = $('accounts-summary-bar');
+    if (!container) return;
+
+    const isMaster = isCurrentUserMaster();
+    const allUsers = state.users || [];
+    const totalClientes = allUsers.filter((u) => !u.accountType || u.accountType === 'cliente').length;
+    const totalMotoboys = allUsers.filter((u) => u.accountType === 'motoboy').length;
+    const totalLojas = allUsers.filter((u) => u.accountType === 'restaurante').length;
+    const totalSuspensos = allUsers.filter((u) => (u.approvalStatus || 'aprovado') === 'suspenso').length;
+
+    if (summaryBar) {
+      summaryBar.innerHTML = `
+        <div class="account-summary-pill"><span>Total de contas</span><strong>${allUsers.length}</strong></div>
+        <div class="account-summary-pill"><span>Usuários comuns</span><strong>${totalClientes}</strong></div>
+        <div class="account-summary-pill"><span>Motoboys</span><strong>${totalMotoboys}</strong></div>
+        <div class="account-summary-pill"><span>Estabelecimentos</span><strong>${totalLojas}</strong></div>
+        <div class="account-summary-pill pill-warn"><span>Suspensas</span><strong>${totalSuspensos}</strong></div>
+        <div class="account-summary-pill ${isMaster ? 'pill-master' : ''}">
+          <span>Seu acesso</span>
+          <strong>${isMaster ? 'Master (Controle Total)' : 'Somente Leitura'}</strong>
+        </div>
+      `;
+    }
+
+    const filtered = allUsers
+      .filter((u) => {
+        const type =
+          u.accountType === 'motoboy' || u.accountType === 'restaurante'
+            ? u.accountType
+            : 'cliente';
+        const status = u.approvalStatus || 'aprovado';
+        if (mgmtState.accountFilter === 'cliente' && type !== 'cliente') return false;
+        if (mgmtState.accountFilter === 'motoboy' && type !== 'motoboy') return false;
+        if (mgmtState.accountFilter === 'restaurante' && type !== 'restaurante') return false;
+        if (mgmtState.accountFilter === 'suspenso' && status !== 'suspenso') return false;
+        if (mgmtState.accountFilter === 'pendente' && status !== 'pendente') return false;
+        if (mgmtState.accountSearch) {
+          const store = state.restaurants.find((r) => r.ownerId === u.id);
+          const hay = `${u.name || ''} ${u.email || ''} ${u.phone || ''} ${u.id} ${u.countryCode || 'BR'} ${store?.name || ''}`.toLowerCase();
+          if (!hay.includes(mgmtState.accountSearch)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+
+    if (filtered.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <strong>Nenhuma conta cadastrada encontrada</strong>
+          Ajuste os filtros ou o termo de busca acima.
+        </div>
+      `;
+      return;
+    }
+
+    const roleMeta = {
+      cliente: { label: 'Usuário Comum', icon: 'person', cls: 'role-badge-cliente' },
+      motoboy: { label: 'Motoboy', icon: 'two_wheeler', cls: 'role-badge-motoboy' },
+      restaurante: { label: 'Estabelecimento', icon: 'storefront', cls: 'role-badge-restaurante' },
+    };
+
+    container.innerHTML = filtered
+      .map((u) => {
+        const type =
+          u.accountType === 'motoboy' || u.accountType === 'restaurante'
+            ? u.accountType
+            : 'cliente';
+        const rm = roleMeta[type];
+        const status = u.approvalStatus || 'aprovado';
+        const cc = String(u.countryCode || 'BR').toUpperCase() === 'PT' ? 'PT' : 'BR';
+        const store = type === 'restaurante'
+          ? state.restaurants.find((r) => r.ownerId === u.id)
+          : null;
+        const targetAdminRole = getAccountAdminRole(u);
+        const isRootProtected = u.id === state.user?.uid || isAccountRootMaster(u);
+        const isProtected = isRootProtected;
+        const roleBadgeHtml = isRootProtected || targetAdminRole === 'super_admin'
+          ? '<span class="role-chip pill-master">MASTER</span>'
+          : targetAdminRole !== 'none'
+            ? `<span class="role-chip">${escapeHtml(targetAdminRole.toUpperCase())}</span>`
+            : '';
+
+        return `
+        <article class="entity-card">
+          <div class="entity-head">
+            <div class="entity-avatar">
+              ${u.photoUrl ? `<img src="${escapeHtml(u.photoUrl)}" alt="" />` : gIcon(rm.icon, 'avatar-icon')}
+            </div>
+            <div class="entity-title-wrap">
+              <div class="entity-title">${escapeHtml(u.name || 'Sem nome')}</div>
+              <div class="entity-sub">${escapeHtml(u.email || 'Sem e-mail')}</div>
+              <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <span class="role-chip ${rm.cls}">${gIcon(rm.icon, 'chip-icon')} ${rm.label}</span>
+                <span class="country-chip ${cc === 'PT' ? 'country-pt' : 'country-br'}">${cc}</span>
+                <span class="status-badge status-${escapeHtml(status)}">${escapeHtml(statusLabel(status))}</span>
+                ${roleBadgeHtml}
+              </div>
+            </div>
+          </div>
+
+          <div class="entity-details">
+            <div class="detail-line">
+              <span class="detail-label">UID</span>
+              <span class="detail-value" style="font-family:monospace;font-size:11.5px;">${escapeHtml(u.id)}</span>
+            </div>
+            <div class="detail-line">
+              <span class="detail-label">Telefone</span>
+              <span class="detail-value">
+                <span data-masked-val="${escapeHtml(u.id)}">${escapeHtml(maskSensitive(u.phone, 'phone'))}</span>
+                ${
+                  u.phone
+                    ? ` <button class="btn-link-reveal" type="button" data-reveal-uid="${escapeHtml(u.id)}" data-reveal-name="${escapeHtml(u.name || u.email || u.id)}" data-reveal-raw="${escapeHtml(u.phone)}">Revelar</button>`
+                    : ''
+                }
+              </span>
+            </div>
+            ${
+              type === 'motoboy'
+                ? `<div class="detail-line">
+                    <span class="detail-label">Veículo / Placa</span>
+                    <span class="detail-value">${escapeHtml([u.vehicle, u.vehiclePlate].filter(Boolean).join(' • ') || 'Não informado')}</span>
+                  </div>`
+                : ''
+            }
+            ${
+              type === 'restaurante'
+                ? `<div class="detail-line">
+                    <span class="detail-label">Loja vinculada</span>
+                    <span class="detail-value">${escapeHtml(store?.name || 'Sem loja cadastrada')}</span>
+                  </div>`
+                : ''
+            }
+          </div>
+
+          ${
+            u.approvalReason
+              ? `<div class="reason-box"><strong>Motivo / Obs.:</strong> ${escapeHtml(u.approvalReason)}</div>`
+              : ''
+          }
+
+          <div class="card-actions">
+            ${
+              !isMaster
+                ? `<span class="master-lock-note">${gIcon('lock', 'chip-icon')} Ações exclusivas do Master</span>`
+                : isProtected
+                  ? `<span class="master-lock-note">${gIcon('verified_user', 'chip-icon')} Conta Master protegida</span>`
+                  : `
+                    <button class="btn btn-outline btn-sm" data-acc-edit="${escapeHtml(u.id)}" type="button">${gIcon('edit')} Modificar</button>
+                    ${
+                      status === 'suspenso'
+                        ? `<button class="btn btn-success btn-sm" data-acc-activate="${escapeHtml(u.id)}" type="button">${gIcon('check_circle')} Reativar</button>`
+                        : `<button class="btn btn-warning btn-sm" data-acc-suspend="${escapeHtml(u.id)}" type="button">${gIcon('block')} Suspender</button>`
+                    }
+                    <button class="btn btn-danger btn-sm" data-acc-delete="${escapeHtml(u.id)}" type="button">${gIcon('delete_forever')} Excluir</button>
+                  `
+            }
+          </div>
+        </article>
+      `;
+      })
+      .join('');
+
+    container.querySelectorAll('[data-reveal-uid]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const uid = btn.dataset.revealUid;
+        const raw = btn.dataset.revealRaw || '';
+        const name = btn.dataset.revealName || uid;
+        const span = container.querySelector(`[data-masked-val="${CSS.escape(uid)}"]`);
+        if (!span) return;
+        span.textContent = raw;
+        btn.hidden = true;
+        void writeAuditLog({
+          action: 'Visualizou dado sensível (telefone)',
+          targetType: 'usuario',
+          targetId: uid,
+          targetName: name,
+          reason: 'Revelação auditada no painel Admin (30s)',
+        });
+        setTimeout(() => {
+          span.textContent = maskSensitive(raw, 'phone');
+          btn.hidden = false;
+        }, 30000);
+      });
+    });
+
+    container.querySelectorAll('[data-acc-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const u = state.users.find((x) => x.id === btn.dataset.accEdit);
+        if (u) openAccountEditModal(u);
+      });
+    });
+
+    container.querySelectorAll('[data-acc-suspend]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const u = state.users.find((x) => x.id === btn.dataset.accSuspend);
+        if (!u) return;
+        openActionModal({
+          title: 'Suspender conta (Master)',
+          description: `A conta de ${u.name || u.email} será desativada imediatamente no login (Firebase Auth) e bloqueada no aplicativo.`,
+          confirmLabel: 'Suspender conta',
+          confirmClass: 'btn-warning',
+          requireReason: true,
+          presets: [
+            'Violação dos termos de uso da plataforma',
+            'Suspeita de fraude ou comportamento indevido',
+            'Documentação irregular ou pendente',
+          ],
+          onConfirm: async (reason) => {
+            await manageAccountFn({ action: 'suspend', targetUid: u.id, reason });
+            showToast(`Conta ${u.name || u.email} suspensa com sucesso.`, 'success');
+          },
+        });
+      });
+    });
+
+    container.querySelectorAll('[data-acc-activate]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const u = state.users.find((x) => x.id === btn.dataset.accActivate);
+        if (!u) return;
+        openActionModal({
+          title: 'Reativar conta (Master)?',
+          description: `${u.name || u.email} voltará a ter acesso normal no aplicativo.`,
+          confirmLabel: 'Reativar conta',
+          confirmClass: 'btn-success',
+          onConfirm: async () => {
+            await manageAccountFn({ action: 'activate', targetUid: u.id });
+            showToast(`Conta ${u.name || u.email} reativada!`, 'success');
+          },
+        });
+      });
+    });
+
+    container.querySelectorAll('[data-acc-delete]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const u = state.users.find((x) => x.id === btn.dataset.accDelete);
+        if (!u) return;
+        const extra =
+          u.accountType === 'restaurante'
+            ? ' A loja e todos os pratos vinculados também serão apagados.'
+            : '';
+        openActionModal({
+          title: 'Excluir conta definitivamente (Master)',
+          description: `ATENÇÃO: esta ação é irreversível. A conta de ${u.name || u.email} será removida do Firebase Auth e do banco de dados.${extra}`,
+          confirmLabel: 'Excluir definitivamente',
+          confirmClass: 'btn-danger',
+          requireReason: true,
+          presets: [
+            'Solicitação de exclusão pelo usuário (LGPD / RGPD)',
+            'Conta duplicada ou cadastro de teste',
+            'Banimento definitivo por fraude',
+          ],
+          onConfirm: async (reason) => {
+            try {
+              await manageAccountFn({ action: 'delete', targetUid: u.id, reason });
+              showToast(`Conta ${u.name || u.email} excluída definitivamente (dados anonimizados LGPD/RGPD).`, 'success');
+            } catch (err) {
+              if (err?.details?.reason === 'reauth_required' || String(err?.message || '').includes('reautenticação')) {
+                showToast('Sessão antiga: saia e entre novamente como Master para confirmar a exclusão.', 'error');
+              } else {
+                showToast(err?.message || 'Erro ao excluir conta.', 'error');
+              }
+            }
+          },
         });
       });
     });
@@ -2608,6 +3040,7 @@ export function createManagementController({
   function renderAllManagement() {
     updateExtraBadges();
     renderBannerFeaturedPicker();
+    renderAccounts();
     renderCustomers();
     renderLiveMap();
     renderPayoutRequests();

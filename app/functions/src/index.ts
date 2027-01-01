@@ -43,3 +43,10 @@ export { requestPayout, processPayoutRequest } from './payments/payouts';
 
 export { storeMenu } from './storeMenu';
 export { acceptDelivery } from './courierDispatch';
+export { manageRegisteredAccount } from './adminAccounts';
+export {
+  getAdminSession,
+  exportMyData,
+  deleteMyAccount,
+  getSignedDocumentUrl,
+} from './security';

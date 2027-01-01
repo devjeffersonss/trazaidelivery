@@ -163,6 +163,11 @@
           <span>Fila de Aprovação</span>
           <span id="badge-pending" class="nav-badge hidden">0</span>
         </button>
+        <button class="nav-item" data-section="accounts">
+          <span class="material-symbols-rounded nav-icon">manage_accounts</span>
+          <span>Contas Cadastradas</span>
+          <span id="badge-accounts" class="nav-count">0</span>
+        </button>
         <button class="nav-item" data-section="restaurants">
           <span class="material-symbols-rounded nav-icon">storefront</span>
           <span>Estabelecimentos</span>
@@ -683,6 +688,28 @@
             </div>
             <div id="logs-container" class="list-stack"></div>
           </div>
+        </section>
+
+        <!-- SECTION: REGISTERED ACCOUNTS (MASTER MANAGEMENT) -->
+        <section id="section-accounts" class="page-section">
+          <div id="accounts-summary-bar" class="accounts-summary-grid"></div>
+          <div class="toolbar">
+            <div class="filter-pills" id="accounts-filters">
+              <button class="pill active" data-filter="todos" type="button">Todas</button>
+              <button class="pill" data-filter="cliente" type="button">Usuários Comuns</button>
+              <button class="pill" data-filter="motoboy" type="button">Motoboys</button>
+              <button class="pill" data-filter="restaurante" type="button">Estabelecimentos</button>
+              <button class="pill" data-filter="suspenso" type="button">Suspensas</button>
+              <button class="pill" data-filter="pendente" type="button">Pendentes</button>
+            </div>
+            <input
+              id="accounts-search"
+              class="search-input"
+              type="search"
+              placeholder="Buscar por nome, e-mail, telefone ou UID..."
+            />
+          </div>
+          <div id="accounts-container" class="cards-grid"></div>
         </section>
 
         <!-- SECTION: CUSTOMERS & ANTIFRAUD -->
@@ -1976,6 +2003,95 @@
       </form>
       <div role="status" id="review-status"></div>
     </div>
+  </dialog>
+
+  <!-- MASTER MODAL: EDIT REGISTERED ACCOUNT -->
+  <dialog id="account-edit-dialog" class="modal-card" aria-labelledby="account-edit-title">
+    <div class="modal-header">
+      <div>
+        <h3 id="account-edit-title">Modificar Conta Cadastrada</h3>
+        <p id="account-edit-sub" style="margin:2px 0 0;font-size:12.5px;color:#666a73;"></p>
+      </div>
+      <button id="account-edit-close" type="button" class="icon-btn" aria-label="Fechar">
+        <span class="material-symbols-rounded">close</span>
+      </button>
+    </div>
+    <form id="account-edit-form" class="mgmt-form">
+      <input id="edit-acc-uid" type="hidden" />
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="edit-acc-name">Nome completo</label>
+          <input id="edit-acc-name" type="text" required minlength="2" maxlength="120" />
+        </div>
+        <div class="form-group">
+          <label for="edit-acc-email">E-mail de acesso</label>
+          <input id="edit-acc-email" type="email" required maxlength="254" />
+        </div>
+      </div>
+      <div class="form-row-3">
+        <div class="form-group">
+          <label for="edit-acc-phone">Telefone</label>
+          <input id="edit-acc-phone" type="text" maxlength="32" placeholder="(11) 99999-9999" />
+        </div>
+        <div class="form-group">
+          <label for="edit-acc-type">Tipo de conta</label>
+          <select id="edit-acc-type" required>
+            <option value="cliente">Usuário Comum (Cliente)</option>
+            <option value="motoboy">Motoboy / Entregador</option>
+            <option value="restaurante">Estabelecimento / Loja</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="edit-acc-country">País</label>
+          <select id="edit-acc-country" required>
+            <option value="BR">Brasil (BR)</option>
+            <option value="PT">Portugal (PT)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="edit-acc-status">Status da conta</label>
+          <select id="edit-acc-status" required>
+            <option value="aprovado">Aprovado (Ativo)</option>
+            <option value="pendente">Pendente</option>
+            <option value="suspenso">Suspenso (Bloqueado)</option>
+            <option value="rejeitado">Rejeitado</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="edit-acc-admin-role">Permissão no Painel Admin</label>
+          <select id="edit-acc-admin-role">
+            <option value="none">Usuário comum (sem acesso Admin)</option>
+            <option value="suporte">Suporte / SAC</option>
+            <option value="moderacao">Moderação</option>
+            <option value="financeiro">Financeiro</option>
+            <option value="super_admin">Administrador Master (Acesso Total)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="edit-acc-reason">Motivo / Observação (opcional)</label>
+        <input id="edit-acc-reason" type="text" maxlength="300" placeholder="Motivo de suspensão ou observação interna" />
+      </div>
+      <div class="form-row-2" id="edit-acc-courier-fields">
+        <div class="form-group">
+          <label for="edit-acc-vehicle">Veículo (Motoboy)</label>
+          <input id="edit-acc-vehicle" type="text" maxlength="80" placeholder="Ex.: Honda CG 160" />
+        </div>
+        <div class="form-group">
+          <label for="edit-acc-plate">Placa / Matrícula</label>
+          <input id="edit-acc-plate" type="text" maxlength="20" style="text-transform:uppercase;" placeholder="ABC1D23" />
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+        <button id="account-edit-cancel" type="button" class="btn btn-outline">Cancelar</button>
+        <button id="account-edit-submit" type="submit" class="btn btn-primary">
+          <span class="material-symbols-rounded btn-icon">save</span>
+          Salvar alterações
+        </button>
+      </div>
+    </form>
   </dialog>
 
   <!-- TOAST -->

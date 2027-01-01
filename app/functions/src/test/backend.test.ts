@@ -27,6 +27,12 @@ import {
   buildOrderStatusNotification,
   resolveOrderChatRecipient,
 } from '../triggers/orderNotifications';
+import { isMasterEmail, normalizeAccountUpdate } from '../adminAccounts';
+import {
+  ALLOWED_CORS_ORIGINS,
+  evaluateDeliveryCodeAttempt,
+  maskSensitiveValue,
+} from '../security';
 import { resolvePushLocale } from '../utils/fcm';
 import {
   buildSandboxMultibancoReference,
@@ -585,5 +591,71 @@ describe('Tarifas Independentes Brasil (BR) vs Portugal (PT) & Repasse ao Motobo
     assert.equal(ptPricing.courierNetPayout, 8.0);
     assert.equal(ptPricing.restaurantPlatformFee, 8.0);
     assert.equal(ptPricing.customerPlatformFee, 5.8); // 5% de 106 + 0.50 = 5.80
+  });
+});
+
+describe('Gestão Master de Contas Cadastradas (Clientes, Motoboys e Estabelecimentos)', () => {
+  it('valida permissão Master apenas para e-mail verificado autorizado', () => {
+    assert.equal(isMasterEmail('582jeffersons@gmail.com', true), true);
+    assert.equal(isMasterEmail('ADMIN@SABORJA.COM', true), true);
+    assert.equal(isMasterEmail('582jeffersons@gmail.com', false), false);
+    assert.equal(isMasterEmail('operador@trazai.com', true), false);
+  });
+
+  it('normaliza e valida alterações de conta (tipo, país, status e placa)', () => {
+    const clean = normalizeAccountUpdate({
+      name: '  João Entregador  ',
+      email: '  JOAO@TRAZAI.COM ',
+      phone: ' 11999998888 ',
+      accountType: 'motoboy',
+      countryCode: 'pt',
+      approvalStatus: 'suspenso',
+      approvalReason: 'Documento pendente',
+      vehicle: 'Honda PCX',
+      vehiclePlate: 'ab-12-cd',
+    });
+    assert.equal(clean.name, 'João Entregador');
+    assert.equal(clean.email, 'joao@trazai.com');
+    assert.equal(clean.accountType, 'motoboy');
+    assert.equal(clean.countryCode, 'PT');
+    assert.equal(clean.approvalStatus, 'suspenso');
+    assert.equal(clean.vehiclePlate, 'AB-12-CD');
+
+    assert.throws(() => normalizeAccountUpdate({ accountType: 'super_admin' }));
+    assert.throws(() => normalizeAccountUpdate({ email: 'invalido' }));
+    assert.throws(() => normalizeAccountUpdate({ countryCode: 'US' }));
+  });
+});
+
+describe('Segurança Avançada (Mascaramento, CORS e Anti-Força Bruta 4 Dígitos)', () => {
+  it('mascara CPF/NIF, PIX, IBAN e telefone sem vazar dados completos', () => {
+    assert.equal(maskSensitiveValue('123.456.789-01', 'doc'), '***.***.789-01');
+    assert.equal(maskSensitiveValue('PT50000201231234567890154', 'iban'), 'PT50 **** **** **** 0154');
+    assert.equal(maskSensitiveValue('cliente@dominio.com', 'pix'), 'cl***@dominio.com');
+    assert.equal(maskSensitiveValue('(11) 98765-4321', 'phone'), '11*****4321');
+  });
+
+  it('bloqueia código de entrega após 5 tentativas erradas e respeita janela de 5 min', () => {
+    const now = 1_700_000_000_000;
+    const fourth = evaluateDeliveryCodeAttempt({ failedAttempts: 3, lockedUntilMs: null, nowMs: now });
+    assert.equal(fourth.locked, false);
+    assert.equal(fourth.shouldLockNow, false);
+    assert.equal(fourth.nextFailedAttempts, 4);
+
+    const fifth = evaluateDeliveryCodeAttempt({ failedAttempts: 4, lockedUntilMs: null, nowMs: now });
+    assert.equal(fifth.shouldLockNow, true);
+
+    const duringLock = evaluateDeliveryCodeAttempt({
+      failedAttempts: 5,
+      lockedUntilMs: now + 120_000,
+      nowMs: now,
+    });
+    assert.equal(duringLock.locked, true);
+    assert.equal(duringLock.retryAfterSeconds, 120);
+  });
+
+  it('restringe origens CORS ao domínio oficial do TrazAi', () => {
+    assert.ok(ALLOWED_CORS_ORIGINS.includes('https://saborja-delivery-582.web.app'));
+    assert.ok(!ALLOWED_CORS_ORIGINS.includes('*'));
   });
 });
