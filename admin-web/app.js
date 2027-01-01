@@ -57,6 +57,7 @@ function applyAdminTheme(mode) {
     btn.setAttribute('aria-pressed', String(isDark));
     btn.title = isDark ? 'Mudar para modo claro' : 'Mudar para modo escuro';
   }
+  window.dispatchEvent(new CustomEvent('trazai-theme-changed', { detail: { isDark } }));
 }
 
 (function initAdminTheme() {

@@ -1,13 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../models/delivery_address.dart';
+import 'app_services.dart';
+import 'map_config.dart';
 import 'region_service.dart';
 
 class LocationResult {
@@ -52,7 +56,9 @@ abstract class LocationService {
 }
 
 class GeolocatorLocationService implements LocationService {
-  const GeolocatorLocationService();
+  const GeolocatorLocationService({this.httpClient});
+
+  final http.Client? httpClient;
 
   Future<Position> _position() async {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -119,10 +125,13 @@ class GeolocatorLocationService implements LocationService {
     unavailable: true,
   );
 
+  bool get _hasNativeGeocoder =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   Geocoding _geocoder(AppRegion region) {
-    if (kIsWeb ||
-        (defaultTargetPlatform != TargetPlatform.android &&
-            defaultTargetPlatform != TargetPlatform.iOS)) {
+    if (!_hasNativeGeocoder) {
       throw _unavailable;
     }
     return Geocoding(locale: Locale('pt', region.code));
@@ -131,36 +140,53 @@ class GeolocatorLocationService implements LocationService {
   @override
   Future<LocationResult> resolveAddress(DeliveryAddress address) async {
     final region = address.region!;
-    try {
-      final locations = await _geocoder(region)
-          .locationFromAddress(address.searchQuery)
-          .timeout(const Duration(seconds: 10));
-      if (locations.isEmpty) {
-        throw const LocationFailure(
-          'Endereço não encontrado. Confira a rua, a cidade e o código postal.',
-        );
+
+    // 1. Mapbox Geocoding v5 (Web + Mobile comercial quando token configurado)
+    if (MapConfig.hasMapbox) {
+      try {
+        final mb = await _resolveViaMapbox(address, region);
+        if (mb != null) return mb;
+      } on LocationFailure {
+        rethrow;
+      } catch (_) {
+        // Fallback automático abaixo
       }
-      for (final location in locations.take(5)) {
-        if (AppRegion.detectFromCoordinates(
-              location.latitude,
-              location.longitude,
-            ) !=
-            region) {
-          continue;
-        }
-        final result = await reverse(
-          LatLng(location.latitude, location.longitude),
-        );
-        if (result.details.region == region) return result;
-      }
-      throw LocationFailure(
-        'Não encontramos este endereço em ${region.countryName}. Confira os dados.',
-      );
-    } on LocationFailure {
-      rethrow;
-    } catch (_) {
-      throw _unavailable;
     }
+
+    // 2. Geocoder nativo gratuito no Android e iOS
+    if (_hasNativeGeocoder) {
+      try {
+        final locations = await _geocoder(region)
+            .locationFromAddress(address.searchQuery)
+            .timeout(const Duration(seconds: 10));
+        if (locations.isNotEmpty) {
+          for (final location in locations.take(5)) {
+            if (AppRegion.detectFromCoordinates(
+                  location.latitude,
+                  location.longitude,
+                ) !=
+                region) {
+              continue;
+            }
+            final result = await reverse(
+              LatLng(location.latitude, location.longitude),
+            );
+            if (result.details.region == region) return result;
+          }
+          throw LocationFailure(
+            'Não encontramos este endereço em ${region.countryName}. Confira os dados.',
+          );
+        }
+      } on LocationFailure {
+        rethrow;
+      } catch (_) {
+        // Continua para fallback HTTP (Nominatim / CEP / GeoAPI.pt)
+      }
+    }
+
+    // 3. Fallback HTTP universal (Web + Desktop + contingência Mobile):
+    // Nominatim OpenStreetMap + coordenadas de CEP (BrasilAPI) / CP (GeoAPI.pt)
+    return _resolveViaOpenApis(address, region);
   }
 
   @override
@@ -170,16 +196,421 @@ class GeolocatorLocationService implements LocationService {
       point.longitude,
     );
     if (region == null) throw _outside;
+
+    // 1. Mapbox Reverse Geocoding v5
+    if (MapConfig.hasMapbox) {
+      try {
+        final mb = await _reverseViaMapbox(point, region);
+        if (mb != null) return mb;
+      } on LocationFailure {
+        rethrow;
+      } catch (_) {}
+    }
+
+    // 2. Geocoder nativo no Android / iOS
+    if (_hasNativeGeocoder) {
+      try {
+        final places = await _geocoder(region)
+            .placemarkFromCoordinates(point.latitude, point.longitude)
+            .timeout(const Duration(seconds: 10));
+        return parsePlaces(point, places);
+      } on LocationFailure {
+        rethrow;
+      } catch (_) {}
+    }
+
+    // 3. Nominatim Reverse Geocoding (funciona na Web e Desktop sem chave)
+    return _reverseViaNominatim(point, region);
+  }
+
+  Future<LocationResult?> _resolveViaMapbox(
+    DeliveryAddress address,
+    AppRegion region,
+  ) async {
+    final token = Uri.encodeQueryComponent(MapConfig.mapboxAccessToken);
+    final query = Uri.encodeComponent(address.searchQuery);
+    final country = region.code.toLowerCase();
+    final uri = Uri.parse(
+      'https://api.mapbox.com/geocoding/v5/mapbox.places/$query.json'
+      '?country=$country&language=pt&limit=5'
+      '&types=address,postcode,locality,neighborhood,place'
+      '&access_token=$token',
+    );
+    final client = httpClient ?? http.Client();
+    final owns = httpClient == null;
     try {
-      final places = await _geocoder(region)
-          .placemarkFromCoordinates(point.latitude, point.longitude)
-          .timeout(const Duration(seconds: 10));
-      return parsePlaces(point, places);
+      final res = await client
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 7));
+      if (res.statusCode != 200) return null;
+      final decoded = jsonDecode(
+        utf8.decode(res.bodyBytes, allowMalformed: true),
+      );
+      if (decoded is! Map) return null;
+      final features = decoded['features'];
+      if (features is! List || features.isEmpty) {
+        throw const LocationFailure(
+          'Endereço não encontrado. Confira a rua, a cidade e o código postal.',
+        );
+      }
+      for (final raw in features) {
+        if (raw is! Map) continue;
+        final parsed = parseMapboxFeature(
+          Map<String, dynamic>.from(raw),
+          fallback: address,
+        );
+        if (parsed != null && parsed.details.region == region) {
+          return parsed;
+        }
+      }
+      throw LocationFailure(
+        'Não encontramos este endereço em ${region.countryName}. Confira os dados.',
+      );
+    } finally {
+      if (owns) client.close();
+    }
+  }
+
+  Future<LocationResult?> _reverseViaMapbox(
+    LatLng point,
+    AppRegion region,
+  ) async {
+    final token = Uri.encodeQueryComponent(MapConfig.mapboxAccessToken);
+    final coords =
+        '${point.longitude.toStringAsFixed(6)},${point.latitude.toStringAsFixed(6)}';
+    final uri = Uri.parse(
+      'https://api.mapbox.com/geocoding/v5/mapbox.places/$coords.json'
+      '?language=pt&limit=3'
+      '&types=address,postcode,locality,neighborhood,place'
+      '&access_token=$token',
+    );
+    final client = httpClient ?? http.Client();
+    final owns = httpClient == null;
+    try {
+      final res = await client
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 7));
+      if (res.statusCode != 200) return null;
+      final decoded = jsonDecode(
+        utf8.decode(res.bodyBytes, allowMalformed: true),
+      );
+      if (decoded is! Map) return null;
+      final features = decoded['features'];
+      if (features is! List || features.isEmpty) return null;
+      for (final raw in features) {
+        if (raw is! Map) continue;
+        final parsed = parseMapboxFeature(
+          Map<String, dynamic>.from(raw),
+          overridePoint: point,
+        );
+        if (parsed != null) {
+          if (parsed.details.region != region) throw _outside;
+          return parsed;
+        }
+      }
+      return null;
+    } finally {
+      if (owns) client.close();
+    }
+  }
+
+  static LocationResult? parseMapboxFeature(
+    Map<String, dynamic> feature, {
+    DeliveryAddress? fallback,
+    LatLng? overridePoint,
+  }) {
+    LatLng? point = overridePoint;
+    if (point == null) {
+      final center = feature['center'];
+      if (center is List && center.length >= 2) {
+        final lng = (center[0] as num?)?.toDouble();
+        final lat = (center[1] as num?)?.toDouble();
+        if (lat != null && lng != null) {
+          point = LatLng(lat, lng);
+        }
+      }
+    }
+    if (point == null) return null;
+    final region = AppRegion.detectFromCoordinates(
+      point.latitude,
+      point.longitude,
+    );
+    if (region == null) throw _outside;
+
+    var countryCode = '';
+    var city = '';
+    var district = '';
+    var state = '';
+    var postcode = '';
+
+    final contextList = feature['context'];
+    if (contextList is List) {
+      for (final item in contextList) {
+        if (item is! Map) continue;
+        final id = item['id']?.toString() ?? '';
+        final text = (item['text']?.toString() ?? '').trim();
+        final shortCode =
+            (item['short_code']?.toString() ?? '').trim().toUpperCase();
+        if (id.startsWith('country.')) {
+          countryCode = shortCode;
+        } else if (id.startsWith('place.') && city.isEmpty) {
+          city = text;
+        } else if ((id.startsWith('neighborhood.') ||
+                id.startsWith('locality.')) &&
+            district.isEmpty) {
+          district = text;
+        } else if (id.startsWith('region.') && state.isEmpty) {
+          state = shortCode.contains('-')
+              ? shortCode.split('-').last
+              : text;
+        } else if (id.startsWith('postcode.') && postcode.isEmpty) {
+          postcode = text;
+        }
+      }
+    }
+    final placeType = feature['place_type'];
+    final mainText = (feature['text']?.toString() ?? '').trim();
+    if (placeType is List && placeType.contains('country')) {
+      final props = feature['properties'];
+      if (props is Map && countryCode.isEmpty) {
+        countryCode =
+            (props['short_code']?.toString() ?? '').trim().toUpperCase();
+      }
+    }
+    if (countryCode.isNotEmpty && countryCode != region.code) {
+      throw _outside;
+    }
+
+    final isAddress = placeType is List && placeType.contains('address');
+    final street = isAddress && mainText.isNotEmpty
+        ? mainText
+        : (fallback?.street ?? '');
+    final number = isAddress
+        ? ((feature['address']?.toString() ?? '').trim().isNotEmpty
+            ? feature['address'].toString().trim()
+            : (fallback?.number ?? ''))
+        : (fallback?.number ?? '');
+    if (city.isEmpty) {
+      city = (placeType is List && placeType.contains('place') && mainText.isNotEmpty)
+          ? mainText
+          : (fallback?.city ?? '');
+    }
+
+    final resolved = DeliveryAddress(
+      region: region,
+      street: street.isNotEmpty ? street : (fallback?.street ?? mainText),
+      number: number,
+      district: district.isNotEmpty ? district : (fallback?.district ?? ''),
+      city: city,
+      state: region == AppRegion.br
+          ? (state.isNotEmpty ? state : (fallback?.state ?? ''))
+          : '',
+      postalCode:
+          DeliveryAddress.formatPostalCode(postcode, region) ??
+          fallback?.postalCode ??
+          '',
+      extra: fallback?.extra ?? '',
+      nickname: fallback?.nickname ?? '',
+      deliveryInstructions: fallback?.deliveryInstructions ?? '',
+      point: point,
+    );
+    return LocationResult(resolved, point);
+  }
+
+  Future<LocationResult> _resolveViaOpenApis(
+    DeliveryAddress address,
+    AppRegion region,
+  ) async {
+    final client = httpClient ?? http.Client();
+    final owns = httpClient == null;
+    var nominatimResponded = false;
+    try {
+      final country = region.code.toLowerCase();
+      final query = Uri.encodeComponent(address.searchQuery);
+      final uri = Uri.parse(
+        'https://nominatim.openstreetmap.org/search'
+        '?format=jsonv2&addressdetails=1&limit=5'
+        '&countrycodes=$country&accept-language=pt&q=$query',
+      );
+      final res = await client
+          .get(
+            uri,
+            headers: const {
+              'Accept': 'application/json',
+              'User-Agent': 'TrazAiDelivery/1.0',
+            },
+          )
+          .timeout(const Duration(seconds: 7));
+      if (res.statusCode == 200) {
+        nominatimResponded = true;
+        final decoded = jsonDecode(
+        utf8.decode(res.bodyBytes, allowMalformed: true),
+      );
+        if (decoded is List && decoded.isNotEmpty) {
+          for (final raw in decoded) {
+            if (raw is! Map) continue;
+            final item = Map<String, dynamic>.from(raw);
+            final lat = double.tryParse(item['lat']?.toString() ?? '');
+            final lng = double.tryParse(item['lon']?.toString() ?? '');
+            if (lat == null || lng == null) continue;
+            if (AppRegion.detectFromCoordinates(lat, lng) != region) continue;
+            final parsed = parseNominatimPlace(
+              LatLng(lat, lng),
+              item,
+              fallback: address,
+            );
+            if (parsed.details.region == region) return parsed;
+          }
+        }
+      }
+    } on LocationFailure {
+      rethrow;
+    } catch (_) {
+      // Tenta fallback de coordenadas via BrasilAPI v2 / GeoAPI.pt se houver CEP/CP
+    } finally {
+      if (owns) client.close();
+    }
+
+    if (address.postalCode.isNotEmpty) {
+      final postalInfo = await AppServices.postal.lookup(
+        address.postalCode,
+        region,
+      );
+      if (postalInfo?.point != null &&
+          AppRegion.detectFromCoordinates(
+                postalInfo!.point!.latitude,
+                postalInfo.point!.longitude,
+              ) ==
+              region) {
+        return LocationResult(
+          address.withPoint(postalInfo.point!),
+          postalInfo.point!,
+        );
+      }
+    }
+
+    if (nominatimResponded) {
+      throw const LocationFailure(
+        'Endereço não encontrado. Confira a rua, a cidade e o código postal.',
+      );
+    }
+    throw _unavailable;
+  }
+
+  Future<LocationResult> _reverseViaNominatim(
+    LatLng point,
+    AppRegion region,
+  ) async {
+    final client = httpClient ?? http.Client();
+    final owns = httpClient == null;
+    try {
+      final uri = Uri.parse(
+        'https://nominatim.openstreetmap.org/reverse'
+        '?format=jsonv2&addressdetails=1&accept-language=pt'
+        '&lat=${point.latitude.toStringAsFixed(6)}'
+        '&lon=${point.longitude.toStringAsFixed(6)}',
+      );
+      final res = await client
+          .get(
+            uri,
+            headers: const {
+              'Accept': 'application/json',
+              'User-Agent': 'TrazAiDelivery/1.0',
+            },
+          )
+          .timeout(const Duration(seconds: 7));
+      if (res.statusCode != 200) throw _unavailable;
+      final decoded = jsonDecode(
+        utf8.decode(res.bodyBytes, allowMalformed: true),
+      );
+      if (decoded is! Map || decoded['error'] != null) {
+        throw const LocationFailure(
+          'Não conseguimos confirmar o país. Digite o endereço ou tente novamente.',
+        );
+      }
+      return parseNominatimPlace(
+        point,
+        Map<String, dynamic>.from(decoded),
+      );
     } on LocationFailure {
       rethrow;
     } catch (_) {
       throw _unavailable;
+    } finally {
+      if (owns) client.close();
     }
+  }
+
+  static LocationResult parseNominatimPlace(
+    LatLng point,
+    Map<String, dynamic> data, {
+    DeliveryAddress? fallback,
+  }) {
+    final region = AppRegion.detectFromCoordinates(
+      point.latitude,
+      point.longitude,
+    );
+    if (region == null) throw _outside;
+    final addr = data['address'];
+    if (addr is! Map) {
+      throw const LocationFailure(
+        'Não conseguimos confirmar o país. Digite o endereço ou tente novamente.',
+      );
+    }
+    final code =
+        (addr['country_code']?.toString() ?? '').trim().toUpperCase();
+    if (code.isEmpty) {
+      throw const LocationFailure(
+        'Não conseguimos confirmar o país. Digite o endereço ou tente novamente.',
+      );
+    }
+    if (code != region.code) throw _outside;
+
+    String pick(List<String> keys) {
+      for (final k in keys) {
+        final v = addr[k]?.toString().trim() ?? '';
+        if (v.isNotEmpty) return v;
+      }
+      return '';
+    }
+
+    final street = pick(['road', 'pedestrian', 'residential', 'footway']);
+    final number = pick(['house_number']);
+    final district = pick([
+      'suburb',
+      'neighbourhood',
+      'quarter',
+      'city_district',
+      'borough',
+    ]);
+    final city = pick(['city', 'town', 'municipality', 'village', 'county']);
+    final isoLvl4 = pick(['ISO3166-2-lvl4']);
+    final state = region == AppRegion.br
+        ? (isoLvl4.contains('-')
+            ? isoLvl4.split('-').last
+            : pick(['state_code', 'state']))
+        : '';
+    final postcode = pick(['postcode']);
+
+    final resolved = DeliveryAddress(
+      region: region,
+      street: street.isNotEmpty ? street : (fallback?.street ?? ''),
+      number: number.isNotEmpty ? number : (fallback?.number ?? ''),
+      district: district.isNotEmpty ? district : (fallback?.district ?? ''),
+      city: city.isNotEmpty ? city : (fallback?.city ?? ''),
+      state: state.isNotEmpty
+          ? state
+          : (region == AppRegion.br ? (fallback?.state ?? '') : ''),
+      postalCode:
+          DeliveryAddress.formatPostalCode(postcode, region) ??
+          fallback?.postalCode ??
+          '',
+      extra: fallback?.extra ?? '',
+      nickname: fallback?.nickname ?? '',
+      deliveryInstructions: fallback?.deliveryInstructions ?? '',
+      point: point,
+    );
+    return LocationResult(resolved, point);
   }
 
   // The coordinate bounds are only a prefilter. They include neighbouring countries.

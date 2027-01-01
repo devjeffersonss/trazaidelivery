@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import 'map_config.dart';
 import 'pricing_service.dart';
 
 class RouteResult {
@@ -100,24 +101,35 @@ class OsrmRoutingService implements RoutingService {
         '${origin.longitude.toStringAsFixed(6)},${origin.latitude.toStringAsFixed(6)};'
         '${destination.longitude.toStringAsFixed(6)},${destination.latitude.toStringAsFixed(6)}';
 
-    final useMapbox =
-        mapboxAccessToken != null && mapboxAccessToken!.trim().isNotEmpty;
-    final Uri uri = useMapbox
+    final effectiveToken = (mapboxAccessToken ?? '').trim();
+    final useMapbox = effectiveToken.isNotEmpty;
+    final effectiveOsrm = osrmBaseUrl.trim().isEmpty
+        ? MapConfig.osrmBaseUrl
+        : osrmBaseUrl.trim();
+    final osrmUri = Uri.parse(
+      '${effectiveOsrm.replaceAll(RegExp(r'/+$'), '')}/route/v1/driving/$coords'
+      '?overview=full&geometries=geojson',
+    );
+    final primaryUri = useMapbox
         ? Uri.parse(
             'https://api.mapbox.com/directions/v5/mapbox/driving-traffic/$coords'
-            '?geometries=geojson&overview=full&access_token=${Uri.encodeComponent(mapboxAccessToken!.trim())}',
+            '?geometries=geojson&overview=full&access_token=${Uri.encodeComponent(effectiveToken)}',
           )
-        : Uri.parse(
-            '${osrmBaseUrl.replaceAll(RegExp(r'/+$'), '')}/route/v1/driving/$coords'
-            '?overview=full&geometries=geojson',
-          );
+        : osrmUri;
 
     final httpClient = client ?? http.Client();
     final ownsClient = client == null;
     try {
-      final response = await httpClient
-          .get(uri, headers: const {'Accept': 'application/json'})
+      var usedMapbox = useMapbox;
+      var response = await httpClient
+          .get(primaryUri, headers: const {'Accept': 'application/json'})
           .timeout(timeout);
+      if (response.statusCode != 200 && useMapbox) {
+        usedMapbox = false;
+        response = await httpClient
+            .get(osrmUri, headers: const {'Accept': 'application/json'})
+            .timeout(timeout);
+      }
       if (response.statusCode != 200) {
         return _fallbackRoute(origin, destination);
       }
@@ -171,7 +183,7 @@ class OsrmRoutingService implements RoutingService {
         durationMinutes: durationMin,
         polylinePoints: points,
         isRealRoadRoute: true,
-        providerName: useMapbox ? 'Mapbox' : 'OSRM',
+        providerName: usedMapbox ? 'Mapbox' : 'OSRM',
       );
       _putCache(key, result);
       return result;

@@ -165,9 +165,35 @@ export async function calculateOrderDistanceKm(store: Data, input: Data): Promis
 
   const coords = [store.longitude, store.latitude, input.destinationLng, input.destinationLat];
   const path = coords.map(n => n.toFixed(6));
+  const coordPair = `${path.slice(0, 2)};${path.slice(2)}`;
+
+  // 1. Mapbox Directions v5 (com trânsito ao vivo), mantendo paridade 1:1 com OsrmRoutingService no app Flutter.
+  const mapboxToken = (process.env.MAPBOX_ACCESS_TOKEN || '').trim();
+  if (mapboxToken) {
+    try {
+      const mbUrl =
+        `https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${coordPair}` +
+        `?overview=false&access_token=${encodeURIComponent(mapboxToken)}`;
+      const mbReply = await fetch(mbUrl, { signal: AbortSignal.timeout(7000) });
+      if (mbReply.ok) {
+        const mbResult = await mbReply.json() as { routes?: { distance: number }[] };
+        const meters = mbResult.routes?.[0]?.distance;
+        if (typeof meters === 'number' && Number.isFinite(meters) && meters >= 0) {
+          return Math.max(1, Math.min(80, Math.round(meters / 100) / 10));
+        }
+      }
+      logger.warn('checkoutQuote.mapbox_fallback', { status: mbReply.status });
+    } catch (error) {
+      logger.warn('checkoutQuote.mapbox_fallback', {
+        message: error instanceof Error ? error.message : 'fetch_failed',
+      });
+    }
+  }
+
+  // 2. OSRM (VPS própria via OSRM_BASE_URL ou fallback público)
   const origin = process.env.OSRM_BASE_URL || 'https://router.project-osrm.org';
   try {
-    const reply = await fetch(`${origin}/route/v1/driving/${path.slice(0, 2)};${path.slice(2)}?overview=false`, {
+    const reply = await fetch(`${origin}/route/v1/driving/${coordPair}?overview=false`, {
       signal: AbortSignal.timeout(8000),
     });
     if (reply.ok) {

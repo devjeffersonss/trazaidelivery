@@ -1,9 +1,16 @@
+import 'dart:convert';
+
 import 'package:app/models/delivery_address.dart';
 import 'package:app/services/app_services.dart';
 import 'package:app/services/firestore_service.dart';
 import 'package:app/services/location_service.dart';
+import 'package:app/services/map_config.dart';
+import 'package:app/services/postal_lookup_service.dart';
 import 'package:app/services/region_service.dart';
+import 'package:app/services/routing_service.dart';
 import 'package:app/widgets/address_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geocoding/geocoding.dart';
@@ -298,6 +305,237 @@ void main() {
       await tap(tester, 'Salvar sem localização');
       expect(result!.selected!.point, isNull);
       expect(result!.selected!.city, 'Lisboa');
+    },
+  );
+
+  test(
+    'BrasilAPI v2 + failover ViaCEP (BR) e GeoAPI.pt (PT) consultam CEP e Código Postal',
+    () async {
+      var failBrasilApi = false;
+      final client = MockClient((req) async {
+        final url = req.url.toString();
+        if (url.contains('brasilapi.com.br/api/cep/v2/01310100')) {
+          if (failBrasilApi) {
+            return http.Response('{"type":"service_error"}', 503);
+          }
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'cep': '01310100',
+                'state': 'SP',
+                'city': 'São Paulo',
+                'neighborhood': 'Bela Vista',
+                'street': 'Avenida Paulista',
+                'location': {
+                  'type': 'Point',
+                  'coordinates': {
+                    'longitude': '-46.6559',
+                    'latitude': '-23.5614',
+                  },
+                },
+              }),
+            ),
+            200,
+          );
+        }
+        if (url.contains('viacep.com.br/ws/01310100/json')) {
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'cep': '01310-100',
+                'logradouro': 'Avenida Paulista',
+                'bairro': 'Bela Vista',
+                'localidade': 'São Paulo',
+                'uf': 'SP',
+              }),
+            ),
+            200,
+          );
+        }
+        if (url.contains('json.geoapi.pt/cp/1100-048')) {
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'CP': '1100-048',
+                'Concelho': 'Lisboa',
+                'Freguesia': 'Santa Maria Maior',
+                'ruas': ['Rua Augusta'],
+                'centroide': [38.7115, -9.1367],
+              }),
+            ),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final brInfo = await HttpPostalLookupService(
+        client: client,
+      ).lookup('01310100', AppRegion.br);
+      expect(brInfo, isNotNull);
+      expect(brInfo!.provider, 'BrasilAPI');
+      expect(brInfo.street, 'Avenida Paulista');
+      expect(brInfo.district, 'Bela Vista');
+      expect(brInfo.city, 'São Paulo');
+      expect(brInfo.state, 'SP');
+      expect(brInfo.point, isNotNull);
+
+      failBrasilApi = true;
+      final viaCepInfo = await HttpPostalLookupService(
+        client: client,
+      ).lookup('01310-100', AppRegion.br);
+      expect(viaCepInfo, isNotNull);
+      expect(viaCepInfo!.provider, 'ViaCEP');
+      expect(viaCepInfo.street, 'Avenida Paulista');
+      expect(viaCepInfo.city, 'São Paulo');
+
+      final ptInfo = await HttpPostalLookupService(
+        client: client,
+      ).lookup('1100048', AppRegion.pt);
+      expect(ptInfo, isNotNull);
+      expect(ptInfo!.provider, 'GeoAPI.pt');
+      expect(ptInfo.street, 'Rua Augusta');
+      expect(ptInfo.district, 'Santa Maria Maior');
+      expect(ptInfo.city, 'Lisboa');
+      expect(ptInfo.point, const LatLng(38.7115, -9.1367));
+    },
+  );
+
+  test(
+    'MapConfig + Mapbox Geocoding/Directions com failover automático para OSRM',
+    () async {
+      MapConfig.configure(mapboxAccessToken: 'pk.test_public_token_for_mapbox');
+      expect(MapConfig.hasMapbox, isTrue);
+      expect(
+        MapConfig.rasterTileUrl(dark: true),
+        contains('api.mapbox.com/styles/v1/mapbox/dark-v11'),
+      );
+
+      MapConfig.configure(mapboxAccessToken: '');
+      expect(MapConfig.hasMapbox, isFalse);
+      expect(
+        MapConfig.rasterTileUrl(dark: true),
+        contains('basemaps.cartocdn.com/dark_all'),
+      );
+
+      MapConfig.configure(
+        mapboxAccessToken: 'pk.test_public_token_for_mapbox',
+      );
+      expect(MapConfig.hasMapbox, isTrue);
+
+      // Valida parseMapboxFeature e bloqueio de país vizinho (Espanha em caixa PT)
+      final mbParsed = GeolocatorLocationService.parseMapboxFeature({
+        'place_type': ['address'],
+        'text': 'Avenida Paulista',
+        'address': '1578',
+        'center': [-46.6559, -23.5614],
+        'context': [
+          {'id': 'postcode.1', 'text': '01310-100'},
+          {'id': 'neighborhood.1', 'text': 'Bela Vista'},
+          {'id': 'place.1', 'text': 'São Paulo'},
+          {'id': 'region.1', 'text': 'São Paulo', 'short_code': 'BR-SP'},
+          {'id': 'country.1', 'text': 'Brasil', 'short_code': 'br'},
+        ],
+      });
+      expect(mbParsed, isNotNull);
+      expect(mbParsed!.details.region, AppRegion.br);
+      expect(mbParsed.details.street, 'Avenida Paulista');
+      expect(mbParsed.details.number, '1578');
+      expect(mbParsed.details.state, 'SP');
+
+      expect(
+        () => GeolocatorLocationService.parseMapboxFeature({
+          'place_type': ['place'],
+          'text': 'Badajoz',
+          'center': [-6.9706, 38.8794],
+          'context': [
+            {'id': 'country.1', 'text': 'España', 'short_code': 'es'},
+          ],
+        }),
+        throwsA(isA<LocationFailure>()),
+      );
+
+      // Valida failover automático Mapbox -> OSRM no OsrmRoutingService
+      var osrmCalled = false;
+      final routingClient = MockClient((req) async {
+        if (req.url.host == 'api.mapbox.com') {
+          return http.Response('Unauthorized', 401);
+        }
+        osrmCalled = true;
+        return http.Response(
+          jsonEncode({
+            'routes': [
+              {
+                'distance': 3400,
+                'duration': 480,
+                'geometry': {
+                  'coordinates': [
+                    [-46.6559, -23.5614],
+                    [-46.6400, -23.5500],
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      final route = await OsrmRoutingService(
+        mapboxAccessToken: MapConfig.mapboxAccessToken,
+        client: routingClient,
+      ).calculateRoute(
+        origin: _paulista,
+        destination: const LatLng(-23.5500, -46.6400),
+      );
+      expect(osrmCalled, isTrue);
+      expect(route.isRealRoadRoute, isTrue);
+      expect(route.providerName, 'OSRM');
+      expect(route.distanceKm, 3.4);
+      MapConfig.reset();
+    },
+  );
+
+  testWidgets(
+    'AddressEditor preenche Rua, Bairro, Cidade e UF automaticamente ao digitar CEP',
+    (tester) async {
+      AppServices.postal = HttpPostalLookupService(
+        client: MockClient((req) async {
+          if (req.url.toString().contains('01310100')) {
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode({
+                  'cep': '01310100',
+                  'state': 'SP',
+                  'city': 'São Paulo',
+                  'neighborhood': 'Bela Vista',
+                  'street': 'Avenida Paulista',
+                }),
+              ),
+              200,
+            );
+          }
+          return http.Response('Not found', 404);
+        }),
+      );
+
+      await start(tester, (_) {});
+      await tap(tester, 'Adicionar endereço');
+      await tester.enterText(find.byKey(const ValueKey('CEP')), '01310100');
+      await tester.pumpAndSettle();
+
+      final streetField = tester.widget<TextFormField>(
+        find.byKey(const ValueKey('Rua ou avenida')),
+      );
+      final cityField = tester.widget<TextFormField>(
+        find.byKey(const ValueKey('Cidade')),
+      );
+      final stateField = tester.widget<TextFormField>(
+        find.byKey(const ValueKey('Estado ou UF')),
+      );
+      expect(streetField.controller!.text, 'Avenida Paulista');
+      expect(cityField.controller!.text, 'São Paulo');
+      expect(stateField.controller!.text, 'SP');
+      expect(find.text('Preenchido via BrasilAPI'), findsOneWidget);
     },
   );
 }

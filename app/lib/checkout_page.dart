@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +13,7 @@ import 'services/routing_service.dart';
 import 'theme/app_motion.dart';
 import 'stripe_payment_page.dart';
 import 'widgets/liquid_glass_ui.dart';
+import 'widgets/trazai_map_layer.dart';
 
 class CheckoutPage extends StatefulWidget {
   const CheckoutPage({
@@ -558,6 +560,18 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                     : FontWeight.normal,
                               ),
                             ),
+                            if (widget.destination.point != null &&
+                                widget.restaurant.latitude != null &&
+                                widget.restaurant.longitude != null) ...[
+                              const SizedBox(height: 10),
+                              _buildCheckoutRouteMiniMap(
+                                origin: LatLng(
+                                  widget.restaurant.latitude!,
+                                  widget.restaurant.longitude!,
+                                ),
+                                destination: widget.destination.point!,
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -1231,6 +1245,157 @@ class _CheckoutPageState extends State<CheckoutPage> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCheckoutRouteMiniMap({
+    required LatLng origin,
+    required LatLng destination,
+  }) {
+    final pts = (_roadRoute != null && _roadRoute!.polylinePoints.length >= 2)
+        ? _roadRoute!.polylinePoints
+        : <LatLng>[origin, destination];
+    final isReal = _roadRoute?.isRealRoadRoute == true;
+
+    return SizedBox(
+      key: const Key('checkout_route_minimap'),
+      height: 146,
+      width: double.infinity,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
+              child: FlutterMap(
+                key: ValueKey(
+                  '${origin.latitude},${origin.longitude}->${destination.latitude},${destination.longitude}',
+                ),
+                options: MapOptions(
+                  initialCenter: destination,
+                  initialZoom: 14,
+                  initialCameraFit: CameraFit.coordinates(
+                    coordinates: pts,
+                    padding: const EdgeInsets.fromLTRB(34, 38, 34, 28),
+                    maxZoom: 16,
+                  ),
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.none,
+                  ),
+                ),
+                children: [
+                  TrazAiMapLayer(
+                    showAttribution: false,
+                    overlays: [
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: pts,
+                            pattern: isReal
+                                ? const StrokePattern.solid()
+                                : StrokePattern.dashed(segments: [7, 7]),
+                            strokeWidth: 6.5,
+                            color: Colors.white,
+                          ),
+                          Polyline(
+                            points: pts,
+                            pattern: isReal
+                                ? const StrokePattern.solid()
+                                : StrokePattern.dashed(segments: [7, 7]),
+                            strokeWidth: 4.0,
+                            color: AppPalette.crimson,
+                          ),
+                        ],
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: origin,
+                            width: 34,
+                            height: 34,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppPalette.obsidian,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.storefront_rounded,
+                                color: Color(0xFFFF6873),
+                                size: 17,
+                              ),
+                            ),
+                          ),
+                          Marker(
+                            point: destination,
+                            width: 36,
+                            height: 36,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppPalette.emerald,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2.2,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.home_rounded,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              left: 8,
+              top: 8,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppPalette.obsidian.withValues(alpha: 0.90),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4.5,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.route_rounded,
+                        size: 13,
+                        color: Color(0xFFFF6873),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        isReal
+                            ? '${_roadRoute!.formattedDistance} • ${_roadRoute!.formattedEta}'
+                            : DeliveryPricingService.formatKm(_distanceKm),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -1417,50 +1417,407 @@ class _MotoboyShellPageState extends State<MotoboyShellPage> {
   void _openDemandMap() {
     final t = AppServices.i18n.t;
     showModalBottomSheet<void>(context: context, isScrollControlled: true,
-      showDragHandle: true, builder: (context) => SafeArea(child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .68,
-        child: StreamBuilder<List<DeliveryOrder>>(
-          stream: AppServices.firestore.streamAvailableDeliveries(),
-          builder: (context, snap) {
-            final lat = _courierLat;
-            final lng = _courierLng;
-            if (lat == null || lng == null || !lat.isFinite || !lng.isFinite ||
-                lat.abs() > 90 || lng.abs() > 180) { return Center(child: Text(t('demand_gps'))); }
-            final local = LatLng(lat, lng);
-            final ready = <String, int>{};
-            for (final order in _regionalOffers(snap.data ?? const [])) {
-              ready[order.restaurantId] = (ready[order.restaurantId] ?? 0) + 1;
-            }
-            final stores = _restaurantsById.values.where((r) =>
-              r.countryCode == AppServices.region.code && r.isApproved &&
-              (r.effectiveIsOpen() || ready.containsKey(r.id)) &&
-              r.latitude != null && r.longitude != null &&
-              r.latitude!.abs() <= 90 && r.longitude!.abs() <= 180 &&
-              const Distance().as(LengthUnit.Kilometer, local, LatLng(r.latitude!, r.longitude!)) <= 15);
-            return Column(children: [
-              Text(t('demand_title'), style: Theme.of(context).textTheme.titleMedium),
-              Padding(padding: const EdgeInsets.all(10), child: Text(t('demand_legend'))),
-              Expanded(child: FlutterMap(
-                options: MapOptions(initialCenter: local, initialZoom: 13),
-                children: [
-                  TrazAiMapLayer(overlays: [
-                  MarkerLayer(markers: [
-                    Marker(point: local, child: const Icon(Icons.my_location, color: Color(0xFF1D4ED8), size: 30)),
-                    for (final store in stores) Marker(point: LatLng(store.latitude!, store.longitude!),
-                      width: 46, height: 46, child: Tooltip(message: store.name,
-                        child: CircleAvatar(backgroundColor: ready.containsKey(store.id)
-                          ? AppPalette.crimsonDark : const Color(0xFF166534),
-                          foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                          child: ready.containsKey(store.id) ? Text('${ready[store.id]}') :
-                            const Icon(Icons.storefront_rounded)))),
-                  ]),
-                  ]),
-                ],
-              )),
-            ]);
-          },
-        ),
-      )));
+      showDragHandle: true,
+      backgroundColor: AppPalette.surfaceOf(context),
+      builder: (context) {
+        final demandMapCtrl = MapController();
+        RestaurantModel? selectedStore;
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) => SafeArea(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(sheetCtx).height * .76,
+              child: StreamBuilder<List<DeliveryOrder>>(
+                stream: AppServices.firestore.streamAvailableDeliveries(),
+                builder: (context, snap) {
+                  final lat = _courierLat;
+                  final lng = _courierLng;
+                  if (lat == null ||
+                      lng == null ||
+                      !lat.isFinite ||
+                      !lng.isFinite ||
+                      lat.abs() > 90 ||
+                      lng.abs() > 180) {
+                    return Center(child: Text(t('demand_gps')));
+                  }
+                  final local = LatLng(lat, lng);
+                  final ready = <String, int>{};
+                  for (final order in _regionalOffers(snap.data ?? const [])) {
+                    ready[order.restaurantId] =
+                        (ready[order.restaurantId] ?? 0) + 1;
+                  }
+                  final stores = _restaurantsById.values
+                      .where(
+                        (r) =>
+                            r.countryCode == AppServices.region.code &&
+                            r.isApproved &&
+                            (r.effectiveIsOpen() || ready.containsKey(r.id)) &&
+                            r.latitude != null &&
+                            r.longitude != null &&
+                            r.latitude!.abs() <= 90 &&
+                            r.longitude!.abs() <= 180 &&
+                            const Distance().as(
+                                  LengthUnit.Kilometer,
+                                  local,
+                                  LatLng(r.latitude!, r.longitude!),
+                                ) <=
+                                15,
+                      )
+                      .toList();
+                  final hotCount = ready.values.fold<int>(0, (a, b) => a + b);
+
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.radar_rounded,
+                              color: AppPalette.crimson,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    t('demand_title'),
+                                    style: TextStyle(
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppPalette.inkOf(sheetCtx),
+                                    ),
+                                  ),
+                                  Text(
+                                    t('demand_legend'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppPalette.mutedOf(sheetCtx),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: hotCount > 0
+                                    ? AppPalette.selectedChipOf(sheetCtx)
+                                    : AppPalette.subtleSurfaceOf(sheetCtx),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                '$hotCount pronta${hotCount == 1 ? '' : 's'}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: hotCount > 0
+                                      ? AppPalette.crimsonTextOf(sheetCtx)
+                                      : AppPalette.mutedOf(sheetCtx),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: Stack(
+                              children: [
+                                FlutterMap(
+                                  mapController: demandMapCtrl,
+                                  options: MapOptions(
+                                    initialCenter: local,
+                                    initialZoom: 13.2,
+                                    onTap: (_, _) {
+                                      if (selectedStore != null) {
+                                        setSheetState(
+                                          () => selectedStore = null,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                  children: [
+                                    TrazAiMapLayer(
+                                      overlays: [
+                                        CircleLayer(
+                                          circles: [
+                                            CircleMarker(
+                                              point: local,
+                                              radius: 15000,
+                                              useRadiusInMeter: true,
+                                              color: const Color(0xFF2563EB)
+                                                  .withValues(alpha: 0.05),
+                                              borderColor: const Color(
+                                                0xFF2563EB,
+                                              ).withValues(alpha: 0.24),
+                                              borderStrokeWidth: 1.5,
+                                            ),
+                                          ],
+                                        ),
+                                        MarkerLayer(
+                                          markers: [
+                                            Marker(
+                                              point: local,
+                                              width: 48,
+                                              height: 48,
+                                              child:
+                                                  const TrazAiPulsingMapMarker(
+                                                    color: Color(0xFF2563EB),
+                                                    icon: Icons
+                                                        .my_location_rounded,
+                                                    size: 46,
+                                                    iconSize: 20,
+                                                  ),
+                                            ),
+                                            for (final store in stores)
+                                              Marker(
+                                                point: LatLng(
+                                                  store.latitude!,
+                                                  store.longitude!,
+                                                ),
+                                                width: 52,
+                                                height: 52,
+                                                child: GestureDetector(
+                                                  onTap: () => setSheetState(
+                                                    () => selectedStore = store,
+                                                  ),
+                                                  child: Tooltip(
+                                                    message: store.name,
+                                                    child: Center(
+                                                      child: Container(
+                                                        width:
+                                                            ready.containsKey(
+                                                              store.id,
+                                                            )
+                                                            ? 44
+                                                            : 38,
+                                                        height:
+                                                            ready.containsKey(
+                                                              store.id,
+                                                            )
+                                                            ? 44
+                                                            : 38,
+                                                        alignment:
+                                                            Alignment.center,
+                                                        decoration: BoxDecoration(
+                                                          color:
+                                                              ready.containsKey(
+                                                                store.id,
+                                                              )
+                                                              ? AppPalette
+                                                                    .crimsonDark
+                                                              : const Color(
+                                                                  0xFF15803D,
+                                                                ),
+                                                          shape:
+                                                              BoxShape.circle,
+                                                          border: Border.all(
+                                                            color: Colors.white,
+                                                            width: 2.5,
+                                                          ),
+                                                          boxShadow: [
+                                                            BoxShadow(
+                                                              color: Colors
+                                                                  .black
+                                                                  .withValues(
+                                                                    alpha: 0.28,
+                                                                  ),
+                                                              blurRadius: 8,
+                                                              offset:
+                                                                  const Offset(
+                                                                    0,
+                                                                    3,
+                                                                  ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                        child:
+                                                            ready.containsKey(
+                                                              store.id,
+                                                            )
+                                                            ? Text(
+                                                                '${ready[store.id]}',
+                                                                style: const TextStyle(
+                                                                  color: Colors
+                                                                      .white,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w900,
+                                                                  fontSize: 15,
+                                                                ),
+                                                              )
+                                                            : const Icon(
+                                                                Icons
+                                                                    .storefront_rounded,
+                                                                color: Colors
+                                                                    .white,
+                                                                size: 19,
+                                                              ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                Positioned(
+                                  right: 10,
+                                  top: 10,
+                                  child: TrazAiMapControlBar(
+                                    recenterTooltip: 'Centralizar no meu GPS',
+                                    onRecenter: () =>
+                                        demandMapCtrl.move(local, 13.5),
+                                    onZoomIn: () => demandMapCtrl.move(
+                                      demandMapCtrl.camera.center,
+                                      (demandMapCtrl.camera.zoom + 1).clamp(
+                                        5,
+                                        19,
+                                      ),
+                                    ),
+                                    onZoomOut: () => demandMapCtrl.move(
+                                      demandMapCtrl.camera.center,
+                                      (demandMapCtrl.camera.zoom - 1).clamp(
+                                        5,
+                                        19,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (selectedStore != null)
+                                  Positioned(
+                                    left: 10,
+                                    right: 10,
+                                    bottom: 10,
+                                    child: Builder(
+                                      builder: (ctx) {
+                                        final st = selectedStore!;
+                                        final distKm = const Distance().as(
+                                          LengthUnit.Kilometer,
+                                          local,
+                                          LatLng(st.latitude!, st.longitude!),
+                                        );
+                                        final count = ready[st.id] ?? 0;
+                                        return Container(
+                                          padding: const EdgeInsets.all(13),
+                                          decoration: BoxDecoration(
+                                            color: AppPalette.surfaceOf(ctx),
+                                            borderRadius: BorderRadius.circular(
+                                              15,
+                                            ),
+                                            border: Border.all(
+                                              color: AppPalette.borderOf(ctx),
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.22,
+                                                ),
+                                                blurRadius: 14,
+                                                offset: const Offset(0, 4),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      st.name,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 14.5,
+                                                        color: AppPalette.inkOf(
+                                                          ctx,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      '${DeliveryPricingService.formatKm(distKm)} de você • ${count > 0 ? '$count pedido(s) pronto(s)' : 'Aberta'}',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: count > 0
+                                                            ? AppPalette
+                                                                  .crimsonTextOf(
+                                                                    ctx,
+                                                                  )
+                                                            : AppPalette
+                                                                  .mutedOf(ctx),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              FilledButton.icon(
+                                                style: FilledButton.styleFrom(
+                                                  backgroundColor:
+                                                      AppPalette.crimsonDark,
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 13,
+                                                        vertical: 10,
+                                                      ),
+                                                ),
+                                                onPressed: () {
+                                                  final nav = AppServices
+                                                      .navigation
+                                                      .preferredApp;
+                                                  AppServices.navigation
+                                                      .openRoute(
+                                                        app: nav,
+                                                        address: st.address,
+                                                        latitude: st.latitude,
+                                                        longitude: st.longitude,
+                                                      );
+                                                },
+                                                icon: const Icon(
+                                                  Icons.navigation_rounded,
+                                                  size: 16,
+                                                ),
+                                                label: const Text('Ir'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Widget _statement(List<DeliveryOrder> orders) {

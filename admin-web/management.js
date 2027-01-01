@@ -1467,6 +1467,17 @@ export function createManagementController({
     return `${q(lat1)},${q(lng1)}->${q(lat2)},${q(lng2)}`;
   }
 
+
+  function getAdminMapboxToken() {
+    try {
+      const winTok = typeof window.TRAZAI_MAPBOX_TOKEN === 'string' ? window.TRAZAI_MAPBOX_TOKEN.trim() : '';
+      if (winTok.startsWith('pk.') && winTok.length > 20) return winTok;
+      const lsTok = (localStorage.getItem('trazai_mapbox_token') || '').trim();
+      if (lsTok.startsWith('pk.') && lsTok.length > 20) return lsTok;
+    } catch (_) {}
+    return '';
+  }
+
   async function fetchOsrmStreetRoute(lat1, lng1, lat2, lng2) {
     const key = routeGridKey(lat1, lng1, lat2, lng2);
     const cached = mgmtState.routeCache.get(key);
@@ -1475,16 +1486,28 @@ export function createManagementController({
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
+    const timer = setTimeout(() => controller.abort(), 4500);
     try {
-      const url =
-        `https://router.project-osrm.org/route/v1/driving/` +
-        `${lng1.toFixed(6)},${lat1.toFixed(6)};${lng2.toFixed(6)},${lat2.toFixed(6)}` +
+      const coordsPair = `${lng1.toFixed(6)},${lat1.toFixed(6)};${lng2.toFixed(6)},${lat2.toFixed(6)}`;
+      const mbToken = getAdminMapboxToken();
+      const osrmUrl =
+        `https://router.project-osrm.org/route/v1/driving/${coordsPair}` +
         `?overview=simplified&geometries=geojson`;
-      const res = await fetch(url, {
+      const primaryUrl = mbToken
+        ? `https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${coordsPair}` +
+          `?overview=simplified&geometries=geojson&access_token=${encodeURIComponent(mbToken)}`
+        : osrmUrl;
+
+      let res = await fetch(primaryUrl, {
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       });
+      if (!res.ok && mbToken) {
+        res = await fetch(osrmUrl, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+      }
       if (!res.ok) return null;
       const json = await res.json();
       const route = json?.routes?.[0];
@@ -1517,25 +1540,49 @@ export function createManagementController({
   const mapPoint = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) &&
     Math.abs(lat) <= 85.05 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0);
   const inMapRegion = item => state.region === 'ALL' || (item.countryCode || 'BR') === state.region;
-  const mapStyle = () => 'https://tiles.openfreemap.org/styles/' + $('map-style').value;
+  const isAdminDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+  const mapStyle = () => {
+    const sel = $('map-style');
+    const chosen = sel?.value || (isAdminDark() ? 'dark' : 'liberty');
+    return 'https://tiles.openfreemap.org/styles/' + chosen;
+  };
   let baseMap;
   let fitOnNextUpdate = true;
   let mapFallback = false;
   const pendingRoutes = new Map();
 
+  function setRasterFallbackTiles() {
+    const map = mgmtState.map;
+    if (!map) return;
+    if (baseMap) map.removeLayer(baseMap);
+    const dark = isAdminDark();
+    const mbToken = getAdminMapboxToken();
+    const tileUrl = mbToken
+      ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? 'dark-v11' : 'streets-v12'}/tiles/256/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(mbToken)}`
+      : dark
+        ? 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'
+        : 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
+    baseMap = window.L.tileLayer(tileUrl, {
+      attribution: mbToken ? '© Mapbox • © OpenStreetMap' : '© CARTO • © OpenStreetMap',
+      maxNativeZoom: 19,
+      maxZoom: 19,
+    }).addTo(map);
+  }
+
   function loadBaseMap() {
     const map = mgmtState.map;
+    if ($('map-style') && isAdminDark() && $('map-style').value === 'liberty') {
+      $('map-style').value = 'dark';
+    }
     const fallback = () => {
       if (mapFallback) return;
       mapFallback = true;
-      if (baseMap) map.removeLayer(baseMap);
-      baseMap = window.L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-        { attribution: '© Esri • HERE • OpenStreetMap', maxNativeZoom: 18, maxZoom: 19 },
-      ).addTo(map);
-      $('map-style').disabled = true;
-      $('map-notice').hidden = false;
-      $('map-notice').textContent = 'Mapa alternativo ativo. O mapa vetorial está indisponível neste navegador.';
+      setRasterFallbackTiles();
+      if ($('map-style')) $('map-style').disabled = true;
+      if ($('map-notice')) {
+        $('map-notice').hidden = false;
+        $('map-notice').textContent = 'Mapa raster CARTO ativo (sincronizado com o tema claro/escuro).';
+      }
     };
     if (!window.L.maplibreGL || !window.maplibregl) return fallback();
     try {
@@ -1557,6 +1604,21 @@ export function createManagementController({
 
   $('map-style')?.addEventListener('change', () => {
     if (baseMap && !mapFallback) baseMap.getMaplibreMap().setStyle(mapStyle());
+  });
+
+  window.addEventListener('trazai-theme-changed', (ev) => {
+    const dark = Boolean(ev?.detail?.isDark);
+    const sel = $('map-style');
+    if (sel && (sel.value === 'liberty' || sel.value === 'dark')) {
+      sel.value = dark ? 'dark' : 'liberty';
+    }
+    if (mapFallback) {
+      setRasterFallbackTiles();
+    } else if (baseMap) {
+      try {
+        baseMap.getMaplibreMap().setStyle(mapStyle());
+      } catch (_) {}
+    }
   });
 
   function ensureOpsMap() {

@@ -36,6 +36,26 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
   bool _mapMovedByUser = false;
   RouteResult? _liveRoute;
   String? _lastRouteKey;
+  LatLng? _storePoint;
+  String? _loadedStoreId;
+
+  Future<void> _ensureStorePoint(String restaurantId) async {
+    if (_loadedStoreId == restaurantId || restaurantId.isEmpty) return;
+    _loadedStoreId = restaurantId;
+    try {
+      final list = await AppServices.firestore.streamAllRestaurants().first;
+      final match = list.where((r) => r.id == restaurantId).firstOrNull;
+      if (!mounted) return;
+      if (match?.latitude != null &&
+          match?.longitude != null &&
+          match!.latitude!.abs() <= 90 &&
+          match.longitude!.abs() <= 180) {
+        setState(() {
+          _storePoint = LatLng(match.latitude!, match.longitude!);
+        });
+      }
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -891,12 +911,249 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     );
   }
 
-  CameraFit _trackingBounds(LatLng courier, LatLng destination) =>
+  CameraFit _trackingBounds(
+    LatLng courier,
+    LatLng destination, [
+    LatLng? store,
+  ]) =>
       CameraFit.coordinates(
-        coordinates: [courier, destination],
-        padding: const EdgeInsets.fromLTRB(40, 54, 40, 40),
+        coordinates: [
+          ?store,
+          courier,
+          destination,
+        ],
+        padding: const EdgeInsets.fromLTRB(42, 56, 48, 42),
         maxZoom: 16,
       );
+
+  List<Widget> _buildTrackingOverlays({
+    required LatLng courierPoint,
+    required LatLng? destinationPoint,
+    required LatLng? storePoint,
+    required List<LatLng> polylinePoints,
+  }) {
+    return [
+      if (destinationPoint != null && polylinePoints.length >= 2)
+        PolylineLayer(
+          polylines: [
+            Polyline(
+              points: polylinePoints,
+              pattern: _liveRoute?.isRealRoadRoute == true
+                  ? const StrokePattern.solid()
+                  : StrokePattern.dashed(segments: [8, 8]),
+              strokeWidth: 7.5,
+              color: Colors.white,
+            ),
+            Polyline(
+              points: polylinePoints,
+              pattern: _liveRoute?.isRealRoadRoute == true
+                  ? const StrokePattern.solid()
+                  : StrokePattern.dashed(segments: [8, 8]),
+              strokeWidth: 4.5,
+              color: AppPalette.crimson,
+            ),
+          ],
+        ),
+      MarkerLayer(
+        markers: [
+          if (storePoint != null)
+            Marker(
+              point: storePoint,
+              width: 38,
+              height: 38,
+              child: Tooltip(
+                message: 'Estabelecimento de origem',
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppPalette.obsidian,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2.2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.storefront_rounded,
+                    color: Color(0xFFFF6873),
+                    size: 19,
+                  ),
+                ),
+              ),
+            ),
+          if (destinationPoint != null)
+            Marker(
+              point: destinationPoint,
+              width: 40,
+              height: 40,
+              child: Tooltip(
+                message: 'Endereço de entrega',
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppPalette.emerald,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.22),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.home_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ),
+            ),
+          Marker(
+            point: courierPoint,
+            width: 52,
+            height: 52,
+            child: const TrazAiPulsingMapMarker(
+              color: AppPalette.crimson,
+              icon: Icons.two_wheeler_rounded,
+              size: 50,
+              iconSize: 21,
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  Future<void> _openExpandedTrackingMap({
+    required DeliveryOrder order,
+    required LatLng courierPoint,
+    required LatLng? destinationPoint,
+    required List<LatLng> polylinePoints,
+  }) async {
+    final fullCtrl = MapController();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: AppPalette.surfaceOf(context),
+      builder: (sheetCtx) => SizedBox(
+        height: MediaQuery.sizeOf(sheetCtx).height * 0.82,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.two_wheeler_rounded,
+                    color: AppPalette.crimson,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          order.courierName?.isNotEmpty == true
+                              ? '${order.courierName} • Em rota'
+                              : 'Mapa ao vivo da entrega',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppPalette.inkOf(sheetCtx),
+                          ),
+                        ),
+                        if (_liveRoute != null)
+                          Text(
+                            'Chega em ${_liveRoute!.formattedEta} • ${_liveRoute!.formattedDistance}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppPalette.mutedOf(sheetCtx),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Fechar',
+                    onPressed: () => Navigator.pop(sheetCtx),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Stack(
+                    children: [
+                      FlutterMap(
+                        mapController: fullCtrl,
+                        options: MapOptions(
+                          initialCenter: courierPoint,
+                          initialZoom: 15,
+                          initialCameraFit: destinationPoint == null
+                              ? null
+                              : _trackingBounds(
+                                  courierPoint,
+                                  destinationPoint,
+                                  _storePoint,
+                                ),
+                        ),
+                        children: [
+                          TrazAiMapLayer(
+                            overlays: _buildTrackingOverlays(
+                              courierPoint: courierPoint,
+                              destinationPoint: destinationPoint,
+                              storePoint: _storePoint,
+                              polylinePoints: polylinePoints,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Positioned(
+                        right: 10,
+                        top: 10,
+                        child: TrazAiMapControlBar(
+                          onRecenter: () {
+                            if (destinationPoint != null) {
+                              fullCtrl.fitCamera(
+                                _trackingBounds(
+                                  courierPoint,
+                                  destinationPoint,
+                                  _storePoint,
+                                ),
+                              );
+                            } else {
+                              fullCtrl.move(courierPoint, 15);
+                            }
+                          },
+                          onZoomIn: () => fullCtrl.move(
+                            fullCtrl.camera.center,
+                            (fullCtrl.camera.zoom + 1).clamp(3, 19),
+                          ),
+                          onZoomOut: () => fullCtrl.move(
+                            fullCtrl.camera.center,
+                            (fullCtrl.camera.zoom - 1).clamp(3, 19),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    fullCtrl.dispose();
+  }
 
   Widget _buildLiveMotoboyMapCard(DeliveryOrder order) {
     final isDark = AppPalette.isDark(context);
@@ -924,6 +1181,12 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
         ),
       );
     }
+    if (_loadedStoreId != order.restaurantId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureStorePoint(order.restaurantId);
+      });
+    }
+
     final courierPoint = LatLng(order.courierLat!, order.courierLng!);
     final destinationPoint =
         order.destinationLat != null &&
@@ -944,7 +1207,7 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
             if (!_mapMovedByUser &&
                 !_liveMap.camera.visibleBounds.contains(courierPoint)) {
               _liveMap.fitCamera(
-                _trackingBounds(courierPoint, destinationPoint),
+                _trackingBounds(courierPoint, destinationPoint, _storePoint),
               );
             }
           }
@@ -1101,101 +1364,38 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 220,
+            height: 256,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: FlutterMap(
-                key: ValueKey(order.id),
-                mapController: _liveMap,
-                options: MapOptions(
-                  onPositionChanged: (_, gesture) {
-                    if (gesture) _mapMovedByUser = true;
-                  },
-                  initialCenter: courierPoint,
-                  initialZoom: 15,
-                  initialCameraFit: destinationPoint == null
-                      ? null
-                      : _trackingBounds(courierPoint, destinationPoint),
-                ),
+              borderRadius: BorderRadius.circular(16),
+              child: Stack(
                 children: [
-                  TrazAiMapLayer(
-                    overlays: [
-                      if (destinationPoint != null &&
-                          polylinePoints.length >= 2)
-                        PolylineLayer(
-                          polylines: [
-                            Polyline(
-                              points: polylinePoints,
-                              pattern: _liveRoute?.isRealRoadRoute == true
-                                  ? const StrokePattern.solid()
-                                  : StrokePattern.dashed(
-                                      segments: [8, 8],
-                                    ),
-                              strokeWidth: 7.5,
-                              color: Colors.white,
+                  FlutterMap(
+                    key: ValueKey(order.id),
+                    mapController: _liveMap,
+                    options: MapOptions(
+                      onPositionChanged: (_, gesture) {
+                        if (gesture && !_mapMovedByUser) {
+                          setState(() => _mapMovedByUser = true);
+                        }
+                      },
+                      initialCenter: courierPoint,
+                      initialZoom: 15,
+                      initialCameraFit: destinationPoint == null
+                          ? null
+                          : _trackingBounds(
+                              courierPoint,
+                              destinationPoint,
+                              _storePoint,
                             ),
-                            Polyline(
-                              points: polylinePoints,
-                              pattern: _liveRoute?.isRealRoadRoute == true
-                                  ? const StrokePattern.solid()
-                                  : StrokePattern.dashed(
-                                      segments: [8, 8],
-                                    ),
-                              strokeWidth: 4.5,
-                              color: AppPalette.crimson,
-                            ),
-                          ],
+                    ),
+                    children: [
+                      TrazAiMapLayer(
+                        overlays: _buildTrackingOverlays(
+                          courierPoint: courierPoint,
+                          destinationPoint: destinationPoint,
+                          storePoint: _storePoint,
+                          polylinePoints: polylinePoints,
                         ),
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: courierPoint,
-                            width: 44,
-                            height: 44,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: AppPalette.crimson,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 2.5,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.25),
-                                    blurRadius: 6,
-                                  ),
-                                ],
-                              ),
-                              child: const Icon(
-                                Icons.two_wheeler_rounded,
-                                color: Colors.white,
-                                size: 22,
-                              ),
-                            ),
-                          ),
-                          if (destinationPoint != null)
-                            Marker(
-                              point: destinationPoint,
-                              width: 40,
-                              height: 40,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: AppPalette.emerald,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white,
-                                    width: 2.5,
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.home_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                        ],
                       ),
                     ],
                   ),
@@ -1240,6 +1440,42 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
                         ),
                       ),
                     ),
+                  Positioned(
+                    right: 8,
+                    top: 8,
+                    child: TrazAiMapControlBar(
+                      recenterHighlighted: _mapMovedByUser,
+                      recenterTooltip: 'Recentralizar rota ao vivo',
+                      onExpand: () => _openExpandedTrackingMap(
+                        order: order,
+                        courierPoint: courierPoint,
+                        destinationPoint: destinationPoint,
+                        polylinePoints: polylinePoints,
+                      ),
+                      onRecenter: () {
+                        setState(() => _mapMovedByUser = false);
+                        if (destinationPoint != null) {
+                          _liveMap.fitCamera(
+                            _trackingBounds(
+                              courierPoint,
+                              destinationPoint,
+                              _storePoint,
+                            ),
+                          );
+                        } else {
+                          _liveMap.move(courierPoint, 15);
+                        }
+                      },
+                      onZoomIn: () => _liveMap.move(
+                        _liveMap.camera.center,
+                        (_liveMap.camera.zoom + 1).clamp(3, 19),
+                      ),
+                      onZoomOut: () => _liveMap.move(
+                        _liveMap.camera.center,
+                        (_liveMap.camera.zoom - 1).clamp(3, 19),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
