@@ -9,14 +9,9 @@ import '../theme/app_motion.dart';
 /// Suporta tiles vetoriais OpenFreeMap (Light/Dark) e fallback raster CARTO Voyager / Dark Matter
 /// com paridade total de Dark Mode na Web e no Mobile.
 class TrazAiMapLayer extends StatefulWidget {
-  const TrazAiMapLayer({
-    super.key,
-    required this.overlays,
-    this.showAttribution = true,
-  });
+  const TrazAiMapLayer({super.key, required this.overlays});
 
   final List<Widget> overlays;
-  final bool showAttribution;
 
   @override
   State<TrazAiMapLayer> createState() => _TrazAiMapLayerState();
@@ -27,10 +22,13 @@ class _TrazAiMapLayerState extends State<TrazAiMapLayer> {
 
   @override
   Widget build(BuildContext context) {
-    final hasMapbox = MapConfig.hasMapbox;
+    final hasMapbox = MapConfig.hasMapbox && !_fallback;
     final useVector = !hasMapbox && !_fallback && MapigradeLayer.isSupported;
     final dark = AppPalette.isDark(context);
-    final rasterUrl = MapConfig.rasterTileUrl(dark: dark);
+    final rasterUrl = MapConfig.rasterTileUrl(
+      dark: dark,
+      allowMapbox: hasMapbox,
+    );
 
     return Stack(
       fit: StackFit.expand,
@@ -55,34 +53,46 @@ class _TrazAiMapLayerState extends State<TrazAiMapLayer> {
           TileLayer(
             key: ValueKey('ras_${dark}_$hasMapbox'),
             urlTemplate: rasterUrl,
+            errorTileCallback: hasMapbox
+                ? (tile, error, stackTrace) {
+                    if (mounted && !_fallback) setState(() => _fallback = true);
+                  }
+                : null,
             maxNativeZoom: 19,
             userAgentPackageName: 'br.com.trazai.delivery',
           ),
           ...widget.overlays,
         ],
-        if (widget.showAttribution)
+        if (hasMapbox)
           Align(
-            alignment: Alignment.bottomRight,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppPalette.surfaceOf(context).withValues(alpha: 0.86),
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(7),
-                ),
+            alignment: Alignment.bottomLeft,
+            child: Image.asset('assets/brand/mapbox.png', width: 88),
+          ),
+        Align(
+          alignment: Alignment.bottomRight,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppPalette.surfaceOf(context).withValues(alpha: 0.86),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(7),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: Text(
-                  MapConfig.attribution(usingVector: useVector),
-                  style: TextStyle(
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppPalette.mutedOf(context),
-                  ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Text(
+                MapConfig.attribution(
+                  usingVector: useVector,
+                  usingMapbox: hasMapbox,
+                ),
+                style: TextStyle(
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppPalette.mutedOf(context),
                 ),
               ),
             ),
           ),
+        ),
       ],
     );
   }
@@ -136,7 +146,7 @@ class _TrazAiPulsingMapMarkerState extends State<TrazAiPulsingMapMarker>
   Widget build(BuildContext context) {
     final reduceMotion =
         (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
-            _ctrl == null;
+        _ctrl == null;
     final core = Container(
       width: widget.size * 0.78,
       height: widget.size * 0.78,
@@ -216,8 +226,8 @@ class TrazAiMapControlBar extends StatelessWidget {
     final bg = active
         ? AppPalette.crimson
         : (isDark
-            ? const Color(0xE6151923)
-            : Colors.white.withValues(alpha: 0.94));
+              ? const Color(0xE6151923)
+              : Colors.white.withValues(alpha: 0.94));
     final fg = active ? Colors.white : AppPalette.inkOf(context);
     return Tooltip(
       message: tooltip,

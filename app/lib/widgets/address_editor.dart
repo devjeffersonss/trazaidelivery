@@ -31,6 +31,9 @@ class _AddressEditorState extends State<AddressEditor> {
   final _scroll = ScrollController();
   final _mapCtrl = MapController();
   bool _draggingMap = false;
+  bool _approximate = false;
+  bool _pinSelected = false;
+  bool get _needsPin => _approximate && !_pinSelected;
   late AppRegion _region = widget.initial?.region ?? widget.region;
   late final _street = TextEditingController(text: widget.initial?.street);
   late final _number = TextEditingController(text: widget.initial?.number);
@@ -78,6 +81,8 @@ class _AddressEditorState extends State<AddressEditor> {
 
   void _invalidate() {
     _origin = _pin = null;
+    _approximate = false;
+    _pinSelected = false;
     _match = _error = null;
     _offline = false;
   }
@@ -154,9 +159,14 @@ class _AddressEditorState extends State<AddressEditor> {
     point: _pin,
   );
 
-  void _move(LatLng point) {
+  void _move(LatLng point, {bool recenter = false}) {
     if (_busy) return;
-    if (const Distance().as(LengthUnit.Meter, _origin!, point) > 200) {
+    final meters = const Distance().as(LengthUnit.Meter, _origin!, point);
+    if (_approximate && meters > 3000) {
+      setState(() => _error = AppServices.i18n.t('address_outside_area'));
+      return;
+    }
+    if (!_approximate && meters > 200) {
       setState(
         () => _error = 'Para mover mais de 200 m, altere a rua ou o número e faça uma nova busca.',
       );
@@ -164,12 +174,13 @@ class _AddressEditorState extends State<AddressEditor> {
     }
     setState(() {
       _pin = point;
+      _pinSelected = !recenter;
       _error = null;
     });
   }
 
   Future<void> _submit({bool withoutMap = false}) async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy || _needsPin || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     final address = _address;
     if (address.label.length > 250) {
@@ -193,17 +204,23 @@ class _AddressEditorState extends State<AddressEditor> {
         if (!mounted) return;
         setState(() {
           _pin = _origin = found.point;
-          _match = found.details.label;
+          _approximate = found.approximate;
+          _match = found.approximate ? null : found.details.label;
         });
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (_scroll.hasClients) _scroll.jumpTo(0);
         });
         return;
       }
-      if (_pin != null && _pin != _origin) {
+      if (_pin != null && (_pin != _origin || _approximate)) {
         final adjusted = await AppServices.location.reverse(_pin!);
         if (adjusted.details.region != _region) {
           throw LocationFailure('Escolha um ponto em ${_region.countryName}.');
+        }
+        final postal = adjusted.details.postalCode;
+        if (_approximate && postal.isNotEmpty &&
+            !GeolocatorLocationService.matchesPostal(address.postalCode, postal, _region)) {
+          throw LocationFailure(AppServices.i18n.t('address_outside_area'));
         }
       }
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
@@ -319,7 +336,7 @@ class _AddressEditorState extends State<AddressEditor> {
                 mapController: _mapCtrl,
                 options: MapOptions(
                   initialCenter: pin,
-                  initialZoom: 17,
+                  initialZoom: _approximate ? 15 : 17,
                   minZoom: 12,
                   maxZoom: 19,
                   onTap: (_, point) {
@@ -335,7 +352,8 @@ class _AddressEditorState extends State<AddressEditor> {
                         event.source == MapEventSource.dragEnd;
                     if (!isDrag) return;
                     if (event is MapEventMoveEnd) {
-                      if (_draggingMap) setState(() => _draggingMap = false);
+                      if (!_draggingMap) return;
+                      setState(() => _draggingMap = false);
                       _move(event.camera.center);
                       if (_error != null && _pin != null) {
                         _mapCtrl.move(_pin!, event.camera.zoom);
@@ -351,7 +369,7 @@ class _AddressEditorState extends State<AddressEditor> {
                 children: [
                   TrazAiMapLayer(
                     overlays: [
-                      if (_origin != null)
+                      if (_origin != null && !_approximate)
                         CircleLayer(
                           circles: [
                             CircleMarker(
@@ -366,7 +384,7 @@ class _AddressEditorState extends State<AddressEditor> {
                             ),
                           ],
                         ),
-                      if (!_draggingMap)
+                      if (!_draggingMap && !_needsPin)
                         MarkerLayer(
                           markers: [
                             Marker(
@@ -427,8 +445,8 @@ class _AddressEditorState extends State<AddressEditor> {
                   onRecenter: _origin == null
                       ? null
                       : () {
-                          _move(_origin!);
-                          _mapCtrl.move(_origin!, 17);
+                          _move(_origin!, recenter: true);
+                          _mapCtrl.move(_origin!, _approximate ? 15 : 17);
                         },
                   onZoomIn: () => _mapCtrl.move(
                     _mapCtrl.camera.center,
@@ -463,7 +481,9 @@ class _AddressEditorState extends State<AddressEditor> {
           ),
         ),
       Text(
-        'Arraste ou toque no mapa para ajustar o pino (até 200 m).',
+        _approximate
+            ? AppServices.i18n.t('address_approximate')
+            : 'Arraste ou toque no mapa para ajustar o pino (até 200 m).',
         style: TextStyle(fontSize: 13, color: AppPalette.mutedOf(context)),
       ),
       const SizedBox(height: 18),
@@ -616,12 +636,14 @@ class _AddressEditorState extends State<AddressEditor> {
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                 ),
-                onPressed: _busy ? null : _submit,
+                onPressed: _busy || _needsPin || _lookingUpPostal ? null : _submit,
                 child: Text(
                   _busy
                       ? 'A verificar…'
                       : _pin == null
                       ? 'Localizar no mapa'
+                      : _needsPin
+                      ? AppServices.i18n.t('address_select_pin')
                       : 'Confirmar entrega aqui',
                 ),
               ),

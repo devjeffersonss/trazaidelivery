@@ -183,10 +183,8 @@ export async function calculateOrderDistanceKm(store: Data, input: Data): Promis
         }
       }
       logger.warn('checkoutQuote.mapbox_fallback', { status: mbReply.status });
-    } catch (error) {
-      logger.warn('checkoutQuote.mapbox_fallback', {
-        message: error instanceof Error ? error.message : 'fetch_failed',
-      });
+    } catch {
+      logger.warn('checkoutQuote.mapbox_fallback', { reason: 'fetch_failed' });
     }
   }
 

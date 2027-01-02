@@ -102,7 +102,7 @@ class OsrmRoutingService implements RoutingService {
         '${destination.longitude.toStringAsFixed(6)},${destination.latitude.toStringAsFixed(6)}';
 
     final effectiveToken = (mapboxAccessToken ?? '').trim();
-    final useMapbox = effectiveToken.isNotEmpty;
+    final useMapbox = effectiveToken.startsWith('pk.');
     final effectiveOsrm = osrmBaseUrl.trim().isEmpty
         ? MapConfig.osrmBaseUrl
         : osrmBaseUrl.trim();
@@ -110,40 +110,38 @@ class OsrmRoutingService implements RoutingService {
       '${effectiveOsrm.replaceAll(RegExp(r'/+$'), '')}/route/v1/driving/$coords'
       '?overview=full&geometries=geojson',
     );
-    final primaryUri = useMapbox
-        ? Uri.parse(
-            'https://api.mapbox.com/directions/v5/mapbox/driving-traffic/$coords'
-            '?geometries=geojson&overview=full&access_token=${Uri.encodeComponent(effectiveToken)}',
-          )
-        : osrmUri;
+    final mapboxUri = Uri.parse(
+      'https://api.mapbox.com/directions/v5/mapbox/driving-traffic/$coords'
+      '?geometries=geojson&overview=full&access_token=${Uri.encodeComponent(effectiveToken)}',
+    );
 
     final httpClient = client ?? http.Client();
     final ownsClient = client == null;
     try {
-      var usedMapbox = useMapbox;
-      var response = await httpClient
-          .get(primaryUri, headers: const {'Accept': 'application/json'})
-          .timeout(timeout);
-      if (response.statusCode != 200 && useMapbox) {
-        usedMapbox = false;
-        response = await httpClient
-            .get(osrmUri, headers: const {'Accept': 'application/json'})
-            .timeout(timeout);
-      }
-      if (response.statusCode != 200) {
-        return _fallbackRoute(origin, destination);
-      }
-
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        return _fallbackRoute(origin, destination);
-      }
-      final routes = decoded['routes'];
-      if (routes is! List || routes.isEmpty || routes.first is! Map) {
-        return _fallbackRoute(origin, destination);
+      Future<Map<String, dynamic>?> fetchRoute(Uri uri) async {
+        try {
+          final response = await httpClient
+              .get(uri, headers: const {'Accept': 'application/json'})
+              .timeout(timeout);
+          if (response.statusCode != 200) return null;
+          final routes = jsonDecode(response.body)['routes'];
+          if (routes is! List || routes.isEmpty || routes.first is! Map) {
+            return null;
+          }
+          final route = Map<String, dynamic>.from(routes.first as Map);
+          final distance = route['distance'];
+          if (distance is! num || !distance.isFinite || distance <= 0) {
+            return null;
+          }
+          return route;
+        } catch (_) {
+          return null;
+        }
       }
 
-      final primary = Map<String, dynamic>.from(routes.first as Map);
+      final mapboxRoute = useMapbox ? await fetchRoute(mapboxUri) : null;
+      final primary = mapboxRoute ?? await fetchRoute(osrmUri);
+      if (primary == null) return _fallbackRoute(origin, destination);
       final meters = (primary['distance'] as num?)?.toDouble();
       final seconds = (primary['duration'] as num?)?.toDouble();
       if (meters == null || meters <= 0) {
@@ -153,8 +151,8 @@ class OsrmRoutingService implements RoutingService {
       final rawKm = meters / 1000.0;
       final roundedKm =
           (math.max(DeliveryPricingService.minDistanceKm, rawKm) * 10)
-                  .roundToDouble() /
-              10;
+              .roundToDouble() /
+          10;
       final durationMin = seconds != null && seconds > 0
           ? (seconds / 60.0).ceil().clamp(1, 180)
           : (roundedKm / 26.0 * 60.0).round().clamp(3, 95);
@@ -183,7 +181,7 @@ class OsrmRoutingService implements RoutingService {
         durationMinutes: durationMin,
         polylinePoints: points,
         isRealRoadRoute: true,
-        providerName: usedMapbox ? 'Mapbox' : 'OSRM',
+        providerName: mapboxRoute != null ? 'Mapbox' : 'OSRM',
       );
       _putCache(key, result);
       return result;

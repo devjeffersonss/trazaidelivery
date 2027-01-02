@@ -145,6 +145,9 @@ class LocalizationService extends ValueNotifier<AppLanguage> {
 
   static const Map<AppLanguage, Map<String, String>> _strings = {
     AppLanguage.ptBr: {
+      'address_approximate': 'O mapa mostra a área do CEP. Toque no local exato da entrega ou arraste o mapa.',
+      'address_select_pin': 'Marque o ponto de entrega',
+      'address_outside_area': 'Escolha um ponto mais próximo da área do CEP.',
       'deliver_to': 'ENTREGAR EM',
       'choose_address': 'Escolher endereço',
       'search_hint': 'Buscar produtos, mercados, farmácias, lojas...',
@@ -428,6 +431,8 @@ class LocalizationService extends ValueNotifier<AppLanguage> {
       'kds_fullscreen': 'Tela cheia',
       'kds_fullscreen_error': 'Tela cheia indisponível',
       'demand_title': 'Mapa de demanda',
+      'demand_outside': 'O GPS está fora do país selecionado. Confira a localização e a região do app.',
+      'demand_retry': 'Atualizar GPS',
       'demand_gps': 'Ative o GPS para ver as lojas próximas.',
       'demand_legend': 'Verde • loja aberta   Vermelho • corridas prontas',
       'statement_1': 'Hoje',
@@ -569,6 +574,9 @@ class LocalizationService extends ValueNotifier<AppLanguage> {
       'sign_up': 'Cadastre-se',
     },
     AppLanguage.ptPt: {
+      'address_approximate': 'O mapa mostra a zona do código postal. Toque no local exato da entrega ou arraste o mapa.',
+      'address_select_pin': 'Marque o local de entrega',
+      'address_outside_area': 'Escolha um ponto mais próximo da zona do código postal.',
       'deliver_to': 'ENTREGAR EM',
       'choose_address': 'Escolher morada',
       'search_hint': 'Procurar produtos, mercados, farmácias, lojas...',
@@ -852,6 +860,8 @@ class LocalizationService extends ValueNotifier<AppLanguage> {
       'kds_fullscreen': 'Ecrã inteiro',
       'kds_fullscreen_error': 'Ecrã inteiro indisponível',
       'demand_title': 'Mapa de procura',
+      'demand_outside': 'O GPS está fora do país selecionado. Verifique a localização e a região da aplicação.',
+      'demand_retry': 'Atualizar GPS',
       'demand_gps': 'Ative o GPS para ver as lojas próximas.',
       'demand_legend': 'Verde • loja aberta   Vermelho • entregas prontas',
       'statement_1': 'Hoje',
@@ -993,6 +1003,9 @@ class LocalizationService extends ValueNotifier<AppLanguage> {
       'sign_up': 'Registar-se',
     },
     AppLanguage.en: {
+      'address_approximate': 'The map shows the postal code area. Tap the exact delivery point or drag the map.',
+      'address_select_pin': 'Select the delivery point',
+      'address_outside_area': 'Choose a point closer to the postal code area.',
       'deliver_to': 'DELIVER TO',
       'choose_address': 'Choose address',
       'search_hint': 'Search products, grocery, pharmacy, stores...',
@@ -1273,6 +1286,8 @@ class LocalizationService extends ValueNotifier<AppLanguage> {
       'kds_fullscreen': 'Full screen',
       'kds_fullscreen_error': 'Full screen unavailable',
       'demand_title': 'Demand map',
+      'demand_outside': 'Your GPS position is outside the selected country. Check your location and app region.',
+      'demand_retry': 'Refresh GPS',
       'demand_gps': 'Enable GPS to see nearby stores.',
       'demand_legend': 'Green • open store   Red • ready deliveries',
       'statement_1': 'Today',

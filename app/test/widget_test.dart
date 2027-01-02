@@ -18,6 +18,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:app/homePage.dart';
 import 'package:app/restaurant_shell_page.dart';
+import 'package:app/motoboy_shell_page.dart';
 import 'package:app/restaurants_portal_page.dart';
 import 'package:app/order_receipt_page.dart';
 import 'package:app/order_tracking_page.dart';
@@ -1818,6 +1819,52 @@ void main() {
     AppMotion.enableAmbientLoops = true;
     fakeFirestore.dispose();
     AppServices.resetDefaults();
+  });
+
+  testWidgets('Mapa do motoboy rejeita GPS fora da região e permite atualizar', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final user = await fakeAuth.signInWithEmailAndPassword(
+      email: 'motoboy@example.com',
+      password: '123456',
+    );
+    await fakeFirestore.upsertUserProfile(UserProfile(
+      uid: user.uid,
+      name: 'Motoboy',
+      email: user.email!,
+      phone: '',
+      selectedAddress: '',
+      savedAddresses: const [],
+      favoriteRestaurantIds: const [],
+      accountType: 'motoboy',
+      lastLat: 37.421998,
+      lastLng: -122.084,
+    ));
+    AppServices.location = _FakeLocationService(
+      overridePoint: const LatLng(37.421998, -122.084),
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.darkTheme,
+      home: const MotoboyShellPage(),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mapa de demanda'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FlutterMap), findsNothing);
+    expect(find.text('Atualizar GPS'), findsOneWidget);
+    expect((await fakeFirestore.getUserProfile(user.uid))!.lastLocationAt, isNull);
+
+    AppServices.location = _FakeLocationService(
+      overridePoint: const LatLng(-15.856644, -48.118074),
+    );
+    await tester.tap(find.text('Atualizar GPS'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FlutterMap>(find.byType(FlutterMap)).options.initialCenter,
+        const LatLng(-15.856644, -48.118074));
+    Navigator.of(tester.element(find.byType(FlutterMap))).pop();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Busca sem acento, cardápio e adicionais com observação', (tester) async {

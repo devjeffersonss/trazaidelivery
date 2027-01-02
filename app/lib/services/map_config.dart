@@ -47,8 +47,8 @@ class MapConfig {
   }
 
   /// URL de tiles raster @2x (Mapbox comercial quando ativo; CARTO Dark/Voyager no modo gratuito).
-  static String rasterTileUrl({required bool dark}) {
-    if (hasMapbox) {
+  static String rasterTileUrl({required bool dark, bool allowMapbox = true}) {
+    if (hasMapbox && allowMapbox) {
       final styleId = dark ? 'mapbox/dark-v11' : 'mapbox/streets-v12';
       final token = Uri.encodeQueryComponent(mapboxAccessToken);
       return 'https://api.mapbox.com/styles/v1/$styleId/tiles/256/{z}/{x}/{y}@2x?access_token=$token';
@@ -58,8 +58,11 @@ class MapConfig {
         : 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
   }
 
-  static String attribution({required bool usingVector}) {
-    if (hasMapbox) return '© Mapbox • © OpenStreetMap';
+  static String attribution({
+    required bool usingVector,
+    required bool usingMapbox,
+  }) {
+    if (usingMapbox) return '© Mapbox • © OpenStreetMap';
     return usingVector
         ? 'OpenFreeMap • © OpenStreetMap'
         : '© CARTO • © OpenStreetMap';

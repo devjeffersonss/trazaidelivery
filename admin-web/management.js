@@ -1467,7 +1467,6 @@ export function createManagementController({
     return `${q(lat1)},${q(lng1)}->${q(lat2)},${q(lng2)}`;
   }
 
-
   function getAdminMapboxToken() {
     try {
       const winTok = typeof window.TRAZAI_MAPBOX_TOKEN === 'string' ? window.TRAZAI_MAPBOX_TOKEN.trim() : '';
@@ -1485,8 +1484,6 @@ export function createManagementController({
       return cached.data;
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
     try {
       const coordsPair = `${lng1.toFixed(6)},${lat1.toFixed(6)};${lng2.toFixed(6)},${lat2.toFixed(6)}`;
       const mbToken = getAdminMapboxToken();
@@ -1498,19 +1495,21 @@ export function createManagementController({
           `?overview=simplified&geometries=geojson&access_token=${encodeURIComponent(mbToken)}`
         : osrmUrl;
 
-      let res = await fetch(primaryUrl, {
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
-      if (!res.ok && mbToken) {
-        res = await fetch(osrmUrl, {
-          headers: { Accept: 'application/json' },
-          signal: controller.signal,
-        });
-      }
-      if (!res.ok) return null;
-      const json = await res.json();
-      const route = json?.routes?.[0];
+      const fetchRoute = async url => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        try {
+          const res = await fetch(url, { signal: controller.signal });
+          if (!res.ok) return null;
+          const route = (await res.json())?.routes?.[0];
+          return route?.geometry?.coordinates?.length >= 2 ? route : null;
+        } catch {
+          return null;
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+      const route = await fetchRoute(primaryUrl) ?? (mbToken ? await fetchRoute(osrmUrl) : null);
       const coords = route?.geometry?.coordinates;
       if (!Array.isArray(coords) || coords.length < 2) return null;
 
@@ -1532,8 +1531,6 @@ export function createManagementController({
       return data;
     } catch (_) {
       return null;
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -1551,22 +1548,46 @@ export function createManagementController({
   let mapFallback = false;
   const pendingRoutes = new Map();
 
-  function setRasterFallbackTiles() {
+  let mapboxFailed = false;
+
+  function setRasterTiles() {
     const map = mgmtState.map;
     if (!map) return;
     if (baseMap) map.removeLayer(baseMap);
-    const dark = isAdminDark();
-    const mbToken = getAdminMapboxToken();
+    const dark = $('map-style')?.value === 'dark';
+    const mbToken = mapboxFailed ? '' : getAdminMapboxToken();
     const tileUrl = mbToken
       ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? 'dark-v11' : 'streets-v12'}/tiles/256/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(mbToken)}`
       : dark
         ? 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'
         : 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
-    baseMap = window.L.tileLayer(tileUrl, {
-      attribution: mbToken ? '© Mapbox • © OpenStreetMap' : '© CARTO • © OpenStreetMap',
+    const layer = window.L.tileLayer(tileUrl, {
+      attribution: mbToken
+        ? '<a href="https://www.mapbox.com/about/maps/">© Mapbox</a> • <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> • <a href="https://www.mapbox.com/map-feedback/">Melhorar o mapa</a>'
+        : '© CARTO • © OpenStreetMap',
       maxNativeZoom: 19,
       maxZoom: 19,
-    }).addTo(map);
+    });
+    baseMap = layer;
+    if (mbToken) {
+      layer.once('tileerror', () => {
+        if (layer !== baseMap) return;
+        mapboxFailed = true;
+        setRasterTiles();
+      });
+    }
+    layer.addTo(map);
+    const container = layer.getContainer();
+    if (mbToken && container) {
+      const logo = document.createElement('img');
+      logo.src = './mapbox.png';
+      logo.alt = 'Mapbox';
+      logo.width = 88;
+      const control = window.L.control({ position: 'bottomleft' });
+      control.onAdd = () => logo;
+      control.addTo(map);
+      layer.once('remove', () => control.remove());
+    }
   }
 
   function loadBaseMap() {
@@ -1574,11 +1595,14 @@ export function createManagementController({
     if ($('map-style') && isAdminDark() && $('map-style').value === 'liberty') {
       $('map-style').value = 'dark';
     }
+    if (getAdminMapboxToken()) {
+      setRasterTiles();
+      return;
+    }
     const fallback = () => {
       if (mapFallback) return;
       mapFallback = true;
-      setRasterFallbackTiles();
-      if ($('map-style')) $('map-style').disabled = true;
+      setRasterTiles();
       if ($('map-notice')) {
         $('map-notice').hidden = false;
         $('map-notice').textContent = 'Mapa raster CARTO ativo (sincronizado com o tema claro/escuro).';
@@ -1603,7 +1627,9 @@ export function createManagementController({
   }
 
   $('map-style')?.addEventListener('change', () => {
-    if (baseMap && !mapFallback) baseMap.getMaplibreMap().setStyle(mapStyle());
+    if (!baseMap) return;
+    if (baseMap.getMaplibreMap) baseMap.getMaplibreMap().setStyle(mapStyle());
+    else setRasterTiles();
   });
 
   window.addEventListener('trazai-theme-changed', (ev) => {
@@ -1612,8 +1638,8 @@ export function createManagementController({
     if (sel && (sel.value === 'liberty' || sel.value === 'dark')) {
       sel.value = dark ? 'dark' : 'liberty';
     }
-    if (mapFallback) {
-      setRasterFallbackTiles();
+    if (baseMap && !baseMap.getMaplibreMap) {
+      setRasterTiles();
     } else if (baseMap) {
       try {
         baseMap.getMaplibreMap().setStyle(mapStyle());

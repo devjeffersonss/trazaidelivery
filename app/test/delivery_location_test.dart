@@ -404,6 +404,7 @@ void main() {
   test(
     'MapConfig + Mapbox Geocoding/Directions com failover automático para OSRM',
     () async {
+      addTearDown(MapConfig.reset);
       MapConfig.configure(mapboxAccessToken: 'pk.test_public_token_for_mapbox');
       expect(MapConfig.hasMapbox, isTrue);
       expect(
@@ -418,10 +419,31 @@ void main() {
         contains('basemaps.cartocdn.com/dark_all'),
       );
 
-      MapConfig.configure(
-        mapboxAccessToken: 'pk.test_public_token_for_mapbox',
-      );
+      MapConfig.configure(mapboxAccessToken: 'pk.test_public_token_for_mapbox');
       expect(MapConfig.hasMapbox, isTrue);
+
+      for (final (point, country) in [(_paulista, 'br'), (_lisbon, 'pt')]) {
+        final service = GeolocatorLocationService(
+          httpClient: MockClient((req) async {
+            expect(req.url.queryParameters['country'], country);
+            expect(req.url.queryParameters.containsKey('limit'), isFalse);
+            return http.Response(
+              jsonEncode({
+                'features': [
+                  {
+                    'text': 'Rua Central',
+                    'place_type': ['address'],
+                    'address': '42',
+                  },
+                ],
+              }),
+              200,
+            );
+          }),
+        );
+        final result = await service.reverse(point);
+        expect(result.details.number, '42');
+      }
 
       // Valida parseMapboxFeature e bloqueio de país vizinho (Espanha em caixa PT)
       final mbParsed = GeolocatorLocationService.parseMapboxFeature({
@@ -494,6 +516,83 @@ void main() {
       MapConfig.reset();
     },
   );
+
+  test('Seleciona a morada portuguesa com o código postal correto', () async {
+    MapConfig.configure(mapboxAccessToken: 'pk.test_public_token_for_mapbox');
+    final location = GeolocatorLocationService(
+      httpClient: MockClient((req) async {
+        expect(req.url.queryParameters['country'], 'pt');
+        return http.Response.bytes(utf8.encode(jsonEncode({
+          'features': [
+            for (final code in ['1100-049', '1100-048'])
+              {
+                'place_type': ['address'],
+                'text': 'Rua Augusta',
+                'address': '12',
+                'center': [-9.1393, code == '1100-048' ? 38.7223 : 38.72],
+                'context': [
+                  {'id': 'postcode.1', 'text': code},
+                  {'id': 'place.1', 'text': 'Lisboa'},
+                  {'id': 'country.1', 'short_code': 'pt'},
+                ],
+              },
+          ],
+        })), 200);
+      }),
+    );
+    final result = await location.resolveAddress(_portugal);
+    expect(result.point, _lisbon);
+    expect(result.approximate, isFalse);
+  });
+
+  testWidgets('CEP de Ceilândia rejeita Sobradinho e exige um ponto de entrega', (tester) async {
+    MapConfig.configure(mapboxAccessToken: 'pk.test_public_token_for_mapbox');
+    AppServices.location = GeolocatorLocationService(
+      httpClient: MockClient((req) async {
+        final area = req.url.queryParameters['types'] == 'postcode';
+        final feature = {
+          'place_type': [area ? 'postcode' : 'address'],
+          'text': area ? '72238' : 'Conjunto A',
+          if (!area) 'address': '37',
+          'center': area ? [-48.118074, -15.856644] : [-47.758165, -15.645976],
+          'context': [
+            if (!area) {'id': 'postcode.1', 'text': '73270'},
+            {'id': 'place.1', 'text': 'Brasília'},
+            {'id': 'region.1', 'short_code': 'BR-DF'},
+            {'id': 'country.1', 'short_code': 'br'},
+          ],
+        };
+        return http.Response.bytes(utf8.encode(jsonEncode({'features': [feature]})), 200);
+      }),
+    );
+    AppServices.postal = HttpPostalLookupService(
+      client: MockClient((_) async => http.Response('Not found', 404)),
+    );
+    await start(tester, (_) {});
+    await tap(tester, 'Adicionar endereço');
+    for (final entry in {
+      'Rua ou avenida': 'Quadra SHPS Quadra 702 Conjunto A',
+      'Número': '37',
+      'Cidade': 'Brasília',
+      'Estado ou UF': 'DF',
+      'CEP': '72238-503',
+    }.entries) {
+      await tester.enterText(find.byKey(ValueKey(entry.key)), entry.value);
+    }
+    await tester.pumpAndSettle();
+    await tap(tester, 'Localizar no mapa');
+    expect(find.textContaining('Encontrado no mapa'), findsNothing);
+    final button = find.byKey(const Key('save_new_address_button'));
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    final map = find.byType(FlutterMap);
+    expect(tester.widget<FlutterMap>(map).options.initialCenter,
+        const LatLng(-15.856644, -48.118074));
+    await tester.ensureVisible(map);
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(map) + const Offset(45, 0));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+  });
 
   testWidgets(
     'AddressEditor preenche Rua, Bairro, Cidade e UF automaticamente ao digitar CEP',

@@ -1287,7 +1287,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
                 children: [
                   TrazAiMapLayer(
-                    showAttribution: false,
                     overlays: [
                       PolylineLayer(
                         polylines: [

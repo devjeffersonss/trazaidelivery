@@ -9,13 +9,20 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import '../models/catalog_models.dart' show catalogSearchKey;
 import '../models/delivery_address.dart';
 import 'app_services.dart';
 import 'map_config.dart';
 import 'region_service.dart';
 
 class LocationResult {
-  const LocationResult(this.details, this.point, {this.accuracy});
+  const LocationResult(
+    this.details,
+    this.point, {
+    this.accuracy,
+    this.approximate = false,
+  });
+  final bool approximate;
   final DeliveryAddress details;
   final LatLng point;
   final double? accuracy;
@@ -171,11 +178,8 @@ class GeolocatorLocationService implements LocationService {
             final result = await reverse(
               LatLng(location.latitude, location.longitude),
             );
-            if (result.details.region == region) return result;
+            if (_matchesAddress(address, result.details)) return result;
           }
-          throw LocationFailure(
-            'Não encontramos este endereço em ${region.countryName}. Confira os dados.',
-          );
         }
       } on LocationFailure {
         rethrow;
@@ -184,8 +188,7 @@ class GeolocatorLocationService implements LocationService {
       }
     }
 
-    // 3. Fallback HTTP universal (Web + Desktop + contingência Mobile):
-    // Nominatim OpenStreetMap + coordenadas de CEP (BrasilAPI) / CP (GeoAPI.pt)
+    // Nominatim e, em Portugal, uma área aproximada via GeoAPI.pt.
     return _resolveViaOpenApis(address, region);
   }
 
@@ -223,49 +226,100 @@ class GeolocatorLocationService implements LocationService {
     return _reverseViaNominatim(point, region);
   }
 
+  static bool matchesPostal(String expected, String actual, AppRegion region) {
+    final digits = actual.replaceAll(RegExp(r'\D'), '');
+    final target = expected.replaceAll(RegExp(r'\D'), '');
+    final prefixLength = region == AppRegion.br ? 5 : 4;
+    return (digits.length == prefixLength || digits.length == prefixLength + 3) &&
+        target.startsWith(digits);
+  }
+
+  static bool _matchesAddress(DeliveryAddress input, DeliveryAddress candidate) {
+    if (candidate.region != input.region) return false;
+    if (input.postalCode.isNotEmpty &&
+        !matchesPostal(input.postalCode, candidate.postalCode, input.region!)) {
+      return false;
+    }
+    if (input.number.isNotEmpty && input.number != candidate.number) return false;
+    if (input.state.isNotEmpty && candidate.state.isNotEmpty &&
+        input.state.toUpperCase() != candidate.state.toUpperCase()) {
+      return false;
+    }
+    if (input.city.isEmpty && input.number.isEmpty) return true;
+    if (input.city.isNotEmpty && candidate.city.isNotEmpty &&
+        catalogSearchKey(input.city) != catalogSearchKey(candidate.city)) {
+      return false;
+    }
+    // Preserve os números de quadra e os nomes próprios do logradouro.
+    Set<String> streetParts(String street) => catalogSearchKey(street)
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((word) => word.isNotEmpty)
+        .toSet()
+      ..removeAll({'rua', 'r', 'avenida', 'av', 'quadra', 'qd', 'conjunto', 'cj',
+        'de', 'da', 'do', 'das', 'dos', 'e'});
+    final expected = streetParts(input.street);
+    return expected.isNotEmpty && streetParts(candidate.street).containsAll(expected);
+  }
+
   Future<LocationResult?> _resolveViaMapbox(
     DeliveryAddress address,
     AppRegion region,
   ) async {
     final token = Uri.encodeQueryComponent(MapConfig.mapboxAccessToken);
-    final query = Uri.encodeComponent(address.searchQuery);
     final country = region.code.toLowerCase();
-    final uri = Uri.parse(
-      'https://api.mapbox.com/geocoding/v5/mapbox.places/$query.json'
-      '?country=$country&language=pt&limit=5'
-      '&types=address,postcode,locality,neighborhood,place'
-      '&access_token=$token',
-    );
     final client = httpClient ?? http.Client();
     final owns = httpClient == null;
-    try {
+
+    Future<List> search(String text, String types) async {
+      final query = Uri.encodeComponent(text);
+      final uri = Uri.parse(
+        'https://api.mapbox.com/geocoding/v5/mapbox.places/$query.json'
+        '?country=$country&language=pt&limit=5&types=$types&access_token=$token',
+      );
       final res = await client
           .get(uri, headers: const {'Accept': 'application/json'})
           .timeout(const Duration(seconds: 7));
-      if (res.statusCode != 200) return null;
-      final decoded = jsonDecode(
-        utf8.decode(res.bodyBytes, allowMalformed: true),
-      );
-      if (decoded is! Map) return null;
-      final features = decoded['features'];
-      if (features is! List || features.isEmpty) {
-        throw const LocationFailure(
-          'Endereço não encontrado. Confira a rua, a cidade e o código postal.',
-        );
-      }
-      for (final raw in features) {
-        if (raw is! Map) continue;
-        final parsed = parseMapboxFeature(
-          Map<String, dynamic>.from(raw),
-          fallback: address,
-        );
-        if (parsed != null && parsed.details.region == region) {
-          return parsed;
+      if (res.statusCode != 200) return [];
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      return decoded is Map && decoded['features'] is List
+          ? decoded['features'] as List
+          : [];
+    }
+
+    try {
+      final features = await search(address.searchQuery, 'address');
+      for (final raw in features.whereType<Map>()) {
+        final parsed = parseMapboxFeature(Map<String, dynamic>.from(raw));
+        if (parsed == null || parsed.details.region != region) continue;
+        if (raw['place_type'] is! List || !(raw['place_type'] as List).contains('address')) {
+          continue;
         }
+        if (_matchesAddress(address, parsed.details)) return parsed;
       }
-      throw LocationFailure(
-        'Não encontramos este endereço em ${region.countryName}. Confira os dados.',
-      );
+
+      if (address.postalCode.isEmpty) return null;
+      final areas = await search(address.postalCode, 'postcode');
+      for (final raw in areas.whereType<Map>()) {
+        final parsed = parseMapboxFeature(Map<String, dynamic>.from(raw));
+        if (parsed == null || parsed.details.region != region) continue;
+        if (!matchesPostal(address.postalCode, raw['text']?.toString() ?? '', region)) {
+          continue;
+        }
+        if (address.city.isNotEmpty && parsed.details.city.isNotEmpty &&
+            catalogSearchKey(address.city) != catalogSearchKey(parsed.details.city)) {
+          continue;
+        }
+        if (address.state.isNotEmpty && parsed.details.state.isNotEmpty &&
+            address.state.toUpperCase() != parsed.details.state.toUpperCase()) {
+          continue;
+        }
+        return LocationResult(
+          address.withPoint(parsed.point),
+          parsed.point,
+          approximate: true,
+        );
+      }
+      return null;
     } finally {
       if (owns) client.close();
     }
@@ -280,7 +334,7 @@ class GeolocatorLocationService implements LocationService {
         '${point.longitude.toStringAsFixed(6)},${point.latitude.toStringAsFixed(6)}';
     final uri = Uri.parse(
       'https://api.mapbox.com/geocoding/v5/mapbox.places/$coords.json'
-      '?language=pt&limit=3'
+      '?language=pt&country=${region.code.toLowerCase()}'
       '&types=address,postcode,locality,neighborhood,place'
       '&access_token=$token',
     );
@@ -408,7 +462,7 @@ class GeolocatorLocationService implements LocationService {
       postalCode:
           DeliveryAddress.formatPostalCode(postcode, region) ??
           fallback?.postalCode ??
-          '',
+          (postcode.length == (region == AppRegion.br ? 5 : 4) ? postcode : ''),
       extra: fallback?.extra ?? '',
       nickname: fallback?.nickname ?? '',
       deliveryInstructions: fallback?.deliveryInstructions ?? '',
@@ -454,24 +508,21 @@ class GeolocatorLocationService implements LocationService {
             final lng = double.tryParse(item['lon']?.toString() ?? '');
             if (lat == null || lng == null) continue;
             if (AppRegion.detectFromCoordinates(lat, lng) != region) continue;
-            final parsed = parseNominatimPlace(
-              LatLng(lat, lng),
-              item,
-              fallback: address,
-            );
-            if (parsed.details.region == region) return parsed;
+            final parsed = parseNominatimPlace(LatLng(lat, lng), item);
+            if (_matchesAddress(address, parsed.details)) return parsed;
           }
         }
       }
     } on LocationFailure {
       rethrow;
     } catch (_) {
-      // Tenta fallback de coordenadas via BrasilAPI v2 / GeoAPI.pt se houver CEP/CP
+      // A consulta postal de Portugal pode ainda fornecer uma área aproximada.
     } finally {
       if (owns) client.close();
     }
 
-    if (address.postalCode.isNotEmpty) {
+    // A BrasilAPI pode devolver o centro da cidade para um CEP de outro bairro.
+    if (region == AppRegion.pt && address.postalCode.isNotEmpty) {
       final postalInfo = await AppServices.postal.lookup(
         address.postalCode,
         region,
@@ -485,6 +536,7 @@ class GeolocatorLocationService implements LocationService {
         return LocationResult(
           address.withPoint(postalInfo.point!),
           postalInfo.point!,
+          approximate: true,
         );
       }
     }
@@ -604,7 +656,7 @@ class GeolocatorLocationService implements LocationService {
       postalCode:
           DeliveryAddress.formatPostalCode(postcode, region) ??
           fallback?.postalCode ??
-          '',
+          (postcode.length == (region == AppRegion.br ? 5 : 4) ? postcode : ''),
       extra: fallback?.extra ?? '',
       nickname: fallback?.nickname ?? '',
       deliveryInstructions: fallback?.deliveryInstructions ?? '',

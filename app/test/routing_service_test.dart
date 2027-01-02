@@ -110,6 +110,33 @@ void main() {
       expect(result.durationMinutes, 9);
     });
 
+    test('tenta OSRM quando o Mapbox falha ou não devolve rota', () async {
+      for (final offline in [true, false]) {
+        final service = OsrmRoutingService(
+          mapboxAccessToken: 'pk.test_public_token_for_mapbox',
+          client: MockClient((req) async {
+            if (req.url.host == 'api.mapbox.com') {
+              if (offline) throw http.ClientException('offline');
+              return http.Response('{"routes":[]}', 200);
+            }
+            expect(
+              req.url.queryParameters.containsKey('access_token'),
+              isFalse,
+            );
+            return http.Response(
+              '{"routes":[{"distance":2000,"duration":300}]}',
+              200,
+            );
+          }),
+        );
+        final route = await service.calculateRoute(
+          origin: origin,
+          destination: destination,
+        );
+        expect(route.providerName, 'OSRM');
+      }
+    });
+
     test('faz fallback gracioso para Haversine quando servidor retorna erro',
         () async {
       final mockClient = MockClient(

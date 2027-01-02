@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { mountDeliveryScene } from './scene3d.js';
-import { createManagementController } from './management.js?v=mapa-1';
+import { createManagementController } from './management.js?v=mapa-2';
 import { createDashboardController } from './dashboard.js';
 import {
   getAuth,

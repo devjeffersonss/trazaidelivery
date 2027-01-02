@@ -83,7 +83,7 @@ projeto-flutter-aprendizado/
 ├── admin-web/                    # Painel Administrativo "TrazAi Gestor" (HTML/CSS/JS + Firebase + Leaflet)
 │   ├── index.html                # Dashboard, KYC modal, modalidades de ganho, Plus, Indique & Ganhe, mapa e SAC
 │   ├── app.js                    # Dashboard, aprovações, revisão KYC com zoom/rotação, SAC e pedidos
-│   ├── management.js             # Modalidades de ganho, tarifas, Plus/Indicação, cupons, repasses, mapa OSRM, RBAC
+│   ├── management.js             # Modalidades de ganho, tarifas, Plus/Indicação, cupons, repasses, mapa Mapbox, RBAC
 │   └── styles.css                # Design system Obsidian + Crimson + Plus Jakarta Sans
 ├── landing-web/                  # Página Institucional Editorial (sem exposição de stack técnica, % ou link do Gestor)
 │   ├── index.html                # Showcase editorial, 4 pilares de logística inteligente, BR/PT e links do app
@@ -135,7 +135,7 @@ Os agentes de [segurança](.codex/agents/seguranca.toml), [design](.codex/agents
 
 O cliente escolhe Pix ou cartão em BRL no Brasil e MB WAY, Multibanco ou cartão em EUR em Portugal (todos validados na conta Stripe TrazAi delivery), pagando **diretamente dentro do aplicativo TrazAi** (via `PaymentIntent` + Stripe Payment Element embutido no app Web via `HtmlElementView` e no Android/iOS via `WebView` + `stripeElement`, sem redirecionar para o Checkout Pro externo). A opção em dinheiro continua no fluxo de pagamento na entrega. Caso precise desativar o Multibanco em uma compilação específica, passe `--dart-define=STRIPE_MULTIBANCO_ENABLED=false`.
 
-O servidor consulta o catálogo (incluindo grupos de adicionais/opções com preços autoritativos) e a rota (OSRM com fallback Haversine), calcula o preço e compara o total com o valor apresentado pelo app. A tentativa fica em `stripe_checkouts`, acessível apenas pelo servidor. O app aguarda a rota real antes de enviar o total, guarda o identificador local da tentativa para retomar ou cancelar o pagamento e informa o motivo caso um meio de pagamento ainda não esteja habilitado na conta Stripe. A loja recebe o pedido digital após a confirmação do Stripe. Para dinheiro, o servidor cria o pedido com pagamento pendente na entrega. A transação revalida o cashback e registra o uso do cupom uma única vez.
+O servidor consulta o catálogo (incluindo grupos de adicionais/opções com preços autoritativos) e a rota (Mapbox Directions, com fallback para OSRM e estimativa Haversine), calcula o preço e compara o total com o valor apresentado pelo app. A tentativa fica em `stripe_checkouts`, acessível apenas pelo servidor. O app aguarda a rota real antes de enviar o total, guarda o identificador local da tentativa para retomar ou cancelar o pagamento e informa o motivo caso um meio de pagamento ainda não esteja habilitado na conta Stripe. A loja recebe o pedido digital após a confirmação do Stripe. Para dinheiro, o servidor cria o pedido com pagamento pendente na entrega. A transação revalida o cashback e registra o uso do cupom uma única vez.
 
 Para publicar, o projeto Firebase precisa do plano Blaze. Configure `STRIPE_SECRET_KEY` e `STRIPE_CHECKOUT_WEBHOOK_SECRET` no Secret Manager. No emulador, use apenas credenciais de teste em `app/functions/.secret.local`. O endpoint de produção é `https://southamerica-east1-saborja-delivery-582.cloudfunctions.net/stripeCheckoutWebhook`. Inscreva-o em `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `refund.created` e `refund.updated`.
 
@@ -158,7 +158,7 @@ Valide as funções de checkout e o webhook antes de publicar as regras e o app.
 
 ### D. Painel Administrativo Web (`TrazAi Gestor`) & Backend (`Cloud Functions v2`)
 - **Modalidades de Ganho Editáveis por Ponta**: para **Cliente**, **Estabelecimento** e **Motoboy**, o admin pode escolher em tempo real entre `percent` (`%`), `fixed` (valor fixo), `percent_plus_fixed` (híbrido) ou `free` (isento), além de configurar **TrazAi Plus** e **Indique & Ganhe**.
-- **Gestão Operacional Completa**: aprovações, revisão KYC com lightbox, mapa operacional ao vivo com rotas OSRM, cupons, banners, repasses PIX/IBAN, avaliações/feedback, SAC, comunicados broadcast, RBAC e CSV.
+- **Gestão Operacional Completa**: aprovações, revisão KYC com lightbox, mapa operacional ao vivo com rotas Mapbox e fallback OSRM, cupons, banners, repasses PIX/IBAN, avaliações/feedback, SAC, comunicados broadcast, RBAC e CSV.
 - **Cloud Functions v2 (`app/functions/`)**: push FCM automático em criação/atualização de pedidos, expiração automática de pedidos sem aceite, guarda de CNH vencida e endpoints HTTP preparados para pagamento/webhook/confirmação server-side.
 
 ---
@@ -284,7 +284,8 @@ npm test
 ### Fase 2 — Infraestrutura e Escala
 - [ ] **Firebase Storage / Cloudflare R2**: migrar fotos de catálogo, logos, comprovantes de entrega e KYC de Data URLs no Firestore para Storage com URLs assinadas e conversão automática WebP.
 - [ ] **GPS em Background Nativo**: serviço em foreground no Android (`FOREGROUND_SERVICE_LOCATION`) e background location no iOS para envio contínuo de localização enquanto o entregador navega no Waze.
-- [ ] **Roteamento Dedicado**: configurar `mapboxAccessToken` ou instância OSRM própria em VPS para remover limites de servidores públicos.
+- [x] **Mapbox** no app, no Gestor e no cálculo de frete. Defina `MAPBOX_ACCESS_TOKEN` em `app/.env.local` e use `--dart-define-from-file=.env.local` ao executar ou compilar o Flutter a partir de `app/`. No Gestor, crie `admin-web/mapbox.local.js` com `window.TRAZAI_MAPBOX_TOKEN = 'SEU_TOKEN_PUBLICO';`. O backend usa `MAPBOX_ACCESS_TOKEN` em `app/functions/.env`. Use apenas tokens públicos `pk.` no cliente e um token separado para o servidor se houver restrições por domínio.
+- [ ] **Roteamento de contingência**: configurar `OSRM_BASE_URL` no app e nas funções para usar uma instância própria.
 
 ### Fase 3 — Fiscal, Compliance e Publicação
 - [ ] **Emissão Fiscal Automatizada**: NFC-e / NFS-e (Brasil) e faturação certificada AT / SAF-T (Portugal).
